@@ -273,7 +273,6 @@ textarea.input { min-height: 120px; resize: vertical; }
 .field-error { margin-top: 6px; color: var(--bad); font-size: 13px; font-weight: 600; }
 .required { color: var(--bad); }
 .form-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 10px; margin-top: 22px; }
-.pair { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
 
 .toolbar { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 12px; }
 .toolbar .field { flex: 0 1 200px; }

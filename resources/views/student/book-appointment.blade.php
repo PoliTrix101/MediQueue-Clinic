@@ -43,27 +43,20 @@
                     @error('appointment_date')<p class="field-error">{{ $message }}</p>@enderror
                 </div>
 
-                <fieldset class="field">
-                    <legend>Time <span class="required" aria-hidden="true">*</span></legend>
-                    <input type="hidden" id="appointment_time" name="appointment_time" value="{{ old('appointment_time') }}">
-                    <div class="pair">
-                        <select id="hour" class="input" aria-label="Hour" aria-describedby="time-hint" required>
-                            <option value="">Hour</option>
-                            <optgroup label="Morning">
-                                @foreach([8, 9, 10, 11] as $hour)<option value="{{ $hour }}">{{ $hour }} AM</option>@endforeach
+                <div class="field">
+                    <label for="appointment_time">Time <span class="required" aria-hidden="true">*</span></label>
+                    <select id="appointment_time" name="appointment_time" class="input" aria-describedby="time-hint booked-hint" required>
+                        <option value="">Choose a time</option>
+                        @foreach(collect(\App\Models\Appointment::SLOTS)->groupBy(fn ($slot) => $slot < '12:00' ? 'Morning' : 'Afternoon') as $part => $slots)
+                            <optgroup label="{{ $part }}">
+                                @foreach($slots as $slot)<option value="{{ $slot }}" @selected(old('appointment_time') === $slot)>{{ \Carbon\Carbon::parse($slot)->format('g:i A') }}</option>@endforeach
                             </optgroup>
-                            <optgroup label="Afternoon">
-                                @foreach([13, 14, 15, 16] as $hour)<option value="{{ $hour }}">{{ $hour - 12 }} PM</option>@endforeach
-                            </optgroup>
-                        </select>
-                        <select id="minute" class="input" aria-label="Minute" aria-describedby="time-hint" required>
-                            <option value="">Minute</option>
-                            @for($minute = 0; $minute < 60; $minute++)<option value="{{ $minute }}">{{ sprintf('%02d', $minute) }}</option>@endfor
-                        </select>
-                    </div>
-                    <p class="hint" id="time-hint">8:00–11:29 AM or 1:00–4:30 PM.</p>
+                        @endforeach
+                    </select>
+                    <p class="hint" id="time-hint">Each visit is 30 minutes, one student at a time.</p>
+                    <p class="hint" id="booked-hint" aria-live="polite">Choose a date to see which times are already booked.</p>
                     @error('appointment_time')<p class="field-error">{{ $message }}</p>@enderror
-                </fieldset>
+                </div>
 
                 <div class="field span-all">
                     <label for="reason">Reason or health concern</label>
@@ -154,6 +147,7 @@
 
             day.addEventListener('click', () => {
                 value.value = key;
+                value.dispatchEvent(new Event('change'));
                 showChoice();
                 toggle(false);
                 button.focus();
@@ -182,31 +176,33 @@
     showChoice();
 })();
 
-/* Time */
+/* Time: the times other students have booked are listed and cannot be chosen */
 (() => {
-    const value = document.getElementById('appointment_time');
-    const hour = document.getElementById('hour');
-    const minute = document.getElementById('minute');
+    // Each date with its booked times, like { '2026-03-11': ['08:00', '09:30'] }.
+    const booked = @json((object) $booked->all());
 
-    // Last minute that can be booked in the hours that end early.
-    const lastMinute = { 11: 29, 16: 30 };
+    const date = document.getElementById('appointment_date');
+    const time = document.getElementById('appointment_time');
+    const slots = [...time.options].filter((option) => option.value).map((option) => ({ option, label: option.textContent }));
 
     function update() {
-        const last = lastMinute[hour.value] ?? 59;
-        for (const option of minute.options) option.disabled = option.value !== '' && Number(option.value) > last;
-        if (Number(minute.value) > last) minute.value = '';
-        value.value = hour.value && minute.value ? `${hour.value.padStart(2, '0')}:${minute.value.padStart(2, '0')}` : '';
+        if (!date.value) return;
+        const taken = booked[date.value] ?? [];
+
+        for (const { option, label } of slots) {
+            option.disabled = taken.includes(option.value);
+            option.textContent = option.disabled ? `${label} (booked)` : label;
+        }
+        if (time.selectedOptions[0]?.disabled) time.value = '';
+
+        const names = slots.filter(({ option }) => option.disabled).map(({ label }) => label);
+        document.getElementById('booked-hint').textContent =
+            names.length === slots.length ? 'This day is fully booked. Please choose another date.'
+            : names.length ? `Already booked: ${names.join(', ')}`
+            : 'No times are booked on this day yet.';
     }
 
-    // Put the chosen time back after a validation error.
-    if (value.value) {
-        const [oldHour, oldMinute] = value.value.split(':').map(Number);
-        hour.value = oldHour;
-        minute.value = oldMinute;
-    }
-
-    hour.addEventListener('change', update);
-    minute.addEventListener('change', update);
+    date.addEventListener('change', update);
     update();
 })();
 </script>

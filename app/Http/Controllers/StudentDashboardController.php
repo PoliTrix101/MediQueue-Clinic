@@ -254,9 +254,17 @@ class StudentDashboardController extends Controller
         $student = $this->getStudent();
         $availability = $this->nurseAvailability();
 
+        // Only the times are shared, never who booked them.
+        $booked = Appointment::whereDate('appointment_date', '>=', today())
+            ->where('status', '!=', 'cancelled')
+            ->orderBy('appointment_time')
+            ->get(['appointment_date', 'appointment_time'])
+            ->groupBy(fn ($appointment) => $appointment->appointment_date->toDateString())
+            ->map(fn ($day) => $day->map(fn ($appointment) => substr($appointment->appointment_time, 0, 5))->unique()->values());
+
         return view(
             'student.book-appointment',
-            compact('student', 'availability')
+            compact('student', 'availability', 'booked')
         );
     }
 
@@ -291,11 +299,8 @@ class StudentDashboardController extends Controller
                 'required',
                 'date_format:H:i',
                 function ($attribute, $value, $fail) {
-                    $open = ($value >= '08:00' && $value <= '11:29')
-                        || ($value >= '13:00' && $value <= '16:30');
-
-                    if (! $open) {
-                        $fail('Please choose a time from 8:00 AM to 11:29 AM or 1:00 PM to 4:30 PM.');
+                    if (! in_array($value, Appointment::SLOTS, true)) {
+                        $fail('Please choose one of the 30-minute times in the list.');
                     }
                 },
             ],

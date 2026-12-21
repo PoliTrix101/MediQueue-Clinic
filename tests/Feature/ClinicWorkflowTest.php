@@ -149,19 +149,27 @@ class ClinicWorkflowTest extends TestCase
         $this->schedule('2026-03-10', 'in');
         $this->schedule('2026-03-11', 'in');
 
-        foreach (['08:00', '11:29', '13:00', '16:30'] as $time) {
+        foreach (['08:00', '11:00', '13:00', '16:30'] as $time) {
             $this->book('2026-03-11', $time)->assertSessionHasNoErrors();
         }
 
-        foreach (['03:00', '07:59', '11:30', '12:59', '16:31', 'banana'] as $time) {
+        // Outside clinic hours, or not the start of a 30-minute slot.
+        foreach (['03:00', '07:30', '08:01', '09:15', '11:30', '12:30', '17:00', 'banana'] as $time) {
             $this->book('2026-03-11', $time)->assertSessionHasErrors('appointment_time');
         }
+
+        // The booking page lists the booked times.
+        $this->get(route('student.appointments.create'))->assertOk()->assertViewHas('booked', fn ($days) => $days->toArray() === [
+            '2026-03-11' => ['08:00', '11:00', '13:00', '16:30'],
+        ]);
 
         $this->book('2026-03-11', '08:00')->assertSessionHasErrors('appointment_time');
         $this->book('2026-03-10', '09:00')->assertSessionHasErrors('appointment_time');
         $this->assertSame(4, Appointment::count());
 
+        // A cancelled time is free again.
         Appointment::query()->update(['status' => 'cancelled']);
+        $this->get(route('student.appointments.create'))->assertViewHas('booked', fn ($days) => $days->isEmpty());
         $this->book('2026-03-11', '08:00')->assertSessionHasNoErrors();
     }
 
