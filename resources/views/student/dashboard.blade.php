@@ -11,6 +11,9 @@
             <p>Your next visit</p>
             <h2 class="ticket-date">{{ $appointment->appointment_date->format('l, F j') }}<br>{{ \Carbon\Carbon::parse($appointment->appointment_time)->format('g:i A') }}</h2>
             <p>{{ Str::limit($appointment->reason ?: 'Clinic consultation', 120) }}</p>
+            @if($appointment->rescheduled_from)
+                <p><strong>Rescheduled by the nurse</strong> from {{ $appointment->rescheduled_from->format('F j, g:i A') }}{{ $appointment->reschedule_reason ? ': ' . $appointment->reschedule_reason : '.' }}</p>
+            @endif
             <div class="row">
                 <x-status :value="$appointment->status" />
                 <a href="{{ route('student.appointments') }}" class="btn btn-sm">View appointment</a>

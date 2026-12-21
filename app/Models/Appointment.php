@@ -14,6 +14,9 @@ class Appointment extends Model
         '13:00', '13:30', '14:00', '14:30', '15:00', '15:30', '16:00', '16:30',
     ];
 
+    // Not finished yet, so it can still be moved.
+    public const ACTIVE = ['pending', 'approved', 'in_consultation'];
+
     protected $fillable = [
         'student_id',
         'service_id',
@@ -21,10 +24,13 @@ class Appointment extends Model
         'appointment_time',
         'reason',
         'status',
+        'rescheduled_from',
+        'reschedule_reason',
     ];
 
     protected $casts = [
         'appointment_date' => 'date',
+        'rescheduled_from' => 'datetime',
     ];
 
     public function student(): BelongsTo

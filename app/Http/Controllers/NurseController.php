@@ -3,9 +3,11 @@
 namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
+use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
+use App\Http\Controllers\Concerns\ChecksAppointmentSlots;
 use App\Models\Appointment;
 use App\Models\ClinicRecord;
 use App\Models\QueueTicket;
@@ -13,6 +15,8 @@ use Illuminate\Support\Facades\Cache;
 
 class NurseController extends Controller
 {
+    use ChecksAppointmentSlots;
+
     /*
     |--------------------------------------------------------------------------
     | DASHBOARD
@@ -493,6 +497,7 @@ class NurseController extends Controller
             return DB::transaction(function () use ($appointment, $date) {
                 $approved = Appointment::whereKey($appointment->id)
                     ->where('status', 'pending')
+                    ->whereDate('appointment_date', $date)
                     ->whereDate('appointment_date', '>=', today())
                     ->update(['status' => 'approved']);
 
@@ -500,14 +505,9 @@ class NurseController extends Controller
                     return null;
                 }
 
-                $last = QueueTicket::whereHas(
-                    'appointment',
-                    fn ($query) => $query->whereDate('appointment_date', $date)
-                )->max('queue_number');
-
                 return QueueTicket::create([
                     'appointment_id' => $appointment->id,
-                    'queue_number' => $last + 1,
+                    'queue_number' => $this->nextQueueNumber($date),
                     'status' => 'waiting',
                 ])->queue_number;
             });
@@ -524,6 +524,103 @@ class NurseController extends Controller
             'success',
             "Appointment approved. The student's queue number is {$queueNumber}."
         );
+    }
+
+
+    // Call this inside the queue-number lock for that date.
+    private function nextQueueNumber(string $date): int
+    {
+        return 1 + QueueTicket::whereHas(
+            'appointment',
+            fn ($query) => $query->whereDate('appointment_date', $date)
+        )->max('queue_number');
+    }
+
+
+    /*
+    |--------------------------------------------------------------------------
+    | RESCHEDULE APPOINTMENT
+    |--------------------------------------------------------------------------
+    |
+    | For when the nurse cannot see the student at the booked time. A pending
+    | request stays pending. Any other visit goes back to approved and waits in
+    | the queue, with a new number when it moves to another day.
+    |
+    */
+
+    public function editSchedule($id)
+    {
+        $appointment = Appointment::with('student', 'queueTicket')->findOrFail($id);
+
+        if (! in_array($appointment->status, Appointment::ACTIVE, true)) {
+            return $this->cannotReschedule();
+        }
+
+        return view('nurse.reschedule', [
+            'appointment' => $appointment,
+            'availability' => $this->nurseAvailability(),
+            'booked' => $this->bookedTimes(),
+        ]);
+    }
+
+    public function rescheduleAppointment(Request $request, $id)
+    {
+        Appointment::findOrFail($id);
+
+        $validated = $request->validate([
+            ...$this->slotRules(),
+            'reschedule_reason' => ['nullable', 'string', 'max:255'],
+        ]);
+
+        $date = $validated['appointment_date'];
+
+        $moved = $this->takeSlot($date, $validated['appointment_time'], fn () => Cache::lock('queue-number:' . $date, 10)->block(5, fn () => DB::transaction(function () use ($id, $date, $validated) {
+            $appointment = Appointment::lockForUpdate()->findOrFail($id);
+
+            if (! in_array($appointment->status, Appointment::ACTIVE, true)) {
+                return null;
+            }
+
+            $ticket = $appointment->queueTicket;
+            $oldDate = $appointment->appointment_date->toDateString();
+
+            if ($appointment->status !== 'pending') {
+                $ticket = QueueTicket::updateOrCreate(['appointment_id' => $appointment->id], [
+                    'queue_number' => $ticket && $oldDate === $date ? $ticket->queue_number : $this->nextQueueNumber($date),
+                    'status' => 'waiting',
+                    'called_at' => null,
+                ]);
+            }
+
+            $appointment->update([
+                'appointment_date' => $date,
+                'appointment_time' => $validated['appointment_time'],
+                'status' => $appointment->status === 'pending' ? 'pending' : 'approved',
+                'rescheduled_from' => $oldDate . ' ' . $appointment->appointment_time,
+                'reschedule_reason' => $validated['reschedule_reason'] ?? null,
+            ]);
+
+            return $appointment->setRelation('queueTicket', $ticket);
+        })));
+
+        if (! $moved) {
+            return $this->cannotReschedule();
+        }
+
+        $message = 'Appointment moved to ' . Carbon::parse($date . ' ' . $validated['appointment_time'])->format('l, F j \a\t g:i A') . '.';
+
+        if ($moved->queueTicket) {
+            $message .= " The student's queue number is {$moved->queueTicket->queue_number}.";
+        }
+
+        return redirect()->route('nurse.appointments')->with('success', $message);
+    }
+
+    private function cannotReschedule()
+    {
+        return redirect()
+            ->route('nurse.appointments')
+            ->with('error', 'Completed or cancelled appointments cannot be rescheduled.');
     }
 
 

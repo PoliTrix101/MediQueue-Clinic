@@ -13,7 +13,7 @@
         'nurse' => [
             ['nurse.dashboard', 'Dashboard', 'home', 'nurse.dashboard'],
             ['nurse.queue', 'Queue', 'ticket', 'nurse.queue'],
-            ['nurse.appointments', 'Appointments', 'calendar', 'nurse.appointments'],
+            ['nurse.appointments', 'Appointments', 'calendar', 'nurse.appointment*'],
             ['nurse.consultations', 'Consultations', 'stethoscope', 'nurse.consultation*'],
             ['nurse.clinic.records', 'Clinic Records', 'record', 'nurse.clinic.records*'],
             ['nurse.students', 'Students', 'users', 'nurse.students*'],

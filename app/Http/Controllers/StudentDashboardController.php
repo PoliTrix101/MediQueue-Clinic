@@ -2,18 +2,18 @@
 
 namespace App\Http\Controllers;
 
+use App\Http\Controllers\Concerns\ChecksAppointmentSlots;
 use App\Models\Appointment;
 use App\Models\ClinicRecord;
 use App\Models\QueueTicket;
 use Illuminate\Http\Request;
-use Illuminate\Support\Carbon;
-use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
-use Illuminate\Validation\ValidationException;
 
 class StudentDashboardController extends Controller
 {
+    use ChecksAppointmentSlots;
+
     /*
     |--------------------------------------------------------------------------
     | Get Logged-in Student
@@ -220,31 +220,6 @@ class StudentDashboardController extends Controller
 
     /*
     |--------------------------------------------------------------------------
-    | Nurse Availability
-    |--------------------------------------------------------------------------
-    |
-    | Every scheduled date from today on, with the names of the nurses who are
-    | in. The list of names is empty when every scheduled nurse is out. Dates
-    | that no nurse has set are left out.
-    |
-    */
-
-    private function nurseAvailability()
-    {
-        return DB::table('nurse_schedules')
-            ->join('users', 'nurse_schedules.nurse_id', '=', 'users.id')
-            ->where('users.role', 'nurse')
-            ->where('schedule_date', '>=', today()->toDateString())
-            ->orderBy('schedule_date')
-            ->orderBy('users.name')
-            ->get(['schedule_date', 'status', 'users.name'])
-            ->groupBy('schedule_date')
-            ->map(fn ($day) => $day->where('status', 'in')->pluck('name'));
-    }
-
-
-    /*
-    |--------------------------------------------------------------------------
     | Book Appointment Page
     |--------------------------------------------------------------------------
     */
@@ -253,14 +228,7 @@ class StudentDashboardController extends Controller
     {
         $student = $this->getStudent();
         $availability = $this->nurseAvailability();
-
-        // Only the times are shared, never who booked them.
-        $booked = Appointment::whereDate('appointment_date', '>=', today())
-            ->where('status', '!=', 'cancelled')
-            ->orderBy('appointment_time')
-            ->get(['appointment_date', 'appointment_time'])
-            ->groupBy(fn ($appointment) => $appointment->appointment_date->toDateString())
-            ->map(fn ($day) => $day->map(fn ($appointment) => substr($appointment->appointment_time, 0, 5))->unique()->values());
+        $booked = $this->bookedTimes();
 
         return view(
             'student.book-appointment',
@@ -281,29 +249,7 @@ class StudentDashboardController extends Controller
 
         $validated = $request->validate([
 
-            'appointment_date' => [
-                'bail',
-                'required',
-                'date_format:Y-m-d',
-                'after_or_equal:today',
-                function ($attribute, $value, $fail) {
-                    $nurses = $this->nurseAvailability()->get($value);
-
-                    if (! $nurses?->isNotEmpty()) {
-                        $fail('No nurse is available on that date. Please choose an available date.');
-                    }
-                },
-            ],
-
-            'appointment_time' => [
-                'required',
-                'date_format:H:i',
-                function ($attribute, $value, $fail) {
-                    if (! in_array($value, Appointment::SLOTS, true)) {
-                        $fail('Please choose one of the 30-minute times in the list.');
-                    }
-                },
-            ],
+            ...$this->slotRules(),
 
             'reason' => [
                 'nullable',
@@ -314,29 +260,7 @@ class StudentDashboardController extends Controller
         ]);
 
 
-        $slot = Carbon::parse(
-            $validated['appointment_date'] . ' ' . $validated['appointment_time']
-        );
-
-        if ($slot->isPast()) {
-            throw ValidationException::withMessages([
-                'appointment_time' => 'That time has already passed. Please choose a later time.',
-            ]);
-        }
-
-        // The lock stops two students taking the same time at the same moment.
-        Cache::lock('appointment-slot:' . $slot->format('Y-m-d-H-i'), 10)->block(5, function () use ($student, $validated, $slot) {
-            $taken = Appointment::whereDate('appointment_date', $slot->toDateString())
-                ->whereTime('appointment_time', $slot->format('H:i:s'))
-                ->where('status', '!=', 'cancelled')
-                ->exists();
-
-            if ($taken) {
-                throw ValidationException::withMessages([
-                    'appointment_time' => 'That time is already booked. Please choose another time.',
-                ]);
-            }
-
+        $this->takeSlot($validated['appointment_date'], $validated['appointment_time'], function () use ($student, $validated) {
             Appointment::create([
 
                 'student_id' =>

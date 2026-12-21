@@ -1,6 +1,6 @@
 {{--
     Table shared by the dashboard, queue, appointments and consultations pages.
-    $appointments, $emptyTitle, $emptyText, $numbered (optional), $canCancel (optional)
+    $appointments, $emptyTitle, $emptyText, $numbered (optional), $canManage (optional: adds Reschedule and Cancel)
 --}}
 @if($appointments->isEmpty())
     <x-empty icon="calendar" :title="$emptyTitle"><p>{{ $emptyText }}</p></x-empty>
@@ -44,14 +44,15 @@
                                             @csrf
                                             <button type="submit" class="btn btn-primary btn-sm">Approve</button>
                                         </form>
-                                    @elseif(! ($canCancel ?? false))
+                                    @elseif(! ($canManage ?? false))
                                         <span class="muted">Date passed</span>
                                     @endif
                                 @else
                                     <a href="{{ route('nurse.consultation', $appointment->id) }}" class="btn btn-primary btn-sm">{{ $appointment->status === 'in_consultation' ? 'Continue' : 'Consult' }}</a>
                                 @endif
 
-                                @if(($canCancel ?? false) && in_array($appointment->status, ['pending', 'approved', 'in_consultation']))
+                                @if(($canManage ?? false) && in_array($appointment->status, \App\Models\Appointment::ACTIVE, true))
+                                    <a href="{{ route('nurse.appointment.reschedule', $appointment->id) }}" class="btn btn-secondary btn-sm">Reschedule</a>
                                     <form method="POST" action="{{ route('nurse.appointment.cancel', $appointment->id) }}" data-confirm="Cancel this appointment?" data-confirm-text="The student will see it as cancelled." data-confirm-button="Cancel appointment">
                                         @csrf
                                         <button type="submit" class="btn btn-danger btn-sm">Cancel</button>

@@ -27,6 +27,12 @@
                                 <div>
                                     <strong>{{ $appointment->appointment_date->format('M d, Y') }}</strong><br>
                                     <span class="muted">{{ \Carbon\Carbon::parse($appointment->appointment_time)->format('g:i A') }}</span>
+                                    @if($appointment->rescheduled_from)
+                                        <br><span class="small muted">Moved from {{ $appointment->rescheduled_from->format('M d, g:i A') }}</span>
+                                        @if($appointment->reschedule_reason)
+                                            <br><button type="button" class="link-btn" data-reason="{{ $appointment->reschedule_reason }}" data-reason-title="Message from the nurse">See why</button>
+                                        @endif
+                                    @endif
                                 </div>
                             </td>
                             <td>{{ $appointment->service->name ?? 'Clinic consultation' }}</td>

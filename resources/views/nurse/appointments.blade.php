@@ -29,7 +29,7 @@
         <p>{{ $appointments->count() }} found</p>
     </div>
     @include('nurse.appointment-table', [
-        'canCancel' => true,
+        'canManage' => true,
         'numbered' => true,
         'emptyTitle' => 'No appointments found',
         'emptyText' => 'No appointments match these filters.',

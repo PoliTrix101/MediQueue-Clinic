@@ -295,6 +295,24 @@ Route::middleware(['auth', 'role:nurse'])->group(function () {
 
     /*
     |--------------------------------------------------------------------------
+    | RESCHEDULE APPOINTMENT
+    |--------------------------------------------------------------------------
+    */
+
+    Route::get('/nurse/appointments/{id}/reschedule', [
+        NurseController::class,
+        'editSchedule'
+    ])->name('nurse.appointment.reschedule');
+
+    Route::post('/nurse/appointments/{id}/reschedule', [
+        NurseController::class,
+        'rescheduleAppointment'
+    ])->name('nurse.appointment.reschedule.save');
+
+
+
+    /*
+    |--------------------------------------------------------------------------
     | CANCEL APPOINTMENT
     |--------------------------------------------------------------------------
     */

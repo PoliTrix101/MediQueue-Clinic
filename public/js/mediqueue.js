@@ -79,6 +79,7 @@
     const textDialog = document.getElementById('textDialog');
     document.querySelectorAll('[data-reason]').forEach((button) => {
         button.addEventListener('click', () => {
+            textDialog.querySelector('h2').textContent = button.dataset.reasonTitle ?? 'Reason for visit';
             textDialog.querySelector('p').textContent = button.dataset.reason;
             textDialog.showModal();
         });
