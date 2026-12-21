@@ -220,6 +220,31 @@ class StudentDashboardController extends Controller
 
     /*
     |--------------------------------------------------------------------------
+    | Nurse Availability
+    |--------------------------------------------------------------------------
+    |
+    | Every scheduled date from today on, with the names of the nurses who are
+    | in. The list of names is empty when every scheduled nurse is out. Dates
+    | that no nurse has set are left out.
+    |
+    */
+
+    private function nurseAvailability()
+    {
+        return DB::table('nurse_schedules')
+            ->join('users', 'nurse_schedules.nurse_id', '=', 'users.id')
+            ->where('users.role', 'nurse')
+            ->where('schedule_date', '>=', today()->toDateString())
+            ->orderBy('schedule_date')
+            ->orderBy('users.name')
+            ->get(['schedule_date', 'status', 'users.name'])
+            ->groupBy('schedule_date')
+            ->map(fn ($day) => $day->where('status', 'in')->pluck('name'));
+    }
+
+
+    /*
+    |--------------------------------------------------------------------------
     | Book Appointment Page
     |--------------------------------------------------------------------------
     */
@@ -227,10 +252,11 @@ class StudentDashboardController extends Controller
     public function createAppointment()
     {
         $student = $this->getStudent();
+        $availability = $this->nurseAvailability();
 
         return view(
             'student.book-appointment',
-            compact('student')
+            compact('student', 'availability')
         );
     }
 
@@ -248,9 +274,17 @@ class StudentDashboardController extends Controller
         $validated = $request->validate([
 
             'appointment_date' => [
+                'bail',
                 'required',
                 'date_format:Y-m-d',
                 'after_or_equal:today',
+                function ($attribute, $value, $fail) {
+                    $nurses = $this->nurseAvailability()->get($value);
+
+                    if (! $nurses?->isNotEmpty()) {
+                        $fail('No nurse is available on that date. Please choose an available date.');
+                    }
+                },
             ],
 
             'appointment_time' => [

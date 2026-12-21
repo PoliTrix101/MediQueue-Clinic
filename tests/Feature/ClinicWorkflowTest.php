@@ -8,6 +8,7 @@ use App\Models\Student;
 use App\Models\User;
 use Database\Seeders\DatabaseSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\DB;
 use Laravel\Socialite\Facades\Socialite;
 use Laravel\Socialite\Two\User as GoogleUser;
 use Tests\TestCase;
@@ -53,6 +54,15 @@ class ClinicWorkflowTest extends TestCase
             route('nurse.consultation.complete', $appointment->id),
             ['symptoms' => 'Throbbing pain', 'diagnosis' => $diagnosis, 'treatment' => 'Rest', 'notes' => 'Follow up']
         );
+    }
+
+    private function schedule(string $date, string $status, ?User $nurse = null): void
+    {
+        DB::table('nurse_schedules')->insert([
+            'nurse_id' => ($nurse ?? $this->nurse)->id,
+            'schedule_date' => $date,
+            'status' => $status,
+        ]);
     }
 
     private function book(string $date, string $time)
@@ -106,8 +116,39 @@ class ClinicWorkflowTest extends TestCase
         $this->get('/nurse/clinic-records/' . ClinicRecord::sole()->id)->assertForbidden();
     }
 
+    public function test_booking_accepts_only_dates_when_a_nurse_is_available(): void
+    {
+        $second = User::factory()->create(['role' => 'nurse']);
+
+        $this->schedule('2026-03-09', 'in');
+        $this->schedule('2026-03-11', 'in');
+        $this->schedule('2026-03-12', 'out');
+        $this->schedule('2026-03-13', 'out');
+        $this->schedule('2026-03-13', 'in', $second);
+
+        // Past, out, and never scheduled.
+        foreach (['2026-03-09', '2026-03-12', '2026-03-16'] as $date) {
+            $this->book($date, '09:00')->assertSessionHasErrors('appointment_date');
+        }
+        $this->assertSame(0, Appointment::count());
+
+        // One nurse is enough when another is out.
+        foreach (['2026-03-11', '2026-03-13'] as $date) {
+            $this->book($date, '09:00')->assertSessionHasNoErrors();
+        }
+
+        $this->get(route('student.appointments.create'))->assertOk()->assertViewHas('availability', fn ($days) => $days->toArray() === [
+            '2026-03-11' => [$this->nurse->name],
+            '2026-03-12' => [],
+            '2026-03-13' => [$second->name],
+        ]);
+    }
+
     public function test_booking_accepts_only_free_future_times_in_clinic_hours(): void
     {
+        $this->schedule('2026-03-10', 'in');
+        $this->schedule('2026-03-11', 'in');
+
         foreach (['08:00', '11:29', '13:00', '16:30'] as $time) {
             $this->book('2026-03-11', $time)->assertSessionHasNoErrors();
         }
