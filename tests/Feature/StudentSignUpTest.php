@@ -4,7 +4,10 @@ namespace Tests\Feature;
 
 use App\Models\Student;
 use App\Models\User;
+use App\Notifications\StudentAccountReady;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\Mail;
+use Illuminate\Support\Facades\Notification;
 use Laravel\Socialite\Facades\Socialite;
 use Laravel\Socialite\Two\User as GoogleUser;
 use Tests\TestCase;
@@ -77,6 +80,39 @@ class StudentSignUpTest extends TestCase
 
         $this->actingAs(User::factory()->create(['role' => 'admin']))
             ->get(route('admin.students.index'))->assertSee('2026-001')->assertSee('ana.cruz@llcc.edu.ph');
+    }
+
+    public function test_new_student_gets_one_email_after_the_details_are_saved(): void
+    {
+        Notification::fake();
+
+        $this->google();
+        $this->details(['student_id' => ''])->assertSessionHasErrors('student_id');
+        Notification::assertNothingSent();
+
+        $this->details()->assertSessionHasNoErrors();
+        $this->app['auth']->forgetGuards();
+        $this->details();
+
+        $user = User::sole();
+        Notification::assertSentToTimes($user, StudentAccountReady::class, 1);
+        Notification::assertCount(1);
+
+        $html = (string) (new StudentAccountReady)->toMail($user)->render();
+        $this->assertStringContainsString('Hi Ana,', $html);
+        $this->assertStringContainsString('2026-001', $html);
+        $this->assertStringContainsString(route('login'), $html);
+    }
+
+    public function test_the_account_works_when_the_email_cannot_be_sent(): void
+    {
+        // Nothing listens on this port, so sending fails at once.
+        config(['mail.default' => 'smtp', 'mail.mailers.smtp.host' => '127.0.0.1', 'mail.mailers.smtp.port' => 1]);
+        Mail::purge();
+
+        $this->google();
+        $this->details()->assertSessionHasNoErrors()->assertRedirect(route('user.dashboard'));
+        $this->assertSame('2026-001', Student::sole()->student_id);
     }
 
     public function test_only_verified_school_accounts_get_a_new_account(): void

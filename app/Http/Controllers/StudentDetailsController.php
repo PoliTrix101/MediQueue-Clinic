@@ -3,8 +3,10 @@
 namespace App\Http\Controllers;
 
 use App\Models\User;
+use App\Notifications\StudentAccountReady;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
+use Throwable;
 
 /**
  * Asks new students for their student ID after their first Google login.
@@ -39,14 +41,25 @@ class StudentDetailsController extends Controller
         ]);
 
         // The lock stops a double click from saving two profiles.
-        DB::transaction(function () use ($request, $validated) {
+        $newStudent = DB::transaction(function () use ($request, $validated) {
             $user = User::lockForUpdate()->findOrFail($request->user()->id);
 
-            if ($user->student()->doesntExist()) {
-                $user->student()->create($validated);
-                $user->update(['name' => "{$validated['first_name']} {$validated['last_name']}"]);
+            if ($user->student()->exists()) {
+                return null;
             }
+
+            $user->student()->create($validated);
+            $user->update(['name' => "{$validated['first_name']} {$validated['last_name']}"]);
+
+            return $user;
         });
+
+        // The account also works when the email cannot be sent.
+        try {
+            $newStudent?->notify(new StudentAccountReady);
+        } catch (Throwable $e) {
+            report($e);
+        }
 
         $request->session()->forget('google_name');
 
