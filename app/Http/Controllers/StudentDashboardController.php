@@ -76,7 +76,8 @@ class StudentDashboardController extends Controller
         )
             ->whereIn('status', [
                 'pending',
-                'approved'
+                'approved',
+                'in_consultation'
             ])
             ->whereDate('appointment_date', '>=', today())
             ->orderBy('appointment_date')
@@ -86,63 +87,33 @@ class StudentDashboardController extends Controller
 
         /*
         |--------------------------------------------------------------------------
-        | Get Student's Active Queue
+        | Get Queue Details For That Appointment
         |--------------------------------------------------------------------------
+        |
+        | Queue numbers restart every day, so only the same day is compared.
+        |
         */
 
-        $queue = QueueTicket::whereHas(
-            'appointment',
-            function ($query) use ($student) {
-
-                $query->where(
-                    'student_id',
-                    $student->id
-                );
-
-            }
-        )
-            ->whereIn('status', [
-                'waiting',
-                'called',
-                'in_consultation'
-            ])
-            ->with('appointment')
-            ->first();
-
-
-        /*
-        |--------------------------------------------------------------------------
-        | Get Currently Called Queue Number
-        |--------------------------------------------------------------------------
-        */
-
-        $currentQueue = QueueTicket::where(
-            'status',
-            'called'
-        )
-            ->orderBy('queue_number')
-            ->first();
-
-
-        /*
-        |--------------------------------------------------------------------------
-        | Number of People Ahead
-        |--------------------------------------------------------------------------
-        */
-
+        $queue = $appointment?->queueTicket;
+        $currentQueue = null;
         $peopleAhead = 0;
 
         if ($queue) {
 
-            $peopleAhead = QueueTicket::where(
-                'status',
-                'waiting'
-            )
-                ->where(
-                    'queue_number',
-                    '<',
-                    $queue->queue_number
-                )
+            $sameDay = fn ($query) => $query->whereDate(
+                'appointment_date',
+                $appointment->appointment_date
+            );
+
+            $currentQueue = QueueTicket::where('status', 'in_consultation')
+                ->whereHas('appointment', $sameDay)
+                ->latest('called_at')
+                ->first();
+
+            // Students are seen in order of appointment time.
+            $peopleAhead = $queue->status !== 'waiting' ? 0 : Appointment::where('status', 'approved')
+                ->where($sameDay)
+                ->where('appointment_time', '<', $appointment->appointment_time)
                 ->count();
         }
 

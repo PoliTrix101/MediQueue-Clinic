@@ -1,0 +1,25 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>@yield('title', 'MediQueue') - MediQueue</title>
+    {{-- The file time in the link makes browsers fetch the file again after a change. --}}
+    <link rel="stylesheet" href="{{ asset('css/mediqueue.css') }}?v={{ filemtime(public_path('css/mediqueue.css')) }}">
+</head>
+<body>
+    @yield('body')
+
+    <dialog class="dialog" id="confirmDialog" aria-labelledby="confirmTitle">
+        <h2 id="confirmTitle"></h2>
+        <p></p>
+        <div class="form-actions">
+            <button type="button" class="btn btn-secondary" data-close>Go back</button>
+            <button type="button" class="btn btn-danger-solid" data-yes></button>
+        </div>
+    </dialog>
+
+    <script src="{{ asset('js/mediqueue.js') }}?v={{ filemtime(public_path('js/mediqueue.js')) }}"></script>
+    @stack('scripts')
+</body>
+</html>

@@ -1,0 +1,68 @@
+{{--
+    Shared page frame for students, nurses and admins.
+    Sections: title, subtitle (optional), content.
+--}}
+@extends('layouts.base')
+
+@php
+    $user = auth()->user();
+    $photo = $user->role === 'user' ? $user->student?->profile_photo : $user->profile_photo;
+    $roleName = ['admin' => 'Administrator', 'nurse' => $user->nurse_position ?: 'Nurse'][$user->role] ?? 'Student';
+    $profileRoute = ['admin' => 'admin.dashboard', 'nurse' => 'nurse.profile'][$user->role] ?? 'student.profile';
+@endphp
+
+@section('body')
+    <a href="#content" class="skip-link">Skip to content</a>
+
+    @include('partials.sidebar', ['role' => $user->role])
+    <div class="scrim" hidden></div>
+
+    <main class="main">
+        <header class="topbar">
+            <button type="button" class="menu-toggle" aria-label="Menu" aria-controls="sidebar" aria-expanded="false">
+                <x-icon name="menu" />
+            </button>
+
+            <div class="topbar-title">
+                <h1>@yield('title')</h1>
+                @hasSection('subtitle')
+                    <p>@yield('subtitle')</p>
+                @endif
+            </div>
+
+            <a href="{{ route($profileRoute) }}" class="user-chip">
+                <x-avatar :name="$user->name" :photo="$photo" />
+                <div>
+                    <strong>{{ $user->name }}</strong>
+                    <small>{{ $roleName }}</small>
+                </div>
+            </a>
+        </header>
+
+        <div class="content" id="content">
+            @if(session('success'))
+                <div class="alert alert-ok" role="status"><x-icon name="check" /> {{ session('success') }}</div>
+            @endif
+
+            @if(session('error'))
+                <div class="alert alert-bad" role="alert"><x-icon name="alert" /> {{ session('error') }}</div>
+            @endif
+
+            @if($errors->any())
+                <div class="alert alert-bad" role="alert">
+                    <x-icon name="alert" />
+                    <div>
+                        <strong>Please check the following:</strong>
+                        <ul>
+                            @foreach($errors->all() as $error)
+                                <li>{{ $error }}</li>
+                            @endforeach
+                        </ul>
+                    </div>
+                </div>
+            @endif
+
+            @yield('content')
+        </div>
+    </main>
+@endsection

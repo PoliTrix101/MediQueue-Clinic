@@ -1,0 +1,54 @@
+@php
+    // route, label, icon, pattern that marks the link as active.
+    // Links to routes that do not exist yet are skipped.
+    $menus = [
+        'user' => [
+            ['user.dashboard', 'Dashboard', 'home', 'user.dashboard'],
+            ['student.appointments.create', 'Book Appointment', 'plus', 'student.appointments.create'],
+            ['student.appointments', 'My Appointments', 'calendar', 'student.appointments'],
+            ['student.history', 'Medical History', 'record', 'student.history'],
+            ['student.nurse.schedule', 'Nurse Schedule', 'clock', 'student.nurse.schedule'],
+            ['student.profile', 'My Profile', 'user', 'student.profile'],
+        ],
+        'nurse' => [
+            ['nurse.dashboard', 'Dashboard', 'home', 'nurse.dashboard'],
+            ['nurse.queue', 'Queue', 'ticket', 'nurse.queue'],
+            ['nurse.appointments', 'Appointments', 'calendar', 'nurse.appointments'],
+            ['nurse.consultations', 'Consultations', 'stethoscope', 'nurse.consultation*'],
+            ['nurse.clinic.records', 'Clinic Records', 'record', 'nurse.clinic.records*'],
+            ['nurse.students', 'Students', 'users', 'nurse.students*'],
+            ['nurse.schedule', 'My Schedule', 'clock', 'nurse.schedule'],
+            ['nurse.profile', 'My Profile', 'user', 'nurse.profile'],
+        ],
+        'admin' => [
+            ['admin.dashboard', 'Dashboard', 'home', 'admin.dashboard'],
+            ['admin.users.index', 'Users', 'users', 'admin.users.*'],
+            ['admin.students.index', 'Students', 'student', 'admin.students.*'],
+            ['admin.nurses.index', 'Nurses', 'stethoscope', 'admin.nurses.*'],
+            ['admin.clinic-records.index', 'Clinic Records', 'record', 'admin.clinic-records.*'],
+            ['admin.reports.index', 'Reports', 'chart', 'admin.reports.*'],
+            ['admin.activity-logs.index', 'Activity Logs', 'clock', 'admin.activity-logs.*'],
+            ['admin.notifications.index', 'Notifications', 'alert', 'admin.notifications.*'],
+            ['admin.settings.index', 'System Settings', 'settings', 'admin.settings.*'],
+            ['admin.profile', 'My Profile', 'user', 'admin.profile*'],
+        ],
+    ];
+@endphp
+
+<aside class="sidebar" id="sidebar">
+    <x-brand />
+
+    <nav class="nav" aria-label="Main">
+        @foreach($menus[$role] ?? $menus['user'] as [$route, $label, $icon, $pattern])
+            @continue(! Route::has($route))
+            <a href="{{ route($route) }}" @class(['nav-link', 'active' => request()->routeIs($pattern)]) @if(request()->routeIs($pattern)) aria-current="page" @endif>
+                <x-icon :name="$icon" /> {{ $label }}
+            </a>
+        @endforeach
+    </nav>
+
+    <form method="POST" action="{{ route('logout') }}" class="sidebar-foot">
+        @csrf
+        <button type="submit" class="nav-link"><x-icon name="logout" /> Log out</button>
+    </form>
+</aside>

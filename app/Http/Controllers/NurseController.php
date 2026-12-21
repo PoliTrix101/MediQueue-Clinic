@@ -6,7 +6,10 @@ use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
+use App\Models\Appointment;
 use App\Models\ClinicRecord;
+use App\Models\QueueTicket;
+use Illuminate\Support\Facades\Cache;
 
 class NurseController extends Controller
 {
@@ -26,8 +29,15 @@ class NurseController extends Controller
                 '=',
                 'students.id'
             )
+            ->leftJoin(
+                'queue_tickets',
+                'queue_tickets.appointment_id',
+                '=',
+                'appointments.id'
+            )
             ->select(
                 'appointments.*',
+                'queue_tickets.queue_number',
                 'students.student_id as student_number',
                 'students.first_name',
                 'students.last_name'
@@ -38,6 +48,7 @@ class NurseController extends Controller
 
         $waitingStudents = DB::table('appointments')
             ->where('status', 'pending')
+            ->whereDate('appointment_date', '>=', $today)
             ->count();
 
         $todayAppointmentsCount = DB::table('appointments')
@@ -79,8 +90,15 @@ class NurseController extends Controller
                 '=',
                 'students.id'
             )
+            ->leftJoin(
+                'queue_tickets',
+                'queue_tickets.appointment_id',
+                '=',
+                'appointments.id'
+            )
             ->select(
                 'appointments.*',
+                'queue_tickets.queue_number',
                 'students.student_id as student_number',
                 'students.first_name',
                 'students.last_name'
@@ -171,8 +189,15 @@ class NurseController extends Controller
                 '=',
                 'students.id'
             )
+            ->leftJoin(
+                'queue_tickets',
+                'queue_tickets.appointment_id',
+                '=',
+                'appointments.id'
+            )
             ->select(
                 'appointments.*',
+                'queue_tickets.queue_number',
                 'students.student_id as student_number',
                 'students.first_name',
                 'students.last_name',
@@ -229,8 +254,15 @@ class NurseController extends Controller
                 '=',
                 'students.id'
             )
+            ->leftJoin(
+                'queue_tickets',
+                'queue_tickets.appointment_id',
+                '=',
+                'appointments.id'
+            )
             ->select(
                 'appointments.*',
+                'queue_tickets.queue_number',
                 'students.student_id as student_number',
                 'students.first_name',
                 'students.last_name',
@@ -241,7 +273,7 @@ class NurseController extends Controller
             ->whereIn(
                 'appointments.status',
                 [
-                    'pending',
+                    'approved',
                     'in_consultation'
                 ]
             )
@@ -304,6 +336,12 @@ class NurseController extends Controller
                 ->with('error', 'This appointment was cancelled.');
         }
 
+        if ($appointment->status === 'pending') {
+            return redirect()
+                ->route('nurse.appointments')
+                ->with('error', 'Approve this appointment before starting the consultation.');
+        }
+
 
         /*
         |--------------------------------------------------------------------------
@@ -319,11 +357,11 @@ class NurseController extends Controller
 
         /*
         |--------------------------------------------------------------------------
-        | CHANGE PENDING TO IN CONSULTATION
+        | CHANGE APPROVED TO IN CONSULTATION
         |--------------------------------------------------------------------------
         */
 
-        if ($appointment->status === 'pending') {
+        if ($appointment->status === 'approved') {
 
             DB::table('appointments')
                 ->where(
@@ -334,6 +372,9 @@ class NurseController extends Controller
                     'status' => 'in_consultation',
                     'updated_at' => now(),
                 ]);
+
+            QueueTicket::where('appointment_id', $id)
+                ->update(['status' => 'in_consultation', 'called_at' => now()]);
 
             $appointment->status = 'in_consultation';
         }
@@ -378,7 +419,7 @@ class NurseController extends Controller
                 abort(404);
             }
 
-            if ($appointment->status === 'cancelled') {
+            if (in_array($appointment->status, ['pending', 'cancelled'])) {
                 return false;
             }
 
@@ -403,13 +444,17 @@ class NurseController extends Controller
                     'updated_at' => now(),
                 ]);
 
+            QueueTicket::where('appointment_id', $id)
+                ->whereNull('completed_at')
+                ->update(['status' => 'completed', 'completed_at' => now()]);
+
             return true;
         });
 
         if (!$saved) {
             return redirect()
                 ->route('nurse.appointments')
-                ->with('error', 'This appointment was cancelled.');
+                ->with('error', 'Only approved appointments can be completed.');
         }
 
 
@@ -425,6 +470,60 @@ class NurseController extends Controller
                 'success',
                 'Consultation completed and clinic record saved successfully.'
             );
+    }
+
+
+    /*
+    |--------------------------------------------------------------------------
+    | APPROVE APPOINTMENT
+    |--------------------------------------------------------------------------
+    |
+    | Approving gives the student the next queue number for that day.
+    | Numbers restart at 1 every day and are never reused.
+    |
+    */
+
+    public function approveAppointment($id)
+    {
+        $appointment = Appointment::findOrFail($id);
+        $date = $appointment->appointment_date->toDateString();
+
+        // The lock stops two approvals taking the same number at the same moment.
+        $queueNumber = Cache::lock('queue-number:' . $date, 10)->block(5, function () use ($appointment, $date) {
+            return DB::transaction(function () use ($appointment, $date) {
+                $approved = Appointment::whereKey($appointment->id)
+                    ->where('status', 'pending')
+                    ->whereDate('appointment_date', '>=', today())
+                    ->update(['status' => 'approved']);
+
+                if (! $approved) {
+                    return null;
+                }
+
+                $last = QueueTicket::whereHas(
+                    'appointment',
+                    fn ($query) => $query->whereDate('appointment_date', $date)
+                )->max('queue_number');
+
+                return QueueTicket::create([
+                    'appointment_id' => $appointment->id,
+                    'queue_number' => $last + 1,
+                    'status' => 'waiting',
+                ])->queue_number;
+            });
+        });
+
+        if (! $queueNumber) {
+            return back()->with(
+                'error',
+                'Only pending appointments for today or later can be approved.'
+            );
+        }
+
+        return back()->with(
+            'success',
+            "Appointment approved. The student's queue number is {$queueNumber}."
+        );
     }
 
 
@@ -469,6 +568,9 @@ class NurseController extends Controller
                     'Completed or cancelled appointments cannot be cancelled.'
                 );
         }
+
+        QueueTicket::where('appointment_id', $id)
+            ->update(['status' => 'cancelled']);
 
         return redirect()
             ->route('nurse.appointments')

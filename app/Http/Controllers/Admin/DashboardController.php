@@ -45,6 +45,10 @@ class DashboardController extends Controller
 
         $pendingAppointments = Appointment::where('status', 'pending')->count();
 
+        $approvedAppointments = Appointment::where('status', 'approved')->count();
+
+        $inConsultationAppointments = Appointment::where('status', 'in_consultation')->count();
+
         $completedAppointments = Appointment::where('status', 'completed')->count();
 
         $cancelledAppointments = Appointment::where('status', 'cancelled')->count();
@@ -113,6 +117,8 @@ class DashboardController extends Controller
 
             'totalAppointments',
             'pendingAppointments',
+            'approvedAppointments',
+            'inConsultationAppointments',
             'completedAppointments',
             'cancelledAppointments',
 

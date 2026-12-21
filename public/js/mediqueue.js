@@ -1,0 +1,86 @@
+/* Shared behaviour for every MediQueue page. */
+(() => {
+    /* Mobile menu */
+    const toggle = document.querySelector('.menu-toggle');
+    const scrim = document.querySelector('.scrim');
+
+    const setMenu = (open) => {
+        document.body.classList.toggle('nav-open', open);
+        toggle.setAttribute('aria-expanded', String(open));
+        scrim.hidden = !open;
+        if (open) document.querySelector('.nav-link')?.focus();
+    };
+
+    if (toggle && scrim) {
+        toggle.addEventListener('click', () => setMenu(!document.body.classList.contains('nav-open')));
+        scrim.addEventListener('click', () => setMenu(false));
+        document.addEventListener('keydown', (event) => {
+            if (event.key === 'Escape' && document.body.classList.contains('nav-open')) {
+                setMenu(false);
+                toggle.focus();
+            }
+        });
+    }
+
+    /* On phones table rows become cards, so each cell needs its heading */
+    document.querySelectorAll('.table').forEach((table) => {
+        const headings = [...table.querySelectorAll('thead th')].map((th) => th.textContent.trim());
+        table.querySelectorAll('tbody tr').forEach((row) => {
+            [...row.cells].forEach((cell, i) => { cell.dataset.label = headings[i] ?? ''; });
+        });
+    });
+
+    /* <input data-filter="#table"> hides the rows that do not match */
+    document.querySelectorAll('[data-filter]').forEach((input) => {
+        const table = document.querySelector(input.dataset.filter);
+        const none = document.querySelector('[data-filter-empty]');
+        input.addEventListener('input', () => {
+            const term = input.value.trim().toLowerCase();
+            let visible = 0;
+            table.querySelectorAll('tbody tr').forEach((row) => {
+                row.hidden = !row.textContent.toLowerCase().includes(term);
+                if (!row.hidden) visible++;
+            });
+            table.hidden = visible === 0;
+            none.hidden = visible > 0;
+        });
+    });
+
+    /* Dialogs close on the backdrop and on [data-close] */
+    document.querySelectorAll('dialog').forEach((dialog) => {
+        dialog.addEventListener('click', (event) => {
+            if (event.target === dialog || event.target.closest('[data-close]')) dialog.close();
+        });
+    });
+
+    /* <form data-confirm="Question?" data-confirm-button="Yes, cancel it"> */
+    const confirmDialog = document.getElementById('confirmDialog');
+    let pending = null;
+
+    document.querySelectorAll('form[data-confirm]').forEach((form) => {
+        form.addEventListener('submit', (event) => {
+            event.preventDefault();
+            pending = form;
+            const yes = confirmDialog.querySelector('[data-yes]');
+            confirmDialog.querySelector('h2').textContent = form.dataset.confirm;
+            confirmDialog.querySelector('p').textContent = form.dataset.confirmText ?? '';
+            yes.textContent = form.dataset.confirmButton ?? 'Yes, continue';
+            yes.className = 'btn ' + (form.hasAttribute('data-confirm-safe') ? 'btn-primary' : 'btn-danger-solid');
+            confirmDialog.showModal();
+        });
+    });
+
+    confirmDialog?.querySelector('[data-yes]').addEventListener('click', () => {
+        confirmDialog.close();
+        pending?.submit();
+    });
+
+    /* <button data-reason="long text"> shows the whole text */
+    const textDialog = document.getElementById('textDialog');
+    document.querySelectorAll('[data-reason]').forEach((button) => {
+        button.addEventListener('click', () => {
+            textDialog.querySelector('p').textContent = button.dataset.reason;
+            textDialog.showModal();
+        });
+    });
+})();

@@ -65,7 +65,7 @@ class ClinicWorkflowTest extends TestCase
 
     public function test_nurse_completes_a_consultation_and_everyone_sees_the_record(): void
     {
-        $appointment = $this->appointment();
+        $appointment = $this->appointment(['status' => 'approved']);
 
         $this->actingAs($this->nurse)->get(route('nurse.consultation', $appointment->id))->assertOk();
         $this->assertSame('in_consultation', $appointment->fresh()->status);
@@ -89,15 +89,15 @@ class ClinicWorkflowTest extends TestCase
 
     public function test_two_appointments_on_one_day_keep_separate_records(): void
     {
-        $this->complete($this->appointment(), 'Migraine');
-        $this->complete($this->appointment(['appointment_time' => '15:00']), 'Sprain');
+        $this->complete($this->appointment(['status' => 'approved']), 'Migraine');
+        $this->complete($this->appointment(['appointment_time' => '15:00', 'status' => 'approved']), 'Sprain');
 
         $this->assertEqualsCanonicalizing(['Migraine', 'Sprain'], ClinicRecord::pluck('assessment')->all());
     }
 
     public function test_students_cannot_open_nurse_clinic_records(): void
     {
-        $this->complete($this->appointment());
+        $this->complete($this->appointment(['status' => 'approved']));
 
         $this->actingAs($this->studentUser)->get('/nurse/clinic-records')->assertForbidden();
         $this->get('/nurse/clinic-records/' . ClinicRecord::sole()->id)->assertForbidden();

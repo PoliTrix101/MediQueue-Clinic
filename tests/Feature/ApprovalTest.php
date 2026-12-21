@@ -1,0 +1,115 @@
+<?php
+
+namespace Tests\Feature;
+
+use App\Models\Appointment;
+use App\Models\ClinicRecord;
+use App\Models\QueueTicket;
+use App\Models\Student;
+use App\Models\User;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Tests\TestCase;
+
+class ApprovalTest extends TestCase
+{
+    use RefreshDatabase;
+
+    private User $nurse;
+
+    protected function setUp(): void
+    {
+        parent::setUp();
+
+        $this->travelTo('2026-03-10 07:00:00');
+        $this->nurse = User::factory()->create(['role' => 'nurse']);
+    }
+
+    private function appointment(string $time, string $date = '2026-03-10'): Appointment
+    {
+        $user = User::factory()->create(['role' => 'user']);
+        $student = Student::create(['user_id' => $user->id, 'student_id' => 'S-' . $user->id, 'first_name' => 'Ana', 'last_name' => 'Cruz']);
+
+        return Appointment::create([
+            'student_id' => $student->id,
+            'appointment_date' => $date,
+            'appointment_time' => $time,
+            'status' => 'pending',
+        ]);
+    }
+
+    private function approve(Appointment $appointment)
+    {
+        return $this->actingAs($this->nurse)->post(route('nurse.appointment.approve', $appointment->id));
+    }
+
+    public function test_approving_gives_queue_numbers_that_restart_each_day(): void
+    {
+        [$first, $second, $tomorrow] = [$this->appointment('09:00'), $this->appointment('08:00'), $this->appointment('08:00', '2026-03-11')];
+
+        foreach ([$first, $second, $tomorrow] as $appointment) {
+            $this->approve($appointment)->assertSessionHas('success');
+            $this->assertSame('approved', $appointment->fresh()->status);
+        }
+
+        $this->assertSame([1, 2, 1], [$first->queueTicket->queue_number, $second->queueTicket->queue_number, $tomorrow->queueTicket->queue_number]);
+
+        // A cancelled number is not given to someone else.
+        $this->post(route('nurse.appointment.cancel', $second->id));
+        $this->assertSame('cancelled', $second->queueTicket()->first()->status);
+        $third = $this->appointment('10:00');
+        $this->approve($third);
+        $this->assertSame(3, $third->queueTicket->queue_number);
+    }
+
+    public function test_only_current_pending_appointments_can_be_approved_and_only_by_a_nurse(): void
+    {
+        $past = $this->appointment('09:00', '2026-03-09');
+        $this->approve($past)->assertSessionHas('error');
+
+        $today = $this->appointment('09:00');
+        $this->actingAs($today->student->user)->post(route('nurse.appointment.approve', $today->id))->assertForbidden();
+        $this->assertSame(0, QueueTicket::count());
+
+        $this->approve($today);
+        $this->approve($today)->assertSessionHas('error');
+        $this->assertSame(1, QueueTicket::count());
+    }
+
+    public function test_consultation_needs_approval_first(): void
+    {
+        $appointment = $this->appointment('09:00');
+
+        $this->actingAs($this->nurse)->get(route('nurse.consultation', $appointment->id))->assertSessionHas('error');
+        $this->post(route('nurse.consultation.complete', $appointment->id))->assertSessionHas('error');
+        $this->assertSame('pending', $appointment->fresh()->status);
+        $this->assertSame(0, ClinicRecord::count());
+
+        $this->approve($appointment);
+        $this->get(route('nurse.consultation', $appointment->id))->assertOk();
+        $this->assertSame('in_consultation', $appointment->queueTicket()->first()->status);
+
+        $this->post(route('nurse.consultation.complete', $appointment->id))->assertSessionHas('success');
+        $ticket = $appointment->queueTicket()->first();
+        $this->assertSame('completed', $ticket->status);
+        $this->assertNotNull($ticket->completed_at);
+    }
+
+    public function test_student_sees_their_place_in_the_queue(): void
+    {
+        [$early, $mine, $otherDay] = [$this->appointment('08:00'), $this->appointment('09:00'), $this->appointment('08:00', '2026-03-11')];
+        $dashboard = fn () => $this->actingAs($mine->student->user)->get(route('user.dashboard'))->assertOk();
+
+        $dashboard()->assertSee('Given once approved');
+
+        foreach ([$mine, $early, $otherDay] as $appointment) {
+            $this->approve($appointment);
+        }
+        $dashboard()->assertSee('Your queue number')->assertSee('1 ahead of you');
+
+        $this->actingAs($this->nurse)->get(route('nurse.consultation', $early->id));
+        $dashboard()->assertSee('You are next')->assertSee('Now serving 2');
+
+        $this->actingAs($this->nurse)->get(route('nurse.consultation', $mine->id));
+        $dashboard()->assertSee('It is your turn');
+    }
+}

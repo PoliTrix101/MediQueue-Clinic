@@ -307,6 +307,18 @@ Route::middleware(['auth', 'role:nurse'])->group(function () {
 
     /*
     |--------------------------------------------------------------------------
+    | APPROVE APPOINTMENT
+    |--------------------------------------------------------------------------
+    */
+
+    Route::post('/nurse/appointments/{id}/approve', [
+        NurseController::class,
+        'approveAppointment'
+    ])->name('nurse.appointment.approve');
+
+
+    /*
+    |--------------------------------------------------------------------------
     | CANCEL APPOINTMENT
     |--------------------------------------------------------------------------
     */
@@ -520,3 +532,14 @@ Route::get('/auth/google/callback', [
     GoogleController::class,
     'callback'
 ])->name('google.callback');
+
+
+/*
+|--------------------------------------------------------------------------
+| DESIGN EXAMPLE (local only)
+|--------------------------------------------------------------------------
+*/
+
+if (app()->environment('local', 'testing')) {
+    Route::view('/design-system', 'design-system')->name('design-system');
+}
