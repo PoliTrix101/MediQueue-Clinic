@@ -6,22 +6,35 @@
 @section('content')
 <div class="split">
     <section class="card">
-        <div class="card-head"><h2>Scheduled dates</h2></div>
         @if($schedules->isEmpty())
+            <div class="card-head"><h2>Scheduled dates</h2></div>
             <x-empty icon="calendar" title="No schedule yet"><p>The clinic nurse has not posted a schedule.</p></x-empty>
         @else
-            <ul class="list">
-                @foreach($schedules as $schedule)
-                    @php($date = \Carbon\Carbon::parse($schedule->schedule_date))
-                    <li>
-                        <div>
-                            <strong>{{ $date->format('l, F j, Y') }}</strong><br>
-                            <span class="muted small">{{ $schedule->nurse_name }}</span>
-                        </div>
-                        <x-availability :value="$schedule->status" />
-                    </li>
-                @endforeach
-            </ul>
+            <div class="card-head">
+                <h2 id="monthYear" aria-live="polite"></h2>
+                <div class="row">
+                    <button type="button" class="btn btn-secondary btn-sm" id="prevMonth" aria-label="Previous month"><x-icon name="prev" /></button>
+                    <button type="button" class="btn btn-secondary btn-sm" id="thisMonth">Today</button>
+                    <button type="button" class="btn btn-secondary btn-sm" id="nextMonth" aria-label="Next month"><x-icon name="next" /></button>
+                </div>
+            </div>
+            <div class="card-body">
+                <div class="weekdays" aria-hidden="true">
+                    @foreach(['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'] as $day)<span>{{ $day }}</span>@endforeach
+                </div>
+                <div class="calendar" id="calendar"></div>
+                <div class="picker-legend">
+                    <span class="is-in">Nurse in</span>
+                    <span class="is-out">Nurse out</span>
+                    <span>No schedule</span>
+                </div>
+            </div>
+            <div class="day-detail" aria-live="polite">
+                <h3 id="dayTitle"></h3>
+                <ul id="dayNurses"></ul>
+            </div>
+            <template id="badge-in"><x-availability value="in" /></template>
+            <template id="badge-out"><x-availability value="out" /></template>
         @endif
     </section>
 
@@ -42,3 +55,106 @@
     </section>
 </div>
 @endsection
+
+@if($schedules->isNotEmpty())
+@push('scripts')
+@php
+    $days = $schedules
+        ->groupBy(fn ($item) => substr($item->schedule_date, 0, 10))
+        ->map(fn ($day) => $day->map(fn ($item) => ['name' => $item->nurse_name, 'status' => $item->status]));
+@endphp
+<script>
+(() => {
+    // Each scheduled date with its nurses, like { '2026-03-11': [{ name: 'Ana Cruz', status: 'in' }] }.
+    const schedule = @json($days);
+    const today = @json(today()->toDateString());
+
+    const calendar = document.getElementById('calendar');
+    const previous = document.getElementById('prevMonth');
+    const next = document.getElementById('nextMonth');
+    const pad = (number) => String(number).padStart(2, '0');
+    const parse = (key) => { const [year, month, day] = key.split('-').map(Number); return new Date(year, month - 1, day); };
+    const longDate = (key) => parse(key).toLocaleDateString('en', { weekday: 'long', month: 'long', day: 'numeric', year: 'numeric' });
+
+    // Only the months from the first to the last scheduled date, and this month, can be opened.
+    const months = [...Object.keys(schedule), today].map((key) => key.slice(0, 7)).sort();
+
+    let selected = today;
+    let month;
+
+    // The day counts as "in" when at least one nurse is in.
+    const statusOf = (key) => schedule[key] && (schedule[key].some((nurse) => nurse.status === 'in') ? 'in' : 'out');
+
+    function select(key) {
+        selected = key;
+        calendar.querySelectorAll('.day').forEach((day) => day.setAttribute('aria-pressed', String(day.dataset.date === key)));
+        document.getElementById('dayTitle').textContent = (key === today ? 'Today, ' : '') + longDate(key);
+
+        const nurses = (schedule[key] ?? []).map(({ name, status }) => {
+            const item = document.createElement('li');
+            item.append(name, document.getElementById(`badge-${status}`).content.cloneNode(true));
+            return item;
+        });
+        if (!nurses.length) {
+            const item = document.createElement('li');
+            item.className = 'muted';
+            item.textContent = 'No schedule posted for this day.';
+            nurses.push(item);
+        }
+        document.getElementById('dayNurses').replaceChildren(...nurses);
+    }
+
+    function render() {
+        const prefix = `${month.getFullYear()}-${pad(month.getMonth() + 1)}`;
+        document.getElementById('monthYear').textContent = month.toLocaleDateString('en', { month: 'long', year: 'numeric' });
+        previous.disabled = prefix <= months[0];
+        next.disabled = prefix >= months.at(-1);
+        calendar.replaceChildren();
+
+        const count = new Date(month.getFullYear(), month.getMonth() + 1, 0).getDate();
+        for (let number = 1; number <= count; number++) {
+            const key = `${prefix}-${pad(number)}`;
+            const status = statusOf(key);
+
+            const day = document.createElement('button');
+            day.type = 'button';
+            day.className = 'day';
+            day.dataset.date = key;
+            day.setAttribute('aria-label', `${longDate(key)}, ${status ? `nurse ${status}` : 'no schedule'}`);
+            day.setAttribute('aria-pressed', String(key === selected));
+            if (number === 1) day.style.gridColumnStart = month.getDay() + 1;
+            if (key === today) day.classList.add('today');
+            if (key < today) day.classList.add('is-past');
+
+            const time = document.createElement('time');
+            time.textContent = number;
+            day.append(time);
+
+            if (status) {
+                day.classList.add(`is-${status}`);
+                const label = document.createElement('span');
+                label.textContent = status === 'in' ? 'In' : 'Out';
+                day.append(label);
+            }
+
+            day.addEventListener('click', () => select(key));
+            calendar.append(day);
+        }
+    }
+
+    function showToday() {
+        month = parse(today);
+        month.setDate(1);
+        render();
+        select(today);
+    }
+
+    const move = (step) => { month.setMonth(month.getMonth() + step); render(); };
+    previous.addEventListener('click', () => move(-1));
+    next.addEventListener('click', () => move(1));
+    document.getElementById('thisMonth').addEventListener('click', showToday);
+    showToday();
+})();
+</script>
+@endpush
+@endif
