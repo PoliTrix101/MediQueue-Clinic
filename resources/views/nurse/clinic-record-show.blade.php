@@ -39,8 +39,12 @@
             <x-person :name="$record->student->name ?? 'Unknown student'" :note="'ID: ' . ($record->student->student_id ?? '—')" :photo="$record->student?->profile_photo" />
         </div>
         <dl class="card-body details details-list">
-            <x-detail label="Course" :value="$record->student?->course" />
-            <x-detail label="Year level" :value="$record->student?->year_level" />
+            @if($record->student?->position)
+                <x-detail label="Position" :value="$record->student?->position" />
+            @else
+                <x-detail label="Course" :value="$record->student?->course" />
+                <x-detail label="Year level" :value="$record->student?->year_level" />
+            @endif
             <x-detail label="Contact number" :value="$record->student?->contact_number" />
         </dl>
     </aside>

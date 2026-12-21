@@ -22,6 +22,7 @@
                     @php
                         $note = collect([
                             $appointment->student_number ?? 'No ID',
+                            $appointment->position ?? null,
                             $appointment->course ?? null,
                             $appointment->year_level ?? null,
                         ])->filter()->implode(' · ');

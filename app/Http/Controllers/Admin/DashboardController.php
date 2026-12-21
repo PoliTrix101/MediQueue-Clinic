@@ -22,7 +22,13 @@ class DashboardController extends Controller
         // TOTAL STUDENTS
         // ============================
 
-        $totalStudents = Student::count();
+        $totalStudents = Student::notStaff()->count();
+
+        // ============================
+        // TOTAL STAFF
+        // ============================
+
+        $totalStaff = Student::staff()->count();
 
         // ============================
         // TOTAL NURSES
@@ -97,6 +103,7 @@ class DashboardController extends Controller
         return view('admin.dashboard', compact(
             'totalUsers',
             'totalStudents',
+            'totalStaff',
             'totalNurses',
             'totalAdmins',
 

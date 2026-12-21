@@ -17,6 +17,7 @@ class StudentController extends Controller
                     $q->where('student_id', 'like', "%{$search}%")
                         ->orWhere('first_name', 'like', "%{$search}%")
                         ->orWhere('last_name', 'like', "%{$search}%")
+                        ->orWhere('position', 'like', "%{$search}%")
                         ->orWhere('course', 'like', "%{$search}%")
                         ->orWhere('year_level', 'like', "%{$search}%");
                 });

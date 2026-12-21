@@ -1,7 +1,7 @@
 @extends('layouts.app')
 
 @section('title', 'My Profile')
-@section('subtitle', 'Keep your student information up to date')
+@section('subtitle', 'Keep your information up to date')
 
 @section('content')
 <section class="card profile-head">
@@ -23,12 +23,16 @@
         @csrf
         @method('PUT')
         <div class="form-grid">
-            <x-input name="student_id" label="Student ID" :value="$student->student_id" hint="Your student ID cannot be changed here." readonly />
-            <x-input name="email" label="Email address" type="email" :value="$student->user?->email" hint="Your email is managed by the school." readonly />
+            <x-input name="student_id" :label="$student->position ? 'Staff ID' : 'Student ID'" :value="$student->student_id" hint="Your ID cannot be changed here." readonly />
+            <x-input name="email" label="Email address" type="email" :value="$student->user?->email" :hint="$student->position ? 'Ask the admin if this must change.' : 'Your email is managed by the school.'" readonly />
             <x-input name="first_name" label="First name" :value="$student->first_name" required />
             <x-input name="last_name" label="Last name" :value="$student->last_name" required />
-            <x-input name="course" label="Course" :value="$student->course" placeholder="e.g. Hospitality Management" />
-            <x-input name="year_level" label="Year level" :value="$student->year_level" placeholder="e.g. 1st Year" />
+            @if($student->position)
+                <x-input name="position" label="Position" :value="$student->position" readonly />
+            @else
+                <x-input name="course" label="Course" :value="$student->course" placeholder="e.g. Hospitality Management" />
+                <x-input name="year_level" label="Year level" :value="$student->year_level" placeholder="e.g. 1st Year" />
+            @endif
             <x-input name="contact_number" label="Contact number" :value="$student->contact_number" placeholder="09XXXXXXXXX" inputmode="tel" />
             <x-input name="date_of_birth" label="Date of birth" type="date" :value="$student->date_of_birth?->format('Y-m-d')" />
             <div class="field span-all">
@@ -43,6 +47,15 @@
         </div>
     </form>
 </section>
+
+@if(auth()->user()->role === 'staff')
+    <section class="card">
+        <div class="card-head">
+            <h2>Password</h2>
+            <a href="{{ route('password.edit') }}" class="btn btn-secondary btn-sm">Change password</a>
+        </div>
+    </section>
+@endif
 @endsection
 
 @push('scripts')

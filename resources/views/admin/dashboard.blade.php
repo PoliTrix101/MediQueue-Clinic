@@ -7,6 +7,7 @@
 <dl class="stats">
     <x-stat label="Users" :value="$totalUsers" icon="users" />
     <x-stat label="Students" :value="$totalStudents" icon="student" />
+    <x-stat label="Staff" :value="$totalStaff" icon="user" />
     <x-stat label="Nurses" :value="$totalNurses" icon="stethoscope" />
 </dl>
 

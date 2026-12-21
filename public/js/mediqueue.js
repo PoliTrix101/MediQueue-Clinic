@@ -46,6 +46,11 @@
         });
     });
 
+    /* <button data-open="dialogId"> */
+    document.querySelectorAll('[data-open]').forEach((button) => {
+        button.addEventListener('click', () => document.getElementById(button.dataset.open).showModal());
+    });
+
     /* Dialogs close on the backdrop and on [data-close] */
     document.querySelectorAll('dialog').forEach((dialog) => {
         dialog.addEventListener('click', (event) => {

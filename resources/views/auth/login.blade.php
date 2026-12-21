@@ -17,7 +17,7 @@
     <main class="auth-form">
         <div>
             <h1>Log in</h1>
-            <p class="muted">Use your authorized LLCC account.</p>
+            <p class="muted">Use your LLCC account, or the staff account the admin gave you.</p>
 
             @if($errors->any())
                 <div class="alert alert-bad" role="alert"><x-icon name="alert" /> {{ $errors->first() }}</div>
@@ -26,7 +26,7 @@
             <form method="POST" action="{{ route('login') }}">
                 @csrf
                 <div class="field">
-                    <label for="email">LLCC email</label>
+                    <label for="email">Email</label>
                     <input type="email" id="email" name="email" class="input" placeholder="yourname@llcc.edu.ph" value="{{ old('email') }}" autocomplete="username" required autofocus>
                 </div>
                 <div class="field">
@@ -38,9 +38,23 @@
 
             <div class="divider">or</div>
             <a href="{{ route('google.redirect') }}" class="btn btn-secondary btn-block">Continue with Google</a>
+
+            <p class="auth-help">Are you Admin Staff with no account in LLCC? <button type="button" class="link-btn" data-open="staffHelp">Click here</button></p>
         </div>
     </main>
 </div>
+
+<dialog class="dialog" id="staffHelp" aria-labelledby="staffHelpTitle">
+    <h2 id="staffHelpTitle">How to get a staff account</h2>
+    <p>For admin staff and janitors who have no LLCC account.</p>
+    <ol class="steps">
+        <li><strong>Go to the admin building</strong><span>Or go to the admin who manages this system.</span></li>
+        <li><strong>Bring 1 valid ID</strong><span>It must show that you are LLCC staff.</span></li>
+        <li><strong>Wait for your account</strong><span>The admin creates it and gives you a temporary password.</span></li>
+    </ol>
+    <div class="alert"><x-icon name="alert" /> <span>Log in here with the temporary password. You will then set your own password.</span></div>
+    <div class="form-actions"><button type="button" class="btn btn-primary" data-close>OK, got it</button></div>
+</dialog>
 @endsection
 
 @push('scripts')

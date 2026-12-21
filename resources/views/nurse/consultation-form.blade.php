@@ -46,8 +46,12 @@
         <dl class="card-body details details-list">
             <x-detail label="Reason for visit" :value="$appointment->reason" />
             <x-detail label="Appointment" :value="\Carbon\Carbon::parse($appointment->appointment_date)->format('F j, Y') . ', ' . \Carbon\Carbon::parse($appointment->appointment_time)->format('g:i A')" />
-            <x-detail label="Course" :value="$appointment->course" />
-            <x-detail label="Year level" :value="$appointment->year_level" />
+            @if($appointment->position)
+                <x-detail label="Position" :value="$appointment->position" />
+            @else
+                <x-detail label="Course" :value="$appointment->course" />
+                <x-detail label="Year level" :value="$appointment->year_level" />
+            @endif
             <x-detail label="Contact number" :value="$appointment->contact_number" />
         </dl>
     </aside>

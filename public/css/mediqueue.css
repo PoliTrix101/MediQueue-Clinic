@@ -272,6 +272,8 @@ textarea.input { min-height: 120px; resize: vertical; }
 .hint { margin-top: 6px; color: var(--ink-3); font-size: 13px; }
 .field-error { margin-top: 6px; color: var(--bad); font-size: 13px; font-weight: 600; }
 .required { color: var(--bad); }
+.field > .check { display: flex; align-items: flex-start; gap: 10px; margin: 0; font-weight: 500; cursor: pointer; }
+.check input { width: 20px; height: 20px; flex: none; margin: 0; accent-color: var(--brand); }
 .form-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 10px; margin-top: 22px; }
 
 .toolbar { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 12px; }
@@ -296,6 +298,11 @@ textarea.input { min-height: 120px; resize: vertical; }
 .details dt { color: var(--ink-3); font-size: 13px; }
 .details dd { font-weight: 500; overflow-wrap: anywhere; white-space: pre-line; }
 .details-list { grid-template-columns: 1fr; gap: 14px; }
+
+/* Login details the admin hands to new staff */
+.handover { border-color: var(--ok-dot); }
+.handover code { font: 600 22px/1.3 ui-monospace, Consolas, monospace; letter-spacing: .06em; user-select: all; }
+.handover .hint { margin: 0; padding: 0 20px 18px; }
 
 /* Link tiles, steps, lists ----------------------------------------------- */
 
@@ -394,6 +401,8 @@ a.tile:hover { border-color: var(--brand); background: var(--brand-soft); }
 .dialog h2 { font-size: 19px; }
 .dialog > p { margin-top: 6px; color: var(--ink-2); white-space: pre-line; overflow-wrap: anywhere; }
 .dialog form { margin-top: 16px; }
+.dialog .steps { margin-top: 20px; }
+.dialog .alert { margin-top: 20px; }
 
 /* Photo picker ----------------------------------------------------------- */
 
@@ -419,6 +428,9 @@ a.tile:hover { border-color: var(--brand); background: var(--brand-soft); }
 .divider { display: flex; align-items: center; gap: 12px; margin-top: 22px; color: var(--ink-3); font-size: 14px; }
 .divider::before, .divider::after { content: ""; flex: 1; height: 1px; background: var(--line); }
 .divider + .btn { margin-top: 18px; }
+.auth-help { margin-top: 24px; color: var(--ink-2); font-size: 14px; text-align: center; }
+.auth-alone { min-height: 100vh; }
+.auth-alone form + form .btn, .auth-alone form + .btn { margin-top: 12px; }
 
 /* The clinic scene. Light: a dark layer with a warm hole that login.js moves. */
 .scene { position: absolute; z-index: -2; left: 0; bottom: 0; width: 100%; height: 64%; overflow: visible; }

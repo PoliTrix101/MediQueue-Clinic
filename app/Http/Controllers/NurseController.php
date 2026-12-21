@@ -44,7 +44,8 @@ class NurseController extends Controller
                 'queue_tickets.queue_number',
                 'students.student_id as student_number',
                 'students.first_name',
-                'students.last_name'
+                'students.last_name',
+                'students.position'
             )
             ->whereDate('appointments.appointment_date', $today)
             ->orderBy('appointments.appointment_time', 'asc')
@@ -105,7 +106,8 @@ class NurseController extends Controller
                 'queue_tickets.queue_number',
                 'students.student_id as student_number',
                 'students.first_name',
-                'students.last_name'
+                'students.last_name',
+                'students.position'
             )
             ->whereDate(
                 'appointments.appointment_date',
@@ -205,6 +207,7 @@ class NurseController extends Controller
                 'students.student_id as student_number',
                 'students.first_name',
                 'students.last_name',
+                'students.position',
                 'students.course',
                 'students.year_level'
             );
@@ -270,6 +273,7 @@ class NurseController extends Controller
                 'students.student_id as student_number',
                 'students.first_name',
                 'students.last_name',
+                'students.position',
                 'students.course',
                 'students.year_level',
                 'students.contact_number'
@@ -318,6 +322,7 @@ class NurseController extends Controller
                 'students.student_id as student_number',
                 'students.first_name',
                 'students.last_name',
+                'students.position',
                 'students.course',
                 'students.year_level',
                 'students.contact_number',
@@ -712,6 +717,7 @@ class NurseController extends Controller
                 'students.student_id as student_number',
                 'students.first_name',
                 'students.last_name',
+                'students.position',
                 'students.course',
                 'students.year_level',
 

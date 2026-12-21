@@ -1,6 +1,7 @@
 @php
     // route, label, icon, pattern that marks the link as active.
     // Links to routes that do not exist yet are skipped.
+    // Staff have no menu of their own: they use the one of students.
     $menus = [
         'user' => [
             ['user.dashboard', 'Dashboard', 'home', 'user.dashboard'],
@@ -23,6 +24,7 @@
         'admin' => [
             ['admin.dashboard', 'Dashboard', 'home', 'admin.dashboard'],
             ['admin.users.index', 'Users', 'users', 'admin.users.*'],
+            ['admin.registration.create', 'Registration', 'plus', 'admin.registration.*'],
             ['admin.students.index', 'Students', 'student', 'admin.students.*'],
             ['admin.nurses.index', 'Nurses', 'stethoscope', 'admin.nurses.*'],
             ['admin.reports.index', 'Reports', 'chart', 'admin.reports.*'],

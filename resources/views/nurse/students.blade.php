@@ -1,13 +1,13 @@
 @extends('layouts.app')
 
 @section('title', 'Students')
-@section('subtitle', 'Registered student information')
+@section('subtitle', 'Registered students and staff')
 
 @section('content')
 <form method="GET" action="{{ route('nurse.students') }}" class="toolbar">
     <div class="search">
         <x-icon name="search" />
-        <input type="search" name="search" class="input" value="{{ request('search') }}" placeholder="ID, name, course or year level" aria-label="Search students">
+        <input type="search" name="search" class="input" value="{{ request('search') }}" placeholder="ID, name, course or position" aria-label="Search students">
     </div>
     <button type="submit" class="btn btn-primary">Search</button>
     @if(request('search'))
@@ -17,7 +17,7 @@
 
 <section class="card">
     <div class="card-head">
-        <h2>Student list</h2>
+        <h2>Student and staff list</h2>
         <p>{{ $students->count() }} found</p>
     </div>
 
@@ -29,13 +29,13 @@
         <div class="table-wrap">
             <table class="table">
                 <thead>
-                    <tr><th>Student</th><th>Course</th><th>Year level</th><th>Contact</th><th>Action</th></tr>
+                    <tr><th>Student</th><th>Course or position</th><th>Year level</th><th>Contact</th><th>Action</th></tr>
                 </thead>
                 <tbody>
                     @foreach($students as $student)
                         <tr>
                             <td><x-person :name="$student->name" :note="'ID: ' . $student->student_id" :photo="$student->profile_photo" /></td>
-                            <td>{{ $student->course ?: '—' }}</td>
+                            <td>{{ $student->position ?: $student->course ?: '—' }}</td>
                             <td>{{ $student->year_level ?: '—' }}</td>
                             <td class="num">{{ $student->contact_number ?: '—' }}</td>
                             <td><a href="{{ route('nurse.students.show', $student) }}" class="btn btn-secondary btn-sm">View</a></td>

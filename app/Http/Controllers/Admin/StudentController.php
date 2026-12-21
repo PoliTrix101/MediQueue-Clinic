@@ -12,7 +12,7 @@ class StudentController extends Controller
      */
     public function index()
     {
-        $students = Student::latest()->paginate(15);
+        $students = Student::notStaff()->latest()->paginate(15);
 
         return view('admin.students.index', compact('students'));
     }

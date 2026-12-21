@@ -11,6 +11,7 @@ use App\Http\Controllers\NurseClinicRecordController;
 
 use App\Http\Controllers\AuthController;
 use App\Http\Controllers\GoogleController;
+use App\Http\Controllers\PasswordController;
 
 /*
 |--------------------------------------------------------------------------
@@ -37,6 +38,7 @@ use App\Http\Controllers\NurseScheduleController;
 */
 
 use App\Http\Controllers\Admin\DashboardController;
+use App\Http\Controllers\Admin\RegistrationController;
 use App\Http\Controllers\Admin\UserController;
 use App\Http\Controllers\Admin\StudentController as AdminStudentController;
 use App\Http\Controllers\Admin\NurseController as AdminNurseController;
@@ -77,6 +79,7 @@ Route::post('/logout', [
 |
 | - Dashboard
 | - User Management
+| - Registration (accounts for janitors and admin staff)
 | - Students
 | - Nurses
 | - Reports
@@ -130,6 +133,28 @@ Route::middleware(['auth', 'role:admin'])
             UserController::class,
             'show'
         ])->name('users.show');
+
+
+        /*
+        |--------------------------------------------------------------------------
+        | REGISTRATION
+        |--------------------------------------------------------------------------
+        */
+
+        Route::get('/registration', [
+            RegistrationController::class,
+            'create'
+        ])->name('registration.create');
+
+        Route::post('/registration', [
+            RegistrationController::class,
+            'store'
+        ])->name('registration.store');
+
+        Route::post('/users/{user}/temporary-password', [
+            RegistrationController::class,
+            'resetPassword'
+        ])->name('users.temporary-password');
 
 
         /*
@@ -383,8 +408,31 @@ Route::middleware(['auth', 'role:nurse'])->group(function () {
 
 /*
 |--------------------------------------------------------------------------
-| STUDENT
+| CHANGE PASSWORD (staff)
 |--------------------------------------------------------------------------
+*/
+
+Route::middleware(['auth', 'role:staff'])->group(function () {
+
+    Route::get('/password', [
+        PasswordController::class,
+        'edit'
+    ])->name('password.edit');
+
+    Route::put('/password', [
+        PasswordController::class,
+        'update'
+    ])->middleware('throttle:10,1')->name('password.update');
+
+});
+
+
+/*
+|--------------------------------------------------------------------------
+| STUDENT AND STAFF
+|--------------------------------------------------------------------------
+|
+| Janitors and admin staff (role "staff") use the same pages as students.
 |
 | Student can:
 |
@@ -406,7 +454,7 @@ Route::middleware(['auth', 'role:nurse'])->group(function () {
 |--------------------------------------------------------------------------
 */
 
-Route::middleware(['auth', 'role:user'])->group(function () {
+Route::middleware(['auth', 'role:user,staff', 'password.changed'])->group(function () {
 
     /*
     |--------------------------------------------------------------------------

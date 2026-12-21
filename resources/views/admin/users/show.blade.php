@@ -5,6 +5,8 @@
 @section('content')
 <x-back :href="route('admin.users.index')">Back to users</x-back>
 
+@include('partials.temporary-password')
+
 <section class="card profile-head">
     <x-avatar :name="$user->name ?? ''" class="avatar-lg" />
     <div>
@@ -30,11 +32,30 @@
         @php([$level, $work] = [
             'admin' => ['System administrator', 'System and user management'],
             'nurse' => ['Clinic nurse', 'Clinic operations and student healthcare'],
+            'staff' => ['Staff', 'Appointment and clinic service requests'],
         ][$user->role] ?? ['Student', 'Appointment and clinic service requests'])
         <x-detail label="Access level" :value="$level" />
         <x-detail label="Main responsibility" :value="$work" />
     </dl>
 </section>
 
-<div class="alert"><x-icon name="alert" /> <span>This page is view only. Consultations, the queue and nurse schedules are managed by the nurse.</span></div>
+@if($user->role === 'staff')
+    <section class="card">
+        <div class="card-head"><h2>Staff information</h2></div>
+        <div class="card-body">
+            <dl class="details">
+                <x-detail label="Staff ID" :value="$user->student?->student_id" />
+                <x-detail label="Position" :value="$user->student?->position" />
+                <x-detail label="Contact number" :value="$user->student?->contact_number" />
+                <x-detail label="Password"><x-password-state :temporary="$user->must_change_password" /></x-detail>
+            </dl>
+            <form method="POST" action="{{ route('admin.users.temporary-password', $user) }}" class="form-actions" data-confirm="Create a new temporary password?" data-confirm-text="The password {{ $user->name }} uses now will stop working." data-confirm-button="Create password" data-confirm-safe>
+                @csrf
+                <button type="submit" class="btn btn-secondary">New temporary password</button>
+            </form>
+        </div>
+    </section>
+@endif
+
+<div class="alert"><x-icon name="alert" /> <span>Consultations, the queue and nurse schedules are managed by the nurse.</span></div>
 @endsection

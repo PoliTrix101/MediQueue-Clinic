@@ -17,7 +17,12 @@ class User extends Authenticatable
     'email',
     'password',
     'role',
+    'must_change_password',
 ];
+
+    protected $casts = [
+        'must_change_password' => 'boolean',
+    ];
 
     protected $hidden = [
         'password',

@@ -6,8 +6,8 @@
 
 @php
     $user = auth()->user();
-    $photo = $user->role === 'user' ? $user->student?->profile_photo : $user->profile_photo;
-    $roleName = ['admin' => 'Administrator', 'nurse' => $user->nurse_position ?: 'Nurse'][$user->role] ?? 'Student';
+    $photo = in_array($user->role, ['admin', 'nurse'], true) ? $user->profile_photo : $user->student?->profile_photo;
+    $roleName = ['admin' => 'Administrator', 'nurse' => $user->nurse_position ?: 'Nurse', 'staff' => $user->student?->position ?: 'Staff'][$user->role] ?? 'Student';
     $profileRoute = ['admin' => 'admin.dashboard', 'nurse' => 'nurse.profile'][$user->role] ?? 'student.profile';
 @endphp
 
