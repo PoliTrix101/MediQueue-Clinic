@@ -119,6 +119,27 @@ class StorageTest extends TestCase
         $this->assertSame('out', $item->refresh()->stock_status);
     }
 
+    public function test_expiry_date_can_be_set_while_updating_stock(): void
+    {
+        $item = $this->item(['quantity' => 0]);
+        $update = fn (string $change, array $values) => $this->post(route('nurse.storage.stock', $item), ['change' => $change, 'amount' => 5] + $values);
+        $date = fn () => $item->refresh()->expires_on?->format('Y-m-d');
+
+        $update('add', ['expires_on' => '2030-05-31'])->assertSessionHasNoErrors();
+        $this->assertSame(['2030-05-31', 5], [$date(), $item->quantity]);
+
+        // Not sent, or taking out: the date stays.
+        $update('add', [])->assertSessionHasNoErrors();
+        $update('take', ['expires_on' => '2031-01-01'])->assertSessionHasNoErrors();
+        $this->assertSame('2030-05-31', $date());
+
+        $update('add', ['expires_on' => 'soon'])->assertSessionHasErrors('expires_on');
+        $update('set', ['expires_on' => '2029-02-01'])->assertSessionHasNoErrors();
+        $this->assertSame('2029-02-01', $date());
+        $update('set', ['expires_on' => ''])->assertSessionHasNoErrors();
+        $this->assertNull($date());
+    }
+
     public function test_only_nurses_can_open_storage(): void
     {
         $item = $this->item();

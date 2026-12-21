@@ -90,15 +90,19 @@ class NurseStorageController extends Controller
         $validated = $request->validate([
             'change' => ['required', Rule::in(['take', 'add', 'set'])],
             'amount' => ['required', 'integer', $request->input('change') === 'set' ? 'min:0' : 'min:1', 'max:' . self::MAX_QUANTITY],
-        ]);
+            'expires_on' => ['nullable', 'date_format:Y-m-d'],
+        ], [], ['expires_on' => 'expiry date']);
         $amount = (int) $validated['amount'];
+
+        // Taking stock out never changes the expiry date.
+        $expiry = $validated['change'] !== 'take' && $request->has('expires_on') ? ['expires_on' => $validated['expires_on']] : [];
 
         // One query that also checks the limit, so two nurses at once cannot go below zero.
         $query = StorageItem::whereKey($item->id);
         $changed = match ($validated['change']) {
             'take' => $query->where('quantity', '>=', $amount)->decrement('quantity', $amount),
-            'add' => $query->where('quantity', '<=', self::MAX_QUANTITY - $amount)->increment('quantity', $amount),
-            'set' => $query->update(['quantity' => $amount]),
+            'add' => $query->where('quantity', '<=', self::MAX_QUANTITY - $amount)->increment('quantity', $amount, $expiry),
+            'set' => $query->update(['quantity' => $amount] + $expiry),
         };
 
         $item->refresh();

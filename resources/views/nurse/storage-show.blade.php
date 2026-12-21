@@ -39,17 +39,23 @@
                     <legend>Update stock</legend>
                     <div class="choices">
                         @foreach(['take' => ['Take out', 'Given or used'], 'add' => ['Add', 'New stock'], 'set' => ['Correct', 'Set exact count']] as $value => [$label, $note])
-                            <label @class(['choice', 'span-all' => $loop->last])><input type="radio" name="change" value="{{ $value }}" @checked(old('change', 'take') === $value)> <strong>{{ $label }}</strong><small>{{ $note }}</small></label>
+                            <label @class(['choice', 'span-all' => $loop->last])><input type="radio" name="change" value="{{ $value }}" @checked(old('change', $item->quantity ? 'take' : 'add') === $value)> <strong>{{ $label }}</strong><small>{{ $note }}</small></label>
                         @endforeach
                     </div>
                 </fieldset>
                 <div class="form-gap"><x-input name="amount" :label="'Number of ' . $item->unit" type="number" min="0" max="1000000" inputmode="numeric" autocomplete="off" required /></div>
+                <fieldset class="form-gap" id="stockExpiry">
+                    <x-input name="expires_on" label="Expiry date" type="date" :value="$item->expires_on?->format('Y-m-d')" hint="If the stock has different dates, use the earliest." />
+                </fieldset>
                 <div class="form-actions"><button type="submit" class="btn btn-primary btn-block">Update stock</button></div>
             </form>
         </section>
 
         <section class="card">
-            <div class="card-head"><h2>Storage details</h2></div>
+            <div class="card-head">
+                <h2>Storage details</h2>
+                <a href="{{ route('nurse.storage.edit', $item) }}" class="btn btn-secondary btn-sm" aria-label="Edit storage details">Edit</a>
+            </div>
             <dl class="card-body details details-list">
                 <x-detail label="Type" :value="\App\Models\StorageItem::TYPES[$item->type]" />
                 <x-detail label="Location" :value="$item->location" />
@@ -73,3 +79,17 @@
     </div>
 </div>
 @endsection
+
+@push('scripts')
+<script>
+    /* The expiry date can change with new or recounted stock, not when taking some out */
+    (() => {
+        const expiry = document.getElementById('stockExpiry');
+        const update = () => {
+            expiry.hidden = expiry.disabled = document.querySelector('[name="change"]:checked')?.value === 'take';
+        };
+        document.querySelectorAll('[name="change"]').forEach((choice) => choice.addEventListener('change', update));
+        update();
+    })();
+</script>
+@endpush
