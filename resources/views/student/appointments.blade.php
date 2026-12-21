@@ -968,6 +968,17 @@
         </div>
 
 
+        @if(session('error'))
+
+            <div class="alert" style="background:#fee2e2;color:#991b1b;">
+
+                {{ session('error') }}
+
+            </div>
+
+        @endif
+
+
         @if(session('success'))
 
             <div class="alert alert-success">
@@ -1260,12 +1271,9 @@
 
                                         @elseif($appointment->status === 'approved')
 
-                                            <a
-                                                href="{{ route('student.queue') }}"
-                                                class="btn btn-primary"
-                                            >
-                                                View Queue
-                                            </a>
+                                            <span class="btn btn-disabled">
+                                                Approved
+                                            </span>
 
 
                                         @else

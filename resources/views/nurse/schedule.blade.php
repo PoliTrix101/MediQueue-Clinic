@@ -1287,6 +1287,9 @@
 
     function previousMonth() {
 
+        // Day 1 avoids skipping short months on the 29th-31st.
+        currentDate.setDate(1);
+
         currentDate.setMonth(
             currentDate.getMonth() - 1
         );
@@ -1301,6 +1304,8 @@
     ===================================================== */
 
     function nextMonth() {
+
+        currentDate.setDate(1);
 
         currentDate.setMonth(
             currentDate.getMonth() + 1

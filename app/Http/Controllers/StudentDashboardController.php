@@ -3,11 +3,14 @@
 namespace App\Http\Controllers;
 
 use App\Models\Appointment;
-use App\Models\MedicalRecord;
+use App\Models\ClinicRecord;
 use App\Models\QueueTicket;
 use Illuminate\Http\Request;
+use Illuminate\Support\Carbon;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
+use Illuminate\Validation\ValidationException;
 
 class StudentDashboardController extends Controller
 {
@@ -75,6 +78,7 @@ class StudentDashboardController extends Controller
                 'pending',
                 'approved'
             ])
+            ->whereDate('appointment_date', '>=', today())
             ->orderBy('appointment_date')
             ->orderBy('appointment_time')
             ->first();
@@ -274,12 +278,21 @@ class StudentDashboardController extends Controller
 
             'appointment_date' => [
                 'required',
-                'date',
+                'date_format:Y-m-d',
                 'after_or_equal:today',
             ],
 
             'appointment_time' => [
                 'required',
+                'date_format:H:i',
+                function ($attribute, $value, $fail) {
+                    $open = ($value >= '08:00' && $value <= '11:29')
+                        || ($value >= '13:00' && $value <= '16:30');
+
+                    if (! $open) {
+                        $fail('Please choose a time from 8:00 AM to 11:29 AM or 1:00 PM to 4:30 PM.');
+                    }
+                },
             ],
 
             'reason' => [
@@ -291,24 +304,48 @@ class StudentDashboardController extends Controller
         ]);
 
 
-        Appointment::create([
+        $slot = Carbon::parse(
+            $validated['appointment_date'] . ' ' . $validated['appointment_time']
+        );
 
-            'student_id' =>
-                $student->id,
+        if ($slot->isPast()) {
+            throw ValidationException::withMessages([
+                'appointment_time' => 'That time has already passed. Please choose a later time.',
+            ]);
+        }
 
-            'appointment_date' =>
-                $validated['appointment_date'],
+        // The lock stops two students taking the same time at the same moment.
+        Cache::lock('appointment-slot:' . $slot->format('Y-m-d-H-i'), 10)->block(5, function () use ($student, $validated, $slot) {
+            $taken = Appointment::whereDate('appointment_date', $slot->toDateString())
+                ->whereTime('appointment_time', $slot->format('H:i:s'))
+                ->where('status', '!=', 'cancelled')
+                ->exists();
 
-            'appointment_time' =>
-                $validated['appointment_time'],
+            if ($taken) {
+                throw ValidationException::withMessages([
+                    'appointment_time' => 'That time is already booked. Please choose another time.',
+                ]);
+            }
 
-            'reason' =>
-                $validated['reason'] ?? null,
+            Appointment::create([
 
-            'status' =>
-                'pending',
+                'student_id' =>
+                    $student->id,
 
-        ]);
+                'appointment_date' =>
+                    $validated['appointment_date'],
+
+                'appointment_time' =>
+                    $validated['appointment_time'],
+
+                'reason' =>
+                    $validated['reason'] ?? null,
+
+                'status' =>
+                    'pending',
+
+            ]);
+        });
 
 
         return redirect()
@@ -411,7 +448,7 @@ class StudentDashboardController extends Controller
         $student = $this->getStudent();
 
 
-        $records = MedicalRecord::with(
+        $records = ClinicRecord::with(
             'appointment'
         )
             ->where(
@@ -594,13 +631,15 @@ class StudentDashboardController extends Controller
         | Only pending appointments can be cancelled
         */
 
-        if (
-            $appointment->status === 'pending'
-        ) {
+        $cancelled = Appointment::whereKey($appointment->id)
+            ->where('status', 'pending')
+            ->update(['status' => 'cancelled']);
 
-            $appointment->update([
-                'status' => 'cancelled',
-            ]);
+        if (! $cancelled) {
+            return back()->with(
+                'error',
+                'Only pending appointments can be cancelled.'
+            );
         }
 
 

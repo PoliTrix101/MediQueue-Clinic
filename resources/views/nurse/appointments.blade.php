@@ -597,6 +597,17 @@
     <!-- CONTENT -->
     <section class="content">
 
+        @if(session('error'))
+
+            <div class="alert" style="background:#fee2e2;color:#991b1b;">
+
+                {{ session('error') }}
+
+            </div>
+
+        @endif
+
+
         {{-- SUCCESS MESSAGE --}}
         @if(session('success'))
 

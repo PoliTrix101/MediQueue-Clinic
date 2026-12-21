@@ -890,7 +890,7 @@
 
                                         <div class="diagnosis">
 
-                                            {{ $record->diagnosis ?? 'Not recorded' }}
+                                            {{ $record->assessment ?? 'Not recorded' }}
 
                                         </div>
 

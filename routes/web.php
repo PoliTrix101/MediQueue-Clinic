@@ -324,9 +324,14 @@ Route::middleware(['auth', 'role:nurse'])->group(function () {
     */
 
     Route::get('/nurse/clinic-records', [
-        NurseController::class,
-        'clinicRecords'
+        NurseClinicRecordController::class,
+        'index'
     ])->name('nurse.clinic.records');
+
+    Route::get('/nurse/clinic-records/{id}', [
+        NurseClinicRecordController::class,
+        'show'
+    ])->name('nurse.clinic.records.show');
 
 
     /*
@@ -515,6 +520,3 @@ Route::get('/auth/google/callback', [
     GoogleController::class,
     'callback'
 ])->name('google.callback');
-
-/////////////////////////////////////////
-Route::middleware(['auth'])->group(function () { Route::get( '/nurse/clinic-records', [NurseClinicRecordController::class, 'index'] )->name('nurse.clinic.records'); Route::get( '/nurse/clinic-records/{id}', [NurseClinicRecordController::class, 'show'] )->name('nurse.clinic.records.show'); });

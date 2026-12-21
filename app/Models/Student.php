@@ -24,6 +24,12 @@ class Student extends Model
         'date_of_birth' => 'date',
     ];
 
+    // Lets pages use $student->name.
+    public function getNameAttribute(): string
+    {
+        return trim("{$this->first_name} {$this->last_name}");
+    }
+
     public function user(): BelongsTo
     {
         return $this->belongsTo(User::class);

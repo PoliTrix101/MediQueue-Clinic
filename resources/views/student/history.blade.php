@@ -402,7 +402,7 @@
 
                             <div>
                                 <div class="record-date">
-                                    {{ $record->created_at->format('M d, Y') }}
+                                    {{ $record->visit_date->format('M d, Y') }}
                                 </div>
 
                                 <div class="record-service">
@@ -423,11 +423,11 @@
                         @endif
 
 
-                        @if($record->diagnosis)
+                        @if($record->assessment)
 
                             <div class="record-section">
                                 <strong>Diagnosis</strong>
-                                <p>{{ $record->diagnosis }}</p>
+                                <p>{{ $record->assessment }}</p>
                             </div>
 
                         @endif

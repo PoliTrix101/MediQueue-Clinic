@@ -5,6 +5,7 @@ namespace App\Http\Controllers;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
+use Illuminate\Support\Str;
 use App\Models\ClinicRecord;
 
 class NurseController extends Controller
@@ -297,6 +298,12 @@ class NurseController extends Controller
             abort(404);
         }
 
+        if ($appointment->status === 'cancelled') {
+            return redirect()
+                ->route('nurse.appointments')
+                ->with('error', 'This appointment was cancelled.');
+        }
+
 
         /*
         |--------------------------------------------------------------------------
@@ -305,15 +312,9 @@ class NurseController extends Controller
         */
 
         $clinicRecord = ClinicRecord::where(
-            'student_id',
-            $appointment->student_id
-        )
-        ->whereDate(
-            'visit_date',
-            $appointment->appointment_date
-        )
-        ->latest()
-        ->first();
+            'appointment_id',
+            $appointment->id
+        )->first();
 
 
         /*
@@ -365,115 +366,51 @@ class NurseController extends Controller
         ]);
 
 
-        /*
-        |--------------------------------------------------------------------------
-        | FIND APPOINTMENT
-        |--------------------------------------------------------------------------
-        */
+        // Save the record and the new status together, or not at all.
+        $saved = DB::transaction(function () use ($request, $id) {
 
-        $appointment = DB::table('appointments')
-            ->where(
-                'id',
-                $id
-            )
-            ->first();
+            $appointment = DB::table('appointments')
+                ->where('id', $id)
+                ->lockForUpdate()
+                ->first();
 
-        if (!$appointment) {
-            abort(404);
-        }
+            if (!$appointment) {
+                abort(404);
+            }
 
+            if ($appointment->status === 'cancelled') {
+                return false;
+            }
 
-        /*
-        |--------------------------------------------------------------------------
-        | FIND EXISTING CLINIC RECORD
-        |--------------------------------------------------------------------------
-        */
-
-        $existingRecord = ClinicRecord::where(
-            'student_id',
-            $appointment->student_id
-        )
-        ->whereDate(
-            'visit_date',
-            $appointment->appointment_date
-        )
-        ->first();
-
-
-        /*
-        |--------------------------------------------------------------------------
-        | PREPARE CLINIC RECORD
-        |--------------------------------------------------------------------------
-        */
-
-        $recordData = [
-
-            'student_id' =>
-                $appointment->student_id,
-
-            'visit_date' =>
-                $appointment->appointment_date,
-
-            'chief_complaint' =>
-                $appointment->reason,
-
-            'symptoms' =>
-                $request->symptoms,
-
-            'assessment' =>
-                $request->diagnosis,
-
-            'treatment' =>
-                $request->treatment,
-
-            'notes' =>
-                $request->notes,
-
-            'nurse_id' =>
-                auth()->id(),
-
-            'updated_at' =>
-                now(),
-        ];
-
-
-        /*
-        |--------------------------------------------------------------------------
-        | CREATE OR UPDATE CLINIC RECORD
-        |--------------------------------------------------------------------------
-        */
-
-        if ($existingRecord) {
-
-            $existingRecord->update(
-                $recordData
+            ClinicRecord::updateOrCreate(
+                ['appointment_id' => $appointment->id],
+                [
+                    'student_id' => $appointment->student_id,
+                    'visit_date' => $appointment->appointment_date,
+                    'chief_complaint' => Str::limit((string) $appointment->reason, 250) ?: null,
+                    'symptoms' => $request->symptoms,
+                    'assessment' => $request->diagnosis,
+                    'treatment' => $request->treatment,
+                    'notes' => $request->notes,
+                    'nurse_id' => auth()->id(),
+                ]
             );
 
-        } else {
+            DB::table('appointments')
+                ->where('id', $id)
+                ->update([
+                    'status' => 'completed',
+                    'updated_at' => now(),
+                ]);
 
-            $recordData['created_at'] = now();
+            return true;
+        });
 
-            ClinicRecord::create(
-                $recordData
-            );
+        if (!$saved) {
+            return redirect()
+                ->route('nurse.appointments')
+                ->with('error', 'This appointment was cancelled.');
         }
-
-
-        /*
-        |--------------------------------------------------------------------------
-        | MARK APPOINTMENT AS COMPLETED
-        |--------------------------------------------------------------------------
-        */
-
-        DB::table('appointments')
-            ->where(
-                'id',
-                $id
-            )
-            ->update([
-                'status' => 'completed',
-                'updated_at' => now(),
-            ]);
 
 
         /*
@@ -509,15 +446,29 @@ class NurseController extends Controller
             abort(404);
         }
 
-        DB::table('appointments')
+        $cancelled = DB::table('appointments')
             ->where(
                 'id',
                 $id
             )
+            ->whereIn('status', [
+                'pending',
+                'approved',
+                'in_consultation',
+            ])
             ->update([
                 'status' => 'cancelled',
                 'updated_at' => now(),
             ]);
+
+        if (!$cancelled) {
+            return redirect()
+                ->route('nurse.appointments')
+                ->with(
+                    'error',
+                    'Completed or cancelled appointments cannot be cancelled.'
+                );
+        }
 
         return redirect()
             ->route('nurse.appointments')

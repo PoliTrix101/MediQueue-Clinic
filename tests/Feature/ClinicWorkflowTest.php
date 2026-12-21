@@ -1,0 +1,199 @@
+<?php
+
+namespace Tests\Feature;
+
+use App\Models\Appointment;
+use App\Models\ClinicRecord;
+use App\Models\Student;
+use App\Models\User;
+use Database\Seeders\DatabaseSeeder;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Laravel\Socialite\Facades\Socialite;
+use Laravel\Socialite\Two\User as GoogleUser;
+use Tests\TestCase;
+
+class ClinicWorkflowTest extends TestCase
+{
+    use RefreshDatabase;
+
+    private User $nurse;
+    private User $studentUser;
+    private Student $student;
+
+    protected function setUp(): void
+    {
+        parent::setUp();
+
+        $this->travelTo('2026-03-10 10:00:00');
+
+        $this->nurse = User::factory()->create(['role' => 'nurse']);
+        $this->studentUser = User::factory()->create(['role' => 'user']);
+        $this->student = Student::create([
+            'user_id' => $this->studentUser->id,
+            'student_id' => 'S-1',
+            'first_name' => 'Ana',
+            'last_name' => 'Cruz',
+        ]);
+    }
+
+    private function appointment(array $values = []): Appointment
+    {
+        return Appointment::create($values + [
+            'student_id' => $this->student->id,
+            'appointment_date' => '2026-03-10',
+            'appointment_time' => '14:00',
+            'reason' => 'Headache',
+            'status' => 'pending',
+        ]);
+    }
+
+    private function complete(Appointment $appointment, string $diagnosis = 'Migraine')
+    {
+        return $this->actingAs($this->nurse)->post(
+            route('nurse.consultation.complete', $appointment->id),
+            ['symptoms' => 'Throbbing pain', 'diagnosis' => $diagnosis, 'treatment' => 'Rest', 'notes' => 'Follow up']
+        );
+    }
+
+    private function book(string $date, string $time)
+    {
+        return $this->actingAs($this->studentUser)->post(
+            route('student.appointments.store'),
+            ['appointment_date' => $date, 'appointment_time' => $time]
+        );
+    }
+
+    public function test_nurse_completes_a_consultation_and_everyone_sees_the_record(): void
+    {
+        $appointment = $this->appointment();
+
+        $this->actingAs($this->nurse)->get(route('nurse.consultation', $appointment->id))->assertOk();
+        $this->assertSame('in_consultation', $appointment->fresh()->status);
+
+        $this->complete($appointment)->assertRedirect(route('nurse.clinic.records'));
+        $this->assertSame('completed', $appointment->fresh()->status);
+
+        $record = ClinicRecord::sole();
+        $this->assertSame($this->nurse->id, $record->nurse_id);
+
+        $this->get(route('nurse.clinic.records', ['search' => 'Cruz']))->assertOk()->assertSee('Ana Cruz')->assertSee('Migraine');
+        $this->get(route('nurse.clinic.records', ['search' => 'nobody']))->assertOk()->assertDontSee('Migraine');
+        $this->get(route('nurse.clinic.records.show', $record->id))->assertOk()->assertSee('Ana Cruz')->assertSee('Migraine');
+        $this->get(route('nurse.consultation', $appointment->id))->assertOk()->assertSee('Throbbing pain')->assertSee('Migraine');
+
+        $this->actingAs($this->studentUser)->get(route('student.history'))->assertOk()->assertSee('Migraine');
+
+        $admin = User::factory()->create(['role' => 'admin']);
+        $this->actingAs($admin)->get(route('admin.clinic-records.show', $record))->assertOk()->assertSee('Cruz');
+    }
+
+    public function test_two_appointments_on_one_day_keep_separate_records(): void
+    {
+        $this->complete($this->appointment(), 'Migraine');
+        $this->complete($this->appointment(['appointment_time' => '15:00']), 'Sprain');
+
+        $this->assertEqualsCanonicalizing(['Migraine', 'Sprain'], ClinicRecord::pluck('assessment')->all());
+    }
+
+    public function test_students_cannot_open_nurse_clinic_records(): void
+    {
+        $this->complete($this->appointment());
+
+        $this->actingAs($this->studentUser)->get('/nurse/clinic-records')->assertForbidden();
+        $this->get('/nurse/clinic-records/' . ClinicRecord::sole()->id)->assertForbidden();
+    }
+
+    public function test_booking_accepts_only_free_future_times_in_clinic_hours(): void
+    {
+        foreach (['08:00', '11:29', '13:00', '16:30'] as $time) {
+            $this->book('2026-03-11', $time)->assertSessionHasNoErrors();
+        }
+
+        foreach (['03:00', '07:59', '11:30', '12:59', '16:31', 'banana'] as $time) {
+            $this->book('2026-03-11', $time)->assertSessionHasErrors('appointment_time');
+        }
+
+        $this->book('2026-03-11', '08:00')->assertSessionHasErrors('appointment_time');
+        $this->book('2026-03-10', '09:00')->assertSessionHasErrors('appointment_time');
+        $this->assertSame(4, Appointment::count());
+
+        Appointment::query()->update(['status' => 'cancelled']);
+        $this->book('2026-03-11', '08:00')->assertSessionHasNoErrors();
+    }
+
+    public function test_finished_appointments_cannot_be_cancelled_or_reopened(): void
+    {
+        $done = $this->appointment(['status' => 'completed']);
+
+        $this->actingAs($this->nurse)->post(route('nurse.appointment.cancel', $done->id))->assertSessionHas('error');
+        $this->actingAs($this->studentUser)->patch(route('student.appointments.cancel', $done->id))
+            ->assertSessionHas('error')->assertSessionMissing('success');
+        $this->assertSame('completed', $done->fresh()->status);
+
+        $cancelled = $this->appointment(['status' => 'cancelled']);
+        $this->complete($cancelled)->assertSessionHas('error');
+        $this->assertSame('cancelled', $cancelled->fresh()->status);
+        $this->assertSame(0, ClinicRecord::count());
+
+        $pending = $this->appointment();
+        $this->actingAs($this->studentUser)->patch(route('student.appointments.cancel', $pending->id))->assertSessionHas('success');
+        $this->assertSame('cancelled', $pending->fresh()->status);
+    }
+
+    public function test_student_pages_handle_approved_and_past_appointments(): void
+    {
+        $this->appointment(['appointment_date' => '2026-01-05', 'reason' => 'Old visit']);
+        $this->appointment(['appointment_date' => '2026-03-12', 'reason' => 'Next visit', 'status' => 'approved']);
+
+        $this->actingAs($this->studentUser)->get(route('student.appointments'))->assertOk();
+        $this->get(route('user.dashboard'))->assertSee('Next visit')->assertDontSee('Old visit');
+    }
+
+    public function test_login_is_limited_after_five_wrong_passwords(): void
+    {
+        $login = fn (string $password) => $this->post('/login', [
+            'email' => $this->nurse->email,
+            'password' => $password,
+        ]);
+
+        for ($i = 0; $i < 5; $i++) {
+            $login('wrong');
+        }
+
+        $login('password')->assertSessionHasErrors('email');
+        $this->assertGuest();
+
+        $this->travel(61)->seconds();
+        $login('password')->assertRedirect(route('nurse.dashboard'));
+    }
+
+    public function test_google_login_only_accepts_existing_verified_accounts(): void
+    {
+        config(['services.google.client_id' => null]);
+        $this->get(route('google.redirect'))->assertRedirect(route('login'))->assertSessionHasErrors('email');
+
+        $google = fn (string $email, bool $verified) => Socialite::shouldReceive('driver->user')->once()->andReturn(
+            (new GoogleUser)->setRaw(['email_verified' => $verified])->map(['email' => $email])
+        );
+
+        $google('stranger@example.com', true);
+        $this->get(route('google.callback'))->assertSessionHasErrors('email');
+        $this->assertGuest();
+
+        $google($this->nurse->email, false);
+        $this->get(route('google.callback'))->assertSessionHasErrors('email');
+        $this->assertGuest();
+
+        $google($this->nurse->email, true);
+        $this->get(route('google.callback'))->assertRedirect(route('nurse.dashboard'));
+        $this->assertAuthenticatedAs($this->nurse);
+    }
+
+    public function test_database_seeder_can_run_twice(): void
+    {
+        $this->seed(DatabaseSeeder::class);
+        $this->seed(DatabaseSeeder::class);
+
+        $this->assertDatabaseHas('users', ['email' => 'test@example.com']);
+    }
+}

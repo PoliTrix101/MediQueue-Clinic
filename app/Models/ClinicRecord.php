@@ -4,27 +4,42 @@ namespace App\Models;
 
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
-use App\Models\Appointment;
+use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
 class ClinicRecord extends Model
 {
     use HasFactory;
 
-    protected $table = 'clinic_records';
-
     protected $fillable = [
+        'student_id',
         'appointment_id',
+        'nurse_id',
+        'visit_date',
+        'chief_complaint',
         'symptoms',
-        'diagnosis',
+        'assessment',
         'treatment',
+        'medicine_given',
         'notes',
+        'remarks',
     ];
 
-    public function appointment()
+    protected $casts = [
+        'visit_date' => 'date',
+    ];
+
+    public function student(): BelongsTo
     {
-        return $this->belongsTo(
-            Appointment::class,
-            'appointment_id'
-        );
+        return $this->belongsTo(Student::class);
+    }
+
+    public function appointment(): BelongsTo
+    {
+        return $this->belongsTo(Appointment::class);
+    }
+
+    public function nurse(): BelongsTo
+    {
+        return $this->belongsTo(User::class, 'nurse_id');
     }
 }

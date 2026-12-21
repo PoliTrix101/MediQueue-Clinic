@@ -844,7 +844,7 @@
                                 placeholder="Enter the student's symptoms..."
                             >{{ old(
                                 'symptoms',
-                                $medicalRecord->symptoms ?? ''
+                                $clinicRecord->symptoms ?? ''
                             ) }}</textarea>
 
                         </div>
@@ -862,7 +862,7 @@
                                 placeholder="Enter the diagnosis..."
                             >{{ old(
                                 'diagnosis',
-                                $medicalRecord->diagnosis ?? ''
+                                $clinicRecord->assessment ?? ''
                             ) }}</textarea>
 
                         </div>
@@ -885,7 +885,7 @@
                                 placeholder="Enter the treatment or medication instructions..."
                             >{{ old(
                                 'treatment',
-                                $medicalRecord->treatment ?? ''
+                                $clinicRecord->treatment ?? ''
                             ) }}</textarea>
 
                         </div>
@@ -903,7 +903,7 @@
                                 placeholder="Enter additional notes..."
                             >{{ old(
                                 'notes',
-                                $medicalRecord->notes ?? ''
+                                $clinicRecord->notes ?? ''
                             ) }}</textarea>
 
                         </div>

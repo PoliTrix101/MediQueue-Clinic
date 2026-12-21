@@ -911,7 +911,7 @@
 
                     <div class="record-value">
 
-                        {{ $record->diagnosis
+                        {{ $record->assessment
                             ?? 'No diagnosis recorded.'
                         }}
 
