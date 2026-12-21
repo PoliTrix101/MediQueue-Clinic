@@ -13,6 +13,7 @@
         'logout' => '<path d="M14 4h5a1 1 0 0 1 1 1v14a1 1 0 0 1-1 1h-5M3.5 12H15M11 8l4 4-4 4"/>',
         'menu' => '<path d="M4 7h16M4 12h16M4 17h16"/>',
         'next' => '<path d="m9 5 7 7-7 7"/>',
+        'pill' => '<rect x="2.5" y="7.5" width="19" height="9" rx="4.5" transform="rotate(-45 12 12)"/><path d="m8.8 8.8 6.4 6.4"/>',
         'pin' => '<path d="M12 21s7-6 7-11.5a7 7 0 0 0-14 0C5 15 12 21 12 21z"/><circle cx="12" cy="9.5" r="2.5"/>',
         'plus' => '<path d="M12 5v14M5 12h14"/>',
         'prev' => '<path d="m15 5-7 7 7 7"/>',

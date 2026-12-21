@@ -30,6 +30,7 @@
         <a href="{{ route('nurse.consultations') }}" class="tile"><x-icon name="stethoscope" /> Start a consultation</a>
         <a href="{{ route('nurse.students') }}" class="tile"><x-icon name="users" /> Find a student</a>
         <a href="{{ route('nurse.clinic.records') }}" class="tile"><x-icon name="record" /> Clinic records</a>
+        <a href="{{ route('nurse.storage') }}" class="tile"><x-icon name="pill" /> Medicine and supplies</a>
         <a href="{{ route('nurse.schedule') }}" class="tile"><x-icon name="clock" /> Set my schedule</a>
     </div>
 </section>

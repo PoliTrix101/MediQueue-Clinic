@@ -1,0 +1,75 @@
+@extends('layouts.app')
+
+@section('title', $item->title)
+@section('subtitle', $item->other_names ? 'Also called ' . $item->other_names : \App\Models\StorageItem::TYPES[$item->type])
+
+@section('content')
+<x-back :href="route('nurse.storage')">Back to storage</x-back>
+
+@if($item->expiry_status === 'expired')
+    <div class="alert alert-bad" role="alert"><x-icon name="alert" /> This item expired on {{ $item->expires_on->format('F j, Y') }}. Do not give it to patients.</div>
+@endif
+
+<div class="split">
+    <section class="card">
+        <div class="card-head">
+            <h2>{{ $item->type === 'medicine' ? 'Medicine information' : 'Information' }}</h2>
+            <a href="{{ route('nurse.storage.edit', $item) }}" class="btn btn-secondary btn-sm">Edit</a>
+        </div>
+        <dl class="card-body details details-list">
+            <x-detail label="Used for" :value="$item->used_for" />
+            @if($item->type === 'medicine')
+                <x-detail label="How to take" :value="$item->how_to_take" />
+                <x-detail label="Warnings" :value="$item->warnings" />
+                <x-detail label="Possible side effects" :value="$item->side_effects" />
+            @endif
+            <x-detail label="Notes" :value="$item->notes" />
+        </dl>
+    </section>
+
+    <div class="stack">
+        <section class="card">
+            <div class="card-head">
+                <h2>{{ $item->amount }}</h2>
+                <x-stock-status :value="$item->stock_status" />
+            </div>
+            <form method="POST" action="{{ route('nurse.storage.stock', $item) }}" class="card-body">
+                @csrf
+                <fieldset class="field">
+                    <legend>Update stock</legend>
+                    <div class="choices">
+                        @foreach(['take' => ['Take out', 'Given or used'], 'add' => ['Add', 'New stock'], 'set' => ['Correct', 'Set exact count']] as $value => [$label, $note])
+                            <label @class(['choice', 'span-all' => $loop->last])><input type="radio" name="change" value="{{ $value }}" @checked(old('change', 'take') === $value)> <strong>{{ $label }}</strong><small>{{ $note }}</small></label>
+                        @endforeach
+                    </div>
+                </fieldset>
+                <div class="form-gap"><x-input name="amount" :label="'Number of ' . $item->unit" type="number" min="0" max="1000000" inputmode="numeric" autocomplete="off" required /></div>
+                <div class="form-actions"><button type="submit" class="btn btn-primary btn-block">Update stock</button></div>
+            </form>
+        </section>
+
+        <section class="card">
+            <div class="card-head"><h2>Storage details</h2></div>
+            <dl class="card-body details details-list">
+                <x-detail label="Type" :value="\App\Models\StorageItem::TYPES[$item->type]" />
+                <x-detail label="Location" :value="$item->location" />
+                <div>
+                    <dt>Expiry date</dt>
+                    <dd>{{ $item->expires_on?->format('F j, Y') ?? '—' }} @if($item->expiry_status)<x-stock-status :value="$item->expiry_status" />@endif</dd>
+                </div>
+                <x-detail label="Low stock warning" :value="'At ' . number_format($item->low_stock_at) . ' or fewer'" />
+                <x-detail label="Last updated" :value="$item->updated_at?->format('F j, Y g:i A')" />
+            </dl>
+        </section>
+
+        <form method="POST" action="{{ route('nurse.storage.destroy', $item) }}"
+            data-confirm="Remove {{ $item->title }}?"
+            data-confirm-text="The item and its information will be deleted. This cannot be undone."
+            data-confirm-button="Remove item">
+            @csrf
+            @method('DELETE')
+            <button type="submit" class="btn btn-danger btn-block">Remove from storage</button>
+        </form>
+    </div>
+</div>
+@endsection

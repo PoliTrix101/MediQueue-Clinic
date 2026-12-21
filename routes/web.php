@@ -30,6 +30,7 @@ use App\Http\Controllers\StudentDashboardController;
 
 use App\Http\Controllers\NurseController;
 use App\Http\Controllers\NurseScheduleController;
+use App\Http\Controllers\NurseStorageController;
 
 /*
 |--------------------------------------------------------------------------
@@ -208,7 +209,7 @@ Route::middleware(['auth', 'role:admin'])
 | - Appointments
 | - Consultations
 | - Clinic Records
-| - Medicine
+| - Storage (medicines, supplies, equipment)
 | - Nurse Schedule
 | - Own Profile
 |
@@ -363,6 +364,53 @@ Route::middleware(['auth', 'role:nurse'])->group(function () {
         NurseClinicRecordController::class,
         'show'
     ])->name('nurse.clinic.records.show');
+
+
+    /*
+    |--------------------------------------------------------------------------
+    | STORAGE (medicines, supplies, equipment)
+    |--------------------------------------------------------------------------
+    */
+
+    Route::get('/nurse/storage', [
+        NurseStorageController::class,
+        'index'
+    ])->name('nurse.storage');
+
+    Route::get('/nurse/storage/create', [
+        NurseStorageController::class,
+        'create'
+    ])->name('nurse.storage.create');
+
+    Route::post('/nurse/storage', [
+        NurseStorageController::class,
+        'store'
+    ])->name('nurse.storage.store');
+
+    Route::get('/nurse/storage/{item}', [
+        NurseStorageController::class,
+        'show'
+    ])->name('nurse.storage.show');
+
+    Route::get('/nurse/storage/{item}/edit', [
+        NurseStorageController::class,
+        'edit'
+    ])->name('nurse.storage.edit');
+
+    Route::put('/nurse/storage/{item}', [
+        NurseStorageController::class,
+        'update'
+    ])->name('nurse.storage.update');
+
+    Route::post('/nurse/storage/{item}/stock', [
+        NurseStorageController::class,
+        'updateStock'
+    ])->name('nurse.storage.stock');
+
+    Route::delete('/nurse/storage/{item}', [
+        NurseStorageController::class,
+        'destroy'
+    ])->name('nurse.storage.destroy');
 
 
     /*
