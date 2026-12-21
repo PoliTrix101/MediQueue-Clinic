@@ -6,7 +6,6 @@ use App\Http\Controllers\Controller;
 use App\Models\User;
 use App\Models\Student;
 use App\Models\Appointment;
-use App\Models\ClinicRecord;
 use Illuminate\Support\Facades\DB;
 
 class DashboardController extends Controller
@@ -54,12 +53,6 @@ class DashboardController extends Controller
         $cancelledAppointments = Appointment::where('status', 'cancelled')->count();
 
         // ============================
-        // CLINIC RECORDS
-        // ============================
-
-        $totalClinicRecords = ClinicRecord::count();
-
-        // ============================
         // MONTHLY APPOINTMENTS
         // ============================
 
@@ -98,14 +91,6 @@ class DashboardController extends Controller
             ->get();
 
         // ============================
-        // RECENT CLINIC RECORDS
-        // ============================
-
-        $recentClinicRecords = ClinicRecord::latest()
-            ->take(5)
-            ->get();
-
-        // ============================
         // RETURN DASHBOARD
         // ============================
 
@@ -122,13 +107,10 @@ class DashboardController extends Controller
             'completedAppointments',
             'cancelledAppointments',
 
-            'totalClinicRecords',
-
             'monthLabels',
             'monthData',
 
-            'recentAppointments',
-            'recentClinicRecords'
+            'recentAppointments'
         ));
     }
 }

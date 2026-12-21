@@ -50,12 +50,11 @@ class DesignTest extends TestCase
 
         // The admin dashboard is left out: its query uses MONTH(), which SQLite does not have.
         $this->actingAs($admin);
-        foreach (['admin.users.index', 'admin.students.index', 'admin.nurses.index', 'admin.clinic-records.index'] as $name) {
+        foreach (['admin.users.index', 'admin.students.index', 'admin.nurses.index'] as $name) {
             $check(route($name));
         }
         $check(route('admin.users.show', $user));
         $check(route('admin.students.show', $student));
         $check(route('admin.nurses.show', $nurse));
-        $check(route('admin.clinic-records.show', $record));
     }
 }

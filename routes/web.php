@@ -40,7 +40,6 @@ use App\Http\Controllers\Admin\DashboardController;
 use App\Http\Controllers\Admin\UserController;
 use App\Http\Controllers\Admin\StudentController as AdminStudentController;
 use App\Http\Controllers\Admin\NurseController as AdminNurseController;
-use App\Http\Controllers\Admin\ClinicRecordController;
 
 
 /*
@@ -80,7 +79,6 @@ Route::post('/logout', [
 | - User Management
 | - Students
 | - Nurses
-| - Clinic Records monitoring
 | - Reports
 | - Activity Logs
 | - Notifications
@@ -92,6 +90,7 @@ Route::post('/logout', [
 | - Queue
 | - Consultation
 | - Consultation Form
+| - Clinic Records (nurses only)
 | - Medicine Inventory
 | - Nurse Schedule
 | - Individual appointment workflow
@@ -165,29 +164,6 @@ Route::middleware(['auth', 'role:admin'])
             AdminNurseController::class,
             'show'
         ])->name('nurses.show');
-
-
-        /*
-        |--------------------------------------------------------------------------
-        | CLINIC RECORDS
-        |--------------------------------------------------------------------------
-        |
-        | Admin can VIEW clinic records.
-        |
-        | Nurse is responsible for creating and managing
-        | actual clinical records.
-        |
-        */
-
-        Route::get('/clinic-records', [
-            ClinicRecordController::class,
-            'index'
-        ])->name('clinic-records.index');
-
-        Route::get('/clinic-records/{clinicRecord}', [
-            ClinicRecordController::class,
-            'show'
-        ])->name('clinic-records.show');
 
     });
 

@@ -25,7 +25,6 @@
             ['admin.users.index', 'Users', 'users', 'admin.users.*'],
             ['admin.students.index', 'Students', 'student', 'admin.students.*'],
             ['admin.nurses.index', 'Nurses', 'stethoscope', 'admin.nurses.*'],
-            ['admin.clinic-records.index', 'Clinic Records', 'record', 'admin.clinic-records.*'],
             ['admin.reports.index', 'Reports', 'chart', 'admin.reports.*'],
             ['admin.activity-logs.index', 'Activity Logs', 'clock', 'admin.activity-logs.*'],
             ['admin.notifications.index', 'Notifications', 'alert', 'admin.notifications.*'],

@@ -8,7 +8,6 @@
     <x-stat label="Users" :value="$totalUsers" icon="users" />
     <x-stat label="Students" :value="$totalStudents" icon="student" />
     <x-stat label="Nurses" :value="$totalNurses" icon="stethoscope" />
-    <x-stat label="Clinic records" :value="$totalClinicRecords" icon="record" />
 </dl>
 
 <div class="split">
@@ -46,40 +45,19 @@
     </section>
 </div>
 
-<div class="halves">
-    <section class="card">
-        <div class="card-head"><h2>Recent appointments</h2></div>
-        @if($recentAppointments->isEmpty())
-            <x-empty icon="calendar" title="No appointments yet" />
-        @else
-            <ul class="list">
-                @foreach($recentAppointments as $appointment)
-                    <li>
-                        <div><strong>#{{ $appointment->id }}</strong> <span class="muted">{{ $appointment->appointment_date?->format('M d, Y') ?? '—' }}</span></div>
-                        <x-status :value="$appointment->status" />
-                    </li>
-                @endforeach
-            </ul>
-        @endif
-    </section>
-
-    <section class="card">
-        <div class="card-head">
-            <h2>Recent clinic records</h2>
-            <a href="{{ route('admin.clinic-records.index') }}" class="small">View all</a>
-        </div>
-        @if($recentClinicRecords->isEmpty())
-            <x-empty title="No clinic records yet" />
-        @else
-            <ul class="list">
-                @foreach($recentClinicRecords as $record)
-                    <li>
-                        <div><strong>#{{ $record->id }}</strong> <span class="muted">{{ $record->created_at?->format('M d, Y') ?? '—' }}</span></div>
-                        <a href="{{ route('admin.clinic-records.show', $record) }}" class="small">View</a>
-                    </li>
-                @endforeach
-            </ul>
-        @endif
-    </section>
-</div>
+<section class="card">
+    <div class="card-head"><h2>Recent appointments</h2></div>
+    @if($recentAppointments->isEmpty())
+        <x-empty icon="calendar" title="No appointments yet" />
+    @else
+        <ul class="list">
+            @foreach($recentAppointments as $appointment)
+                <li>
+                    <div><strong>#{{ $appointment->id }}</strong> <span class="muted">{{ $appointment->appointment_date?->format('M d, Y') ?? '—' }}</span></div>
+                    <x-status :value="$appointment->status" />
+                </li>
+            @endforeach
+        </ul>
+    @endif
+</section>
 @endsection

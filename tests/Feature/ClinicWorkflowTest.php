@@ -63,7 +63,7 @@ class ClinicWorkflowTest extends TestCase
         );
     }
 
-    public function test_nurse_completes_a_consultation_and_everyone_sees_the_record(): void
+    public function test_nurse_completes_a_consultation_and_only_nurse_and_student_see_the_record(): void
     {
         $appointment = $this->appointment(['status' => 'approved']);
 
@@ -84,7 +84,10 @@ class ClinicWorkflowTest extends TestCase
         $this->actingAs($this->studentUser)->get(route('student.history'))->assertOk()->assertSee('Migraine');
 
         $admin = User::factory()->create(['role' => 'admin']);
-        $this->actingAs($admin)->get(route('admin.clinic-records.show', $record))->assertOk()->assertSee('Cruz');
+        $this->actingAs($admin)->get('/admin/clinic-records')->assertNotFound();
+        $this->get('/admin/clinic-records/' . $record->id)->assertNotFound();
+        $this->get(route('nurse.clinic.records.show', $record->id))->assertForbidden();
+        $this->get(route('admin.users.index'))->assertOk()->assertDontSee('Clinic Records');
     }
 
     public function test_two_appointments_on_one_day_keep_separate_records(): void
