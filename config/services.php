@@ -32,6 +32,8 @@ return [
         'client_id' => env('GOOGLE_CLIENT_ID'),
         'client_secret' => env('GOOGLE_CLIENT_SECRET'),
         'redirect' => env('GOOGLE_REDIRECT_URI', '/auth/google/callback'),
+        // School accounts on this domain get a student account on their first login.
+        'student_domain' => env('GOOGLE_STUDENT_DOMAIN', 'llcc.edu.ph'),
     ],
 
     'slack' => [

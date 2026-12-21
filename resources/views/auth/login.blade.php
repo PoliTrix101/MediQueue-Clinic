@@ -17,7 +17,7 @@
     <main class="auth-form">
         <div>
             <h1>Log in</h1>
-            <p class="muted">Use your LLCC account, or the staff account the admin gave you.</p>
+            <p class="muted">Use your MediQueue password here. Students with a school account log in with Google below.</p>
 
             @if($errors->any())
                 <div class="alert alert-bad" role="alert"><x-icon name="alert" /> {{ $errors->first() }}</div>
@@ -31,13 +31,17 @@
                 </div>
                 <div class="field">
                     <label for="password">Password</label>
-                    <input type="password" id="password" name="password" class="input" autocomplete="current-password" required>
+                    <div class="password-box">
+                        <input type="password" id="password" name="password" class="input" autocomplete="current-password" required>
+                        <x-show-password for="password" />
+                    </div>
                 </div>
                 <button type="submit" class="btn btn-primary btn-block">Log in</button>
             </form>
 
             <div class="divider">or</div>
             <a href="{{ route('google.redirect') }}" class="btn btn-secondary btn-block">Continue with Google</a>
+            <p class="auth-help">New student? Continue with Google and choose your {{ '@' . config('services.google.student_domain') }} account.</p>
 
             <p class="auth-help">Are you Admin Staff with no account in LLCC? <button type="button" class="link-btn" data-open="staffHelp">Click here</button></p>
         </div>

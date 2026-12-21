@@ -263,6 +263,12 @@ img.avatar { object-fit: cover; }
 .field { min-width: 0; }
 .field > label, .field legend, .label { display: block; margin-bottom: 6px; padding: 0; font-size: 14px; font-weight: 600; }
 .input { display: block; width: 100%; min-height: 44px; padding: 9px 12px; border: 1px solid var(--line-strong); border-radius: var(--radius-sm); background: var(--surface); font-size: 16px; line-height: 1.4; }
+.password-box { position: relative; }
+.password-box .input { padding-right: 50px; }
+.password-box .input::-ms-reveal { display: none; } /* Edge adds its own eye */
+.password-eye { position: absolute; top: 0; right: 0; display: grid; place-items: center; width: 44px; height: 44px; padding: 0; border: 0; border-radius: var(--radius-sm); background: none; color: var(--ink-3); cursor: pointer; }
+.password-eye:hover { color: var(--ink); }
+.password-eye[aria-pressed="false"] .icon:last-child, .password-eye[aria-pressed="true"] .icon:first-child { display: none; }
 textarea.input { min-height: 120px; resize: vertical; }
 .input::placeholder { color: #7a8599; }
 .input:hover { border-color: var(--ink-3); }

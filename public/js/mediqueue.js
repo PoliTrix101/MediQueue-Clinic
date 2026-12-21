@@ -46,6 +46,19 @@
         });
     });
 
+    /* The eye that shows a password: <x-show-password for="inputId" /> */
+    document.querySelectorAll('[data-show-password]').forEach((eye) => {
+        const input = document.getElementById(eye.dataset.showPassword);
+        const show = (visible) => {
+            input.type = visible ? 'text' : 'password';
+            eye.setAttribute('aria-pressed', String(visible));
+        };
+        eye.addEventListener('mousedown', (event) => event.preventDefault()); // typing can go on
+        eye.addEventListener('click', () => show(input.type === 'password'));
+        // Browsers only treat hidden boxes as passwords, so hide it before sending.
+        input.form.addEventListener('submit', () => show(false));
+    });
+
     /* <button data-open="dialogId"> */
     document.querySelectorAll('[data-open]').forEach((button) => {
         button.addEventListener('click', () => document.getElementById(button.dataset.open).showModal());

@@ -21,6 +21,7 @@ use App\Http\Controllers\PasswordController;
 
 use App\Http\Controllers\StudentController;
 use App\Http\Controllers\StudentDashboardController;
+use App\Http\Controllers\StudentDetailsController;
 
 /*
 |--------------------------------------------------------------------------
@@ -477,6 +478,27 @@ Route::middleware(['auth', 'role:staff'])->group(function () {
 
 /*
 |--------------------------------------------------------------------------
+| STUDENT DETAILS (new students, after their first Google login)
+|--------------------------------------------------------------------------
+*/
+
+Route::middleware(['auth', 'role:user'])->group(function () {
+
+    Route::get('/student/details', [
+        StudentDetailsController::class,
+        'create'
+    ])->name('student.details.create');
+
+    Route::post('/student/details', [
+        StudentDetailsController::class,
+        'store'
+    ])->middleware('throttle:10,1')->name('student.details.store');
+
+});
+
+
+/*
+|--------------------------------------------------------------------------
 | STUDENT AND STAFF
 |--------------------------------------------------------------------------
 |
@@ -502,7 +524,7 @@ Route::middleware(['auth', 'role:staff'])->group(function () {
 |--------------------------------------------------------------------------
 */
 
-Route::middleware(['auth', 'role:user,staff', 'password.changed'])->group(function () {
+Route::middleware(['auth', 'role:user,staff', 'password.changed', 'student.details'])->group(function () {
 
     /*
     |--------------------------------------------------------------------------

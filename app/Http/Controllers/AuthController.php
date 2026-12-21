@@ -43,8 +43,12 @@ class AuthController extends Controller
 
         RateLimiter::hit($key);
 
+        // MediQueue never knows the password of a school Google account.
+        $isSchoolEmail = Str::endsWith(Str::lower($credentials['email']), '@' . config('services.google.student_domain'));
+
         return back()->withErrors([
-            'email' => 'The provided credentials are incorrect.',
+            'email' => 'The email or MediQueue password is incorrect.'
+                . ($isSchoolEmail ? ' Your school Google password does not work here. Use Continue with Google instead.' : ''),
         ])->onlyInput('email');
     }
 
