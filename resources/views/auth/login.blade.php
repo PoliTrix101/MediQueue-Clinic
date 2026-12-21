@@ -5,12 +5,13 @@
 @section('body')
 <div class="auth">
     <div class="auth-side">
+        @include('partials.clinic-scene')
+        <div class="auth-light"></div>
         <x-brand />
-        <div>
+        <div class="auth-text">
             <h2>Your clinic visit, without the wait.</h2>
             <p>Book a visit, see when the nurse is in, and keep your clinic records in one place.</p>
         </div>
-        <p class="small">Lapu-Lapu City College School Clinic</p>
     </div>
 
     <main class="auth-form">
@@ -41,3 +42,7 @@
     </main>
 </div>
 @endsection
+
+@push('scripts')
+<script src="{{ asset('js/login.js') }}?v={{ filemtime(public_path('js/login.js')) }}"></script>
+@endpush

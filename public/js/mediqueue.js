@@ -83,4 +83,11 @@
             textDialog.showModal();
         });
     });
+
+    /* The page change effect is only for logging in and out */
+    addEventListener('pageswap', (event) => {
+        const next = event.activation?.entry?.url;
+        const isLogin = (url) => new URL(url).pathname === '/login';
+        if (event.viewTransition && !(next && isLogin(location.href) !== isLogin(next))) event.viewTransition.skipTransition();
+    });
 })();
