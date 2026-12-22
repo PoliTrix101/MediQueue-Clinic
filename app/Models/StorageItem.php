@@ -13,7 +13,7 @@ class StorageItem extends Model
 {
     public const TYPES = ['medicine' => 'Medicine', 'supply' => 'Supply', 'equipment' => 'Equipment'];
 
-    public const UNITS = ['tablets', 'capsules', 'sachets', 'bottles', 'tubes', 'pieces', 'pairs', 'packs', 'boxes', 'rolls'];
+    public const UNITS = ['tablets', 'capsules', 'sachets', 'lozenges', 'inhalers', 'nebules', 'bottles', 'tubes', 'pieces', 'pairs', 'packs', 'boxes', 'rolls'];
 
     public const MEDICINE_FIELDS = ['strength', 'how_to_take', 'side_effects', 'warnings'];
 
@@ -46,6 +46,18 @@ class StorageItem extends Model
     public function getTitleAttribute(): string
     {
         return trim("{$this->name} {$this->strength}");
+    }
+
+    // "15 mg / 25 mg". A number never wraps away from its unit, and "1 mg/mL" stays as it is.
+    public function getStrengthLabelAttribute(): ?string
+    {
+        return $this->strength === null ? null : preg_replace(['~\s*/\s*(?=\d)~u', '~(\d)\s+(?=[\pL/%])~u'], [' / ', "$1\u{A0}"], $this->strength);
+    }
+
+    // "Tablet", "Capsule"
+    public function getFormAttribute(): string
+    {
+        return ucfirst(Str::singular($this->unit));
     }
 
     // "1 tablet", "20 tablets"

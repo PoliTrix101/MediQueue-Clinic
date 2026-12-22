@@ -58,6 +58,10 @@
             </div>
             <dl class="card-body details details-list">
                 <x-detail label="Type" :value="\App\Models\StorageItem::TYPES[$item->type]" />
+                @if($item->type === 'medicine')
+                    <x-detail label="Strength" :value="$item->strength_label" />
+                @endif
+                <x-detail label="Form" :value="$item->form" />
                 <x-detail label="Location" :value="$item->location" />
                 <div>
                     <dt>Expiry date</dt>

@@ -59,15 +59,17 @@
         <div class="table-wrap">
             <table class="table">
                 <thead>
-                    <tr><th>Item</th><th>Type</th><th>Used for</th><th>Stock</th><th>Expiry date</th><th>Location</th><th>Action</th></tr>
+                    <tr><th>Item</th><th>Strength</th><th>Form</th><th>Type</th><th>Used for</th><th>Stock</th><th>Expiry date</th><th>Location</th><th>Action</th></tr>
                 </thead>
                 <tbody>
                     @foreach($items as $item)
                         <tr>
-                            <td class="cell-text"><strong>{{ $item->title }}</strong>@if($item->other_names)<br><span class="small muted">{{ $item->other_names }}</span>@endif</td>
+                            <td class="cell-text"><strong>{{ $item->name }}</strong>@if($item->other_names)<br><span class="small muted">{{ $item->other_names }}</span>@endif</td>
+                            <td>{{ $item->strength_label ?: '—' }}</td>
+                            <td>{{ $item->form }}</td>
                             <td>{{ \App\Models\StorageItem::TYPES[$item->type] }}</td>
                             <td class="cell-text">{{ Str::limit($item->used_for ?: '—', 60) }}</td>
-                            <td><div class="stock"><span class="num">{{ $item->amount }}</span> <x-stock-status :value="$item->stock_status" /></div></td>
+                            <td><div class="stock"><span class="num">{{ number_format($item->quantity) }}</span> <x-stock-status :value="$item->stock_status" /></div></td>
                             <td><div class="stock"><span class="num nowrap">{{ $item->expires_on?->format('M d, Y') ?? '—' }}</span> @if($item->expiry_status)<x-stock-status :value="$item->expiry_status" />@endif</div></td>
                             <td>{{ $item->location ?: '—' }}</td>
                             <td><a href="{{ route('nurse.storage.show', $item) }}" class="btn btn-secondary btn-sm" aria-label="View {{ $item->title }}">View</a></td>

@@ -4,6 +4,7 @@ namespace Tests\Feature;
 
 use App\Models\StorageItem;
 use App\Models\User;
+use Database\Seeders\MedInventorySeeder;
 use Database\Seeders\StorageSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Tests\TestCase;
@@ -150,6 +151,29 @@ class StorageTest extends TestCase
             $this->post(route('nurse.storage.stock', $item))->assertForbidden();
             $this->delete(route('nurse.storage.destroy', $item))->assertForbidden();
         }
+    }
+
+    public function test_inventory_sheet_is_added_once_and_keeps_newer_counts(): void
+    {
+        $this->seed(MedInventorySeeder::class);
+        $this->assertSame(14, StorageItem::count());
+
+        $ventomax = StorageItem::firstWhere('other_names', 'Ventomax');
+        $this->assertSame([486, '2027-02-28'], [$ventomax->quantity, $ventomax->expires_on->format('Y-m-d')]);
+        $this->assertCount(3, $this->names(['search' => 'salbutamol']));
+
+        // Strength, form and stock each have their own column.
+        $this->get(route('nurse.storage', ['search' => 'ventomax']))->assertOk()
+            ->assertSeeInOrder(["<td>2\u{A0}mg</td>", '<td>Tablet</td>', '<span class="num">486</span>'], false);
+        $this->assertSame(['Inhaler', 'Lozenge', 'Nebule'], StorageItem::whereIn('other_names', ['Salbusol', 'Difflam', 'Asmalin'])->orderBy('id')->get()->map->form->all());
+        $this->assertSame("3\u{A0}mg / 1.33\u{A0}mg", StorageItem::firstWhere('other_names', 'Difflam')->strength_label);
+        $this->assertSame("1\u{A0}mg/mL", StorageItem::firstWhere('other_names', 'Asmalin')->strength_label);
+
+        $this->stock($ventomax, 'take', 6)->assertSessionHasNoErrors();
+        $this->seed(MedInventorySeeder::class);
+
+        $this->assertSame(14, StorageItem::count());
+        $this->assertSame(480, $ventomax->refresh()->quantity);
     }
 
     public function test_starter_list_has_no_stock_and_never_changes_existing_items(): void
