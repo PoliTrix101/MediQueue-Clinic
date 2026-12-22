@@ -559,7 +559,162 @@ a.tile:hover { border-color: var(--brand); background: var(--brand-soft); }
 .letter-signatures small { color: var(--ink-2); font-size: 13px; }
 .letter .letter-note { margin-top: 56px; padding-top: 14px; border-top: 1px solid var(--line); color: var(--ink-2); font-size: 13px; text-align: center; }
 
+/* Chatbot (student pages) ------------------------------------------------ */
+
+.chatbot { position: fixed; right: 24px; bottom: 24px; z-index: 20; }
+body:has(.chatbot) .content { padding-bottom: 116px; } /* the button never covers the last row */
+.chatbot-button { display: grid; place-items: center; width: 72px; height: 72px; padding: 0; margin-left: auto; border: 3px solid var(--brand); border-radius: 50%; background: var(--brand-soft); box-shadow: 0 6px 18px rgb(23 32 51 / 24%); cursor: pointer; transition: transform .15s; }
+.chatbot-button:hover { transform: translateY(-3px); }
+.chatbot-button .doctor-cat { width: 60px; height: 60px; }
+.chatbot-bubble { position: absolute; right: 86px; bottom: 16px; width: max-content; max-width: min(260px, calc(100vw - 120px)); padding: 9px 14px; border: 1px solid var(--line-strong); border-radius: 14px 14px 4px; background: var(--surface); box-shadow: 0 6px 18px rgb(23 32 51 / 18%); font-weight: 600; cursor: pointer; animation: chatbot-pop .3s cubic-bezier(.3, 1.5, .6, 1); transform-origin: 100% 100%; }
+@keyframes chatbot-pop { from { opacity: 0; transform: scale(.7); } }
+
+.chatbot-window { position: absolute; right: 0; bottom: 84px; display: flex; flex-direction: column; width: 510px; height: min(600px, calc(100vh - 124px)); height: min(600px, calc(100dvh - 124px)); overflow: hidden; border: 1px solid var(--line-strong); border-radius: 16px; background: var(--surface); box-shadow: var(--shadow-lg); animation: chatbot-open .2s ease-out; transform-origin: 100% 100%; }
+@keyframes chatbot-open { from { opacity: 0; transform: translateY(12px) scale(.96); } }
+.chatbot-head { display: flex; align-items: center; gap: 12px; padding: 12px 12px 12px 16px; background: var(--brand-deep); color: #fff; }
+.chatbot-head .doctor-cat { width: 44px; height: 44px; flex: none; overflow: hidden; border-radius: 50%; background: var(--brand-soft); }
+.chatbot-head div { flex: 1; min-width: 0; }
+.chatbot-head p { font-size: 13px; color: #cdd8f3; }
+.chatbot-close { display: grid; place-items: center; width: 44px; height: 44px; flex: none; border: 0; border-radius: var(--radius-sm); background: none; cursor: pointer; }
+.chatbot-close:hover { background: var(--brand-deep-hover); }
+.chatbot-close:focus-visible { outline-color: #9dbbff; outline-offset: -3px; }
+.chatbot-close .icon { transform: rotate(45deg); }
+
+.chatbot-languages { display: flex; gap: 4px; padding: 6px 12px; border-bottom: 1px solid var(--line); }
+.chatbot-languages button { flex: 1; min-height: 36px; border: 0; border-radius: var(--radius-sm); background: none; color: var(--ink-2); font-size: 14px; cursor: pointer; }
+.chatbot-languages button:hover { background: var(--surface-2); }
+.chatbot-languages button[aria-pressed="true"] { background: var(--brand-soft); color: var(--brand-dark); font-weight: 600; }
+
+.chatbot-main { flex: 1; min-height: 0; display: flex; }
+.chatbot-stage { position: relative; display: flex; flex-direction: column; justify-content: flex-end; align-items: center; width: 140px; flex: none; padding-bottom: 14px; overflow: hidden; background: linear-gradient(var(--brand-soft) calc(100% - 38px), #cddcfb 0); }
+.chatbot-stage .doctor-cat { width: 124px; height: 124px; cursor: pointer; }
+.chatbot-log { flex: 1; min-width: 0; display: flex; flex-direction: column; align-items: flex-start; gap: 10px; overflow-y: auto; overscroll-behavior: contain; padding: 16px; background: var(--ground); }
+.chatbot-log:focus-visible { outline-offset: -3px; }
+.chatbot-message { flex: none; max-width: 92%; padding: 10px 14px; border-radius: 14px; overflow-wrap: anywhere; white-space: pre-line; animation: chatbot-message .25s ease-out; }
+@keyframes chatbot-message { from { opacity: 0; transform: translateY(8px); } }
+.chatbot-message.from-cat { border: 1px solid var(--line); border-bottom-left-radius: 4px; background: var(--surface); }
+.chatbot-message.from-me { align-self: flex-end; border-bottom-right-radius: 4px; background: var(--brand); color: #fff; }
+.chatbot-message.is-urgent { border-color: #f0b4ae; background: var(--bad-soft); color: var(--bad); font-weight: 600; }
+.chatbot-note { margin-top: 8px; color: var(--ink-3); font-size: 13px; }
+.chatbot-choices { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 10px; }
+.chatbot-choices > * { min-height: 36px; padding: 6px 12px; border: 1px solid #b9ccf7; border-radius: 18px; background: var(--surface); color: var(--brand-dark); font-size: 14px; font-weight: 600; text-align: left; text-decoration: none; cursor: pointer; }
+.chatbot-choices > *:hover { background: var(--brand-soft); }
+.chatbot-waiting { display: flex; gap: 5px; padding-block: 15px; }
+.chatbot-waiting i { width: 7px; height: 7px; border-radius: 50%; background: var(--ink-3); animation: chatbot-dot 1s infinite alternate; }
+.chatbot-waiting i:nth-of-type(2) { animation-delay: .2s; }
+.chatbot-waiting i:nth-of-type(3) { animation-delay: .4s; }
+@keyframes chatbot-dot { to { opacity: .25; } }
+
+/* Doctor Cat breathes, blinks and moves her tail. js/chatbot.js adds a class for
+   everything else. All of it stops when the device asks for reduced motion. */
+.doctor-cat { overflow: visible; transform-origin: 50% 92%; animation: cat-breathe 3.6s ease-in-out infinite; }
+.cat-tail { transform-origin: 170px 206px; animation: cat-tail 1.8s ease-in-out infinite alternate; }
+.cat-ear { transform-origin: 74px 60px; animation: cat-ear 7s infinite; }
+.cat-eyes { transform-origin: 120px 104px; animation: cat-blink 4.8s infinite; }
+.cat-heart { transform-origin: 120px 194px; animation: cat-heart 1.6s infinite; }
+.cat-head { transform-origin: 120px 150px; }
+.cat-look { transition: transform .25s; }
+.cat-body { transform-origin: 120px 150px; }
+.cat-clipboard { transform-origin: 204px 152px; }
+.cat-up-left, .cat-up-right, .cat-down { transform-origin: 82px 154px; }
+.cat-yawn { transform-origin: 120px 124px; }
+.cat-up-left, .cat-up-right, .cat-down, .cat-front, .cat-clipboard, .cat-yawn, .cat-eyes-happy, .cat-eyes-closed, .cat-notes, .cat-sparkles, .cat-zzz { visibility: hidden; }
+
+.is-waving .cat-up-right { visibility: visible; animation: cat-wave .36s ease-in-out infinite alternate; }
+.is-waving .cat-hold-right { visibility: hidden; }
+.is-waving .cat-head { animation: cat-tilt .72s ease-in-out infinite alternate; }
+.is-thinking .cat-head { animation: cat-tilt .9s ease-in-out infinite alternate; }
+.is-thinking .cat-look { transform: translate(4px, -5px); }
+.is-happy { animation: cat-jump .45s ease-out 2; }
+
+/* Reads her clipboard: the eyes follow the lines */
+.is-reading .cat-hold-right { visibility: hidden; }
+.is-reading .cat-up-right { visibility: visible; }
+.is-reading .cat-clipboard { visibility: visible; animation: cat-page 2.6s ease-in-out infinite; }
+.is-reading .cat-head { transform: rotate(4deg); }
+.is-reading .cat-look { animation: cat-read 1.3s linear infinite; }
+
+/* Checks her coat: looks at one side, then the other, while the coat swings */
+.is-dressing .cat-body { animation: cat-swing .55s ease-in-out infinite alternate; }
+.is-dressing .cat-down { visibility: visible; animation: cat-tug .55s ease-in-out infinite alternate; }
+.is-dressing .cat-head { animation: cat-check-head 4.4s ease-in-out both; }
+.is-dressing .cat-look { animation: cat-check-eyes 4.4s ease-in-out both; }
+.is-dressing .cat-sparkles { visibility: visible; }
+.is-dressing .cat-sparkles path { transform-box: fill-box; transform-origin: center; animation: cat-sparkle 1.1s ease-in-out infinite; }
+.is-dressing .cat-sparkles path:nth-child(2) { animation-delay: .35s; }
+.is-dressing .cat-sparkles path:nth-child(3) { animation-delay: .7s; }
+
+/* Dances to music */
+.is-dancing { animation: cat-dance .9s ease-in-out infinite; }
+.is-dancing .cat-head { animation: cat-tilt .45s ease-in-out infinite alternate-reverse; }
+.is-dancing .cat-body { animation: cat-swing .45s ease-in-out infinite alternate; }
+.is-dancing .cat-tail { animation-duration: .45s; }
+.is-dancing :is(.cat-up-left, .cat-up-right) { visibility: visible; animation: cat-wave .45s ease-in-out infinite alternate; }
+.is-dancing .cat-up-left { animation-direction: alternate-reverse; }
+.is-dancing .cat-notes { visibility: visible; }
+.is-dancing .cat-notes g { animation: cat-float 1.4s ease-out infinite; }
+.is-dancing .cat-notes g + g { animation-delay: .7s; }
+
+/* Yawns and stretches, then takes a short nap */
+.is-yawning .cat-head { animation: cat-yawn-head 3s ease-in-out both; }
+.is-yawning .cat-yawn { visibility: visible; animation: cat-yawn 3s ease-in-out both; }
+.is-yawning .cat-mouth { visibility: hidden; }
+.is-yawning :is(.cat-up-left, .cat-up-right) { visibility: visible; animation: cat-stretch 3s ease-in-out both; }
+.is-napping .cat-head { animation: cat-nap 2.4s ease-in-out infinite alternate; }
+.is-napping .cat-zzz { visibility: visible; }
+.is-napping .cat-zzz path { opacity: 0; animation: cat-zzz 2.4s infinite; }
+.is-napping .cat-zzz path:nth-child(2) { animation-delay: .4s; }
+.is-napping .cat-zzz path:nth-child(3) { animation-delay: .8s; }
+
+/* Which parts are swapped */
+:is(.is-dressing, .is-dancing, .is-yawning) :is(.cat-heart, .cat-hold-left, .cat-hold-right) { visibility: hidden; }
+:is(.is-dressing, .is-dancing, .is-yawning) .cat-front { visibility: visible; }
+:is(.is-waving, .is-happy, .is-dancing, .is-yawning, .is-napping) .cat-eyes { visibility: hidden; }
+:is(.is-waving, .is-happy, .is-dancing) .cat-eyes-happy { visibility: visible; }
+:is(.is-yawning, .is-napping) .cat-eyes-closed { visibility: visible; }
+
+@keyframes cat-breathe { 50% { transform: translateY(-1.5px); } }
+@keyframes cat-tail { from { transform: rotate(-7deg); } to { transform: rotate(9deg); } }
+@keyframes cat-ear { 0%, 90%, 100% { transform: none; } 92%, 96% { transform: rotate(-9deg); } 94% { transform: rotate(3deg); } }
+@keyframes cat-blink { 0%, 94%, 100% { transform: none; } 97% { transform: scaleY(.08); } }
+@keyframes cat-heart { 0%, 40%, 100% { transform: none; } 15% { transform: scale(1.13); } 28% { transform: scale(.98); } }
+@keyframes cat-wave { from { transform: rotate(-10deg); } to { transform: rotate(20deg); } }
+@keyframes cat-tilt { from { transform: rotate(-4deg); } to { transform: rotate(4deg); } }
+@keyframes cat-jump { 40% { transform: translateY(-14%); } }
+@keyframes cat-page { 50% { transform: translateY(-2px) rotate(-3deg); } }
+@keyframes cat-read { from { transform: translate(1px, 1px); } 80% { transform: translate(8px, 1px); } to { transform: translate(1px, 3px); } }
+@keyframes cat-swing { from { transform: skewX(-5deg); } to { transform: skewX(5deg); } }
+@keyframes cat-tug { from { transform: rotate(-4deg); } to { transform: rotate(9deg); } }
+@keyframes cat-check-head { 0%, 100% { transform: none; } 15%, 42% { transform: translateY(2px) rotate(-8deg); } 58%, 85% { transform: translateY(2px) rotate(8deg); } }
+@keyframes cat-check-eyes { 0%, 100% { transform: none; } 15%, 42% { transform: translate(-6px, 6px); } 58%, 85% { transform: translate(6px, 6px); } }
+@keyframes cat-sparkle { 0%, 100% { transform: scale(0); } 50% { transform: scale(1); } }
+@keyframes cat-dance { 0%, 100% { transform: rotate(-6deg); } 25%, 75% { transform: translateY(-6%); } 50% { transform: rotate(6deg); } }
+@keyframes cat-float { from { opacity: 0; transform: translateY(12px); } 30% { opacity: 1; } to { opacity: 0; transform: translateY(-16px); } }
+@keyframes cat-yawn-head { 0%, 100% { transform: none; } 30%, 70% { transform: translateY(-3px) rotate(-5deg); } }
+@keyframes cat-yawn { 0%, 100% { transform: scale(.35, .15); } 30%, 70% { transform: none; } }
+@keyframes cat-stretch { 0%, 100% { transform: rotate(-18deg); } 30%, 70% { transform: rotate(20deg); } }
+@keyframes cat-nap { from { transform: translateY(1px) rotate(-3deg); } to { transform: translateY(5px) rotate(-7deg); } }
+@keyframes cat-zzz { 0%, 100% { opacity: 0; } 25%, 65% { opacity: 1; } }
+
+.chatbot-form { display: flex; gap: 8px; padding: 12px 12px 6px; }
+.chatbot-form .input { flex: 1; min-width: 0; }
+.chatbot-form .btn { width: 48px; padding: 0; }
+.chatbot-foot { padding: 0 14px 10px; color: var(--ink-3); font-size: 13px; }
+
+@media (max-width: 680px) {
+    .chatbot { right: 16px; bottom: 16px; }
+    .chatbot-button { width: 64px; height: 64px; }
+    .chatbot-button .doctor-cat { width: 52px; height: 52px; }
+    .chatbot-bubble { right: 76px; }
+    .chatbot-stage { width: 84px; }
+    .chatbot-stage .doctor-cat { width: 78px; height: 78px; }
+    .chatbot-log { padding: 12px 10px; }
+    .chatbot-message { max-width: 100%; }
+    .chatbot-window { bottom: 74px; width: calc(100vw - 32px); height: min(600px, calc(100vh - 106px)); height: min(600px, calc(100dvh - 106px)); }
+}
+
 @media print {
+    .chatbot { display: none; }
     @page { size: A4; margin: 20mm; }
     body:has(.letter) { background: none; }
     .letter-bar { display: none; }

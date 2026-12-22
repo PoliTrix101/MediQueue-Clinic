@@ -65,4 +65,8 @@
             @yield('content')
         </div>
     </main>
+
+    @if(in_array($user->role, ['user', 'staff'], true) && $user->student && ! $user->must_change_password)
+        <x-chatbot :student="$user->student" />
+    @endif
 @endsection

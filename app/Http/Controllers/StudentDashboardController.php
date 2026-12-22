@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Http\Controllers\Concerns\ChecksAppointmentSlots;
+use App\Http\Controllers\Concerns\FindsNextVisit;
 use App\Models\Appointment;
 use App\Models\ClinicRecord;
 use App\Models\QueueTicket;
@@ -13,6 +14,7 @@ use Illuminate\Support\Facades\Storage;
 class StudentDashboardController extends Controller
 {
     use ChecksAppointmentSlots;
+    use FindsNextVisit;
 
     /*
     |--------------------------------------------------------------------------
@@ -66,66 +68,17 @@ class StudentDashboardController extends Controller
 
         /*
         |--------------------------------------------------------------------------
-        | Get Nearest Upcoming Appointment
+        | Get Nearest Upcoming Appointment And Its Queue Details
         |--------------------------------------------------------------------------
         */
 
-        $appointment = Appointment::where(
-            'student_id',
-            $student->id
-        )
-            ->whereIn('status', [
-                'pending',
-                'approved',
-                'in_consultation'
-            ])
-            ->whereDate('appointment_date', '>=', today())
-            ->orderBy('appointment_date')
-            ->orderBy('appointment_time')
-            ->first();
-
-
-        /*
-        |--------------------------------------------------------------------------
-        | Get Queue Details For That Appointment
-        |--------------------------------------------------------------------------
-        |
-        | Queue numbers restart every day, so only the same day is compared.
-        |
-        */
-
-        $queue = $appointment?->queueTicket;
-        $currentQueue = null;
-        $peopleAhead = 0;
-        $runningLate = false;
-
-        if ($queue) {
-
-            $sameDay = fn ($query) => $query->whereDate(
-                'appointment_date',
-                $appointment->appointment_date
-            );
-
-            $currentQueue = QueueTicket::where('status', 'in_consultation')
-                ->whereHas('appointment', $sameDay)
-                ->latest('called_at')
-                ->first();
-
-            // Students are seen in order of appointment time.
-            $peopleAhead = $queue->status !== 'waiting' ? 0 : Appointment::where('status', 'approved')
-                ->where($sameDay)
-                ->where('appointment_time', '<', $appointment->appointment_time)
-                ->count();
-
-            // The booked time has come, but the nurse is still with an earlier student.
-            // A later student being seen means this one missed their turn, so the clinic is not late.
-            $runningLate = $queue->status === 'waiting'
-                && $appointment->appointment_date->setTimeFromTimeString($appointment->appointment_time)->isPast()
-                && Appointment::where('status', 'in_consultation')
-                    ->where($sameDay)
-                    ->where('appointment_time', '<', $appointment->appointment_time)
-                    ->exists();
-        }
+        [
+            'appointment' => $appointment,
+            'queue' => $queue,
+            'currentQueue' => $currentQueue,
+            'peopleAhead' => $peopleAhead,
+            'runningLate' => $runningLate,
+        ] = $this->nextVisit($student);
 
 
         /*
