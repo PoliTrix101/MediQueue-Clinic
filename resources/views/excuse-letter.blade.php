@@ -14,7 +14,7 @@
 
 <main class="letter">
     <header class="letter-head">
-        <span class="brand-mark"><x-icon name="cross" /></span>
+        <img src="{{ asset('images/logo.svg') }}?v={{ filemtime(public_path('images/logo.svg')) }}" alt="" class="brand-mark" width="52" height="52">
         <div>
             <strong>{{ config('clinic.school') }}</strong>
             <span>School Clinic</span>

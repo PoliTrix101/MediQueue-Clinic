@@ -2,7 +2,9 @@
 
 namespace Tests\Feature;
 
+use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\Hash;
 use Tests\TestCase;
 
 class LoginPageTest extends TestCase
@@ -17,18 +19,59 @@ class LoginPageTest extends TestCase
             ->assertDontSee('autofocus');
     }
 
-    public function test_an_error_shows_next_to_the_login_it_belongs_to(): void
+    public function test_the_page_shows_the_logo_and_the_tab_icon(): void
     {
-        // Password: inside its form, with the email kept and the cursor in the password box.
+        $this->get(route('login'))->assertOk()
+            ->assertSee('images/logo.svg', false)
+            ->assertSee('favicon.svg', false);
+    }
+
+    public function test_the_intro_shows_both_logos_but_never_hides_an_error(): void
+    {
+        // The college first, then the clinic, and its script before the page itself.
+        $this->get(route('login'))->assertOk()
+            ->assertSeeInOrder(['id="introTemplate"', 'images/llcc.webp', 'images/logo.svg', 'js/intro.js', 'class="auth"'], false);
+
         $this->from(route('login'))->followingRedirects()
             ->post(route('login'), ['email' => 'ana@example.com', 'password' => 'wrong'])
-            ->assertSeeInOrder(['Continue with Google', 'MediQueue password is incorrect', 'value="ana@example.com"', 'autofocus'], false);
+            ->assertSee('MediQueue password is incorrect')
+            ->assertDontSee('introTemplate', false);
+    }
+
+    public function test_an_error_shows_next_to_the_login_it_belongs_to(): void
+    {
+        // Password: on the password box, with the email kept and the cursor in the box.
+        $this->from(route('login'))->followingRedirects()
+            ->post(route('login'), ['email' => 'ana@example.com', 'password' => 'wrong'])
+            ->assertSeeInOrder(['Continue with Google', 'value="ana@example.com"', 'login-bear is-open', 'MediQueue password is incorrect', 'autofocus'], false);
 
         // Google: above its button.
         config(['services.google.client_id' => null]);
         $this->followingRedirects()->get(route('google.redirect'))
             ->assertSeeInOrder(['Google login is not set up yet', 'Continue with Google'])
             ->assertDontSee('autofocus');
+    }
+
+    public function test_the_page_can_react_before_it_changes(): void
+    {
+        $nurse = User::factory()->create(['role' => 'nurse', 'password' => Hash::make('correct-password')]);
+
+        $this->postJson(route('login'), ['email' => $nurse->email, 'password' => 'wrong'])
+            ->assertStatus(422)
+            ->assertJsonPath('errors.email.0', 'The email or MediQueue password is incorrect.');
+        $this->assertGuest();
+
+        $this->postJson(route('login'), ['email' => $nurse->email, 'password' => 'correct-password'])
+            ->assertOk()
+            ->assertExactJson(['redirect' => route('nurse.dashboard')]);
+        $this->assertAuthenticatedAs($nurse);
+    }
+
+    public function test_the_plushie_hides_until_there_is_something_to_say(): void
+    {
+        $this->get(route('login'))->assertOk()
+            ->assertSee('doctor-bear', false)
+            ->assertDontSee('login-bear is-open', false);
     }
 
     public function test_a_login_page_that_was_open_too_long_asks_to_log_in_again(): void

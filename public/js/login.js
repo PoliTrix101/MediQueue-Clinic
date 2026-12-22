@@ -1,4 +1,5 @@
-/* Login page: cursor light, nurse's eyes, wall clock, Caps Lock warning and the waiting state of the buttons. */
+/* Login page: cursor light, nurse's eyes, wall clock, Caps Lock warning,
+   the login itself and Doctor Bear, who answers to a right or wrong password. */
 (() => {
     const side = document.querySelector('.auth-side');
     const pupils = side.querySelector('.pupils');
@@ -83,9 +84,104 @@
         button.querySelector('span').textContent = text;
     }
 
-    form.addEventListener('submit', () => {
-        wait(submit, 'Logging in…');
+    function ready() {
+        document.body.classList.remove('logging-in');
+        submit.disabled = false;
+        submit.classList.remove('is-checking', 'is-right');
+        labels.forEach((text, button) => {
+            button.removeAttribute('aria-busy');
+            button.querySelector('span').textContent = text;
+        });
+    }
+
+    /* Doctor Bear: he pops up on the password box, and each wrong password makes him angrier */
+    const bear = form.querySelector('.login-bear');
+    const says = bear.querySelector('.login-says');
+    const moods = [['sad', 'Oops!'], ['cross', 'Hey!'], ['angry', 'Grrr!']];
+    let wrongs = bear.classList.contains('is-open') ? 1 : 0; // the page can already open with an error
+
+    function showBear(mood, title, text) {
+        bear.classList.remove('is-open', 'is-tapping');
+        void bear.offsetWidth; // starts his animations again
+        bear.dataset.mood = mood;
+        says.setAttribute('role', mood === 'happy' ? 'status' : 'alert');
+        says.querySelector('strong').textContent = title;
+        says.querySelector('span').textContent = text;
+        bear.classList.add('is-open');
+    }
+
+    function tap() {
+        bear.classList.add('is-tapping');
+        password.setAttribute('aria-invalid', 'true');
+        password.setAttribute('aria-describedby', 'loginError');
+    }
+    if (wrongs) tap();
+
+    function wrong(text) {
+        const [mood, title] = moods[Math.min(wrongs, moods.length - 1)];
+        wrongs++;
+        ready();
+        showBear(mood, title, text);
+        tap();
+        submit.classList.add('is-wrong');
+        password.focus();
+        password.select();
+    }
+
+    submit.addEventListener('animationend', (event) => {
+        if (event.animationName === 'login-shake') submit.classList.remove('is-wrong');
+    });
+
+    // He stops tapping when you try again.
+    form.addEventListener('input', () => {
+        bear.classList.remove('is-tapping');
+        password.removeAttribute('aria-invalid');
+    });
+
+    /* Log in without leaving the page, so that the button and the bear can answer first */
+    const pause = (ms) => new Promise((resolve) => { setTimeout(resolve, calm ? ms / 2 : ms); });
+
+    submit.addEventListener('pointerdown', (event) => {
+        const box = submit.getBoundingClientRect();
+        submit.style.setProperty('--x', `${event.clientX - box.left}px`);
+        submit.style.setProperty('--y', `${event.clientY - box.top}px`);
+    });
+
+    form.addEventListener('submit', async (event) => {
+        event.preventDefault();
+        if (submit.disabled) return;
+        wait(submit, 'Checking…');
         submit.disabled = true;
+        submit.classList.remove('is-wrong');
+        submit.classList.add('is-checking');
+
+        let response;
+        try {
+            [response] = await Promise.all([
+                fetch(form.action, { method: 'POST', body: new FormData(form), headers: { Accept: 'application/json' }, redirect: 'manual' }),
+                pause(600), // time for the green to be seen
+            ]);
+        } catch {
+            ready();
+            showBear('sad', 'Oops!', 'MediQueue did not answer. Check your internet, then try again.');
+            submit.focus();
+            return;
+        }
+
+        const answer = await response.json().catch(() => null);
+        if (response.status === 422 && answer?.errors) {
+            wrong(Object.values(answer.errors)[0][0]);
+        } else if (response.ok && answer?.redirect) {
+            submit.removeAttribute('aria-busy');
+            submit.classList.add('is-right');
+            submit.querySelector('span').textContent = 'Welcome!';
+            password.removeAttribute('aria-invalid');
+            showBear('happy', 'Yay!', 'That is correct. Come in!');
+            await pause(1300);
+            location.assign(answer.redirect);
+        } else {
+            form.submit(); // anything else, such as a page that was open too long: the normal way shows it
+        }
     });
 
     google.addEventListener('click', (event) => {
@@ -97,11 +193,8 @@
     // Coming back with the browser's Back button
     addEventListener('pageshow', (event) => {
         if (!event.persisted) return;
-        document.body.classList.remove('logging-in');
-        submit.disabled = false;
-        labels.forEach((text, button) => {
-            button.removeAttribute('aria-busy');
-            button.querySelector('span').textContent = text;
-        });
+        ready();
+        bear.classList.remove('is-open', 'is-tapping');
+        wrongs = 0;
     });
 })();

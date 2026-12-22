@@ -89,7 +89,8 @@ button, input, select, textarea { font: inherit; color: inherit; }
 }
 
 .brand { display: flex; align-items: center; gap: 12px; padding: 22px 20px; color: inherit; text-decoration: none; }
-.brand-mark { display: grid; place-items: center; width: 40px; height: 40px; flex: none; border-radius: 10px; background: var(--brand); color: #fff; }
+/* The white edge keeps the navy logo apart from the navy menu */
+.brand-mark { width: 52px; height: 52px; flex: none; padding: 2px; border-radius: 50%; background: #fff; }
 .brand strong { display: block; font-size: 18px; line-height: 1.2; }
 .brand small { display: block; font-size: 13px; opacity: .75; }
 
@@ -457,6 +458,8 @@ a.tile:hover { border-color: var(--brand); background: var(--brand-soft); }
     color: #fff;
 }
 .auth-side .brand { justify-self: start; padding: 0; }
+/* Small on phones, so the name does not cover the people in the picture */
+.auth-side .brand-mark { width: clamp(44px, min(12vh, 13vw), 96px); height: auto; aspect-ratio: 1; }
 .auth-text { margin-top: clamp(18px, 5vh, 52px); }
 .auth-tagline { max-width: 14ch; font-size: clamp(30px, min(3.3vw, 7vh), 64px); line-height: 1.08; font-weight: 650; letter-spacing: -.025em; }
 .auth-tagline + p { max-width: 42ch; margin-top: 14px; color: #e3eafb; font-size: clamp(16px, 1.1vw, 19px); }
@@ -540,10 +543,160 @@ a.tile:hover { border-color: var(--brand); background: var(--brand-soft); }
 .auth-form > div > :nth-child(n + 4) { animation-delay: .21s; }
 @keyframes rise { from { opacity: 0; transform: translateY(18px); } }
 
+/* Login form: moving boxes, the green button and Doctor Bear (login.js) --- */
+
+.login { position: relative; isolation: isolate; overflow: hidden; background: radial-gradient(circle at 100% 0, #e3ecff, transparent 42%), radial-gradient(circle at 0 100%, #e2f6ea, transparent 38%), var(--surface); }
+
+/* Pale clinic shapes that float along the edges, behind the form */
+.login-shapes { position: absolute; inset: 0; z-index: -1; color: #c9d9fb; pointer-events: none; }
+.login-shapes .icon { position: absolute; top: 7%; left: 7%; width: 44px; height: 44px; animation: login-float 7s ease-in-out infinite alternate; }
+.login-shapes .icon:nth-child(2) { top: 5%; left: 52%; width: 30px; height: 30px; color: #f9ccd2; animation-delay: -2s; }
+.login-shapes .icon:nth-child(3) { top: 12%; left: 87%; width: 52px; height: 52px; animation-delay: -4s; }
+.login-shapes .icon:nth-child(4) { top: 94%; left: 91%; width: 34px; height: 34px; color: #bfe6cd; animation-delay: -5s; }
+.login-shapes .icon:nth-child(5) { top: 88%; left: 5%; width: 38px; height: 38px; color: #f9ccd2; animation-delay: -3s; }
+.login-shapes .icon:nth-child(6) { top: 93%; left: 45%; width: 36px; height: 36px; animation-delay: -1s; }
+@keyframes login-float { from { transform: translateY(-9px) rotate(-10deg); } to { transform: translateY(11px) rotate(12deg); } }
+
+/* Google: lifts, its logo turns once and a light passes over it */
+.login .btn { position: relative; overflow: hidden; transition: transform .2s, box-shadow .2s, background-color .25s, border-color .2s; }
+.login .btn:hover { transform: translateY(-2px); box-shadow: 0 8px 20px rgb(23 32 51 / 16%); }
+.login .btn:active { transform: scale(.97); box-shadow: none; transition-duration: .08s; }
+.login .btn-google .icon { transition: transform .6s cubic-bezier(.3, 1.4, .5, 1); }
+.login .btn-google:hover .icon { transform: rotate(1turn) scale(1.12); }
+.login .btn-google::after { content: ""; position: absolute; inset: 0; background: linear-gradient(105deg, transparent 35%, rgb(66 133 244 / 16%) 50%, transparent 65%); transform: translateX(-100%); }
+.login .btn-google:hover::after { transform: translateX(100%); transition: transform .7s; }
+
+/* Email and password: the name, the icon and the box answer when you click in */
+.login .field > label { transition: color .2s, transform .2s; transform-origin: 0 100%; }
+.login .field:focus-within > label { color: var(--brand-dark); transform: translateY(-1px) scale(1.04); }
+.login-box { position: relative; transition: transform .2s; }
+.login-box:focus-within { transform: translateY(-2px); }
+.login-box .input { padding-left: 44px; transition: border-color .2s, box-shadow .2s, outline-color .2s; }
+.login-box .input:focus { box-shadow: 0 8px 20px rgb(37 99 235 / 16%); }
+.login-icon, .login-tick { position: absolute; top: 0; bottom: 0; left: 13px; width: 20px; height: 20px; margin: auto 0; color: var(--ink-3); pointer-events: none; transition: color .2s, transform .3s cubic-bezier(.3, 1.6, .5, 1), opacity .2s; }
+.input:focus ~ .login-icon { color: var(--brand); transform: scale(1.18) rotate(-8deg); }
+.login-tick { right: 13px; left: auto; color: var(--ok-dot); opacity: 0; transform: scale(0) rotate(-90deg); }
+.login-box:has(.login-tick) .input { padding-right: 44px; }
+.input:valid:not(:placeholder-shown) ~ .login-tick { opacity: 1; transform: none; }
+
+/* Log in: green spreads from where you clicked, stays when the password is right and leaves when it is wrong */
+.login-button { --go: #15803d; isolation: isolate; }
+.login-button::after { content: ""; position: absolute; left: var(--x, 50%); top: var(--y, 50%); z-index: -1; width: 220%; aspect-ratio: 1; border-radius: 50%; background: var(--go); transform: translate(-50%, -50%) scale(0); transition: transform .3s; }
+.login-button:is(.is-checking, .is-right)::after { transform: translate(-50%, -50%) scale(1); transition: transform .55s cubic-bezier(.3, .6, .3, 1); }
+.login-button:is(.is-checking, .is-right) { opacity: 1; }
+.login-button .icon { display: none; width: 22px; height: 22px; }
+.login-button.is-right { animation: login-right .5s; }
+.login-button.is-right .icon { display: block; animation: login-check .45s cubic-bezier(.3, 1.6, .5, 1); }
+.login-button.is-wrong { animation: login-shake .45s; }
+@keyframes login-right { 40% { transform: scale(1.04); } }
+@keyframes login-check { from { transform: scale(0) rotate(-120deg); } }
+@keyframes login-shake { 15%, 55% { transform: translateX(-7px); } 35%, 75% { transform: translateX(7px); } 90% { transform: translateX(-3px); } }
+
+/* Doctor Bear stands on the password box: his row makes room for the message, and he hangs over the "Password" name below it */
+.login-bear { --bear: 100px; --taps: 3; --tap: .56s; interpolate-size: allow-keywords; position: relative; z-index: 1; display: none; align-items: center; min-height: 58px; margin-top: var(--step); padding-right: calc(var(--bear) + 6px); pointer-events: none; }
+.login-bear.is-open { display: flex; animation: login-room .3s ease-out; }
+.login-bear .doctor-bear { position: absolute; right: 0; bottom: calc(-28px - var(--step)); width: var(--bear); height: var(--bear); overflow: visible; transform-origin: 50% 96%; animation: bear-pop .55s backwards; }
+.login-says { position: relative; flex: 1; padding: 10px 14px; border: 1px solid #f5c1bc; border-radius: 14px; background: var(--bad-soft); color: var(--bad); font-size: 14px; line-height: 1.45; animation: login-says .35s .2s cubic-bezier(.3, 1.5, .6, 1) backwards; transform-origin: 100% 60%; }
+.login-says strong { font-size: 16px; }
+.login-says::after { content: ""; position: absolute; top: calc(50% - 6px); right: -7px; width: 12px; height: 12px; border: inherit; border-width: 1px 1px 0 0; border-radius: 0; background: inherit; transform: rotate(45deg); }
+[data-mood="happy"] .login-says { border-color: #b4e2c5; background: var(--ok-soft); color: var(--ok); }
+@keyframes login-room { from { height: 0; min-height: 0; margin-top: 0; } }
+@keyframes login-says { from { opacity: 0; transform: scale(.5); } }
+@keyframes bear-pop { from { opacity: 0; transform: translateY(40%) scale(.2) rotate(30deg); } 55% { opacity: 1; transform: translateY(-14%) scale(1.1) rotate(-8deg); } 78% { transform: scale(1.06, .92); } }
+
+/* His parts. transform-origin is in the units of the drawing. */
+.bear-tap { transform-origin: 84px 160px; transform: rotate(16deg); }
+.bear-head { transform-origin: 120px 150px; }
+.bear-leg { transform-origin: 94px 217px; }
+.bear-eyes { transform: translate(-3px, 4px); transform-origin: 120px 103px; animation: cat-blink 4.2s infinite; }
+.bear-flush { opacity: 0; transition: opacity .4s; }
+:is(.bear-up, .bear-eyes-happy, .bear-brows-sad, .bear-brows-angry, .bear-vein, .bear-steam, .bear-hearts), [class^="bear-mouth"] { visibility: hidden; }
+
+[data-mood="sad"] :is(.bear-brows-sad, .bear-mouth-sad),
+[data-mood="cross"] :is(.bear-brows-angry, .bear-mouth-cross),
+[data-mood="angry"] :is(.bear-brows-angry, .bear-mouth-angry, .bear-vein, .bear-steam),
+[data-mood="happy"] :is(.bear-up, .bear-eyes-happy, .bear-mouth-happy, .bear-hearts) { visibility: visible; }
+[data-mood="happy"] :is(.bear-tap, .bear-down, .bear-eyes) { visibility: hidden; }
+
+/* Each wrong password: more and faster taps, and a redder face */
+[data-mood="cross"] { --taps: 6; --tap: .4s; }
+[data-mood="angry"] { --bear: 112px; --taps: 11; --tap: .27s; }
+[data-mood="cross"] .bear-flush { opacity: .22; }
+[data-mood="angry"] .bear-flush { opacity: .5; }
+.is-tapping .bear-tap { animation: bear-tap var(--tap) .5s var(--taps) backwards; }
+.is-tapping .bear-head { animation: bear-nod var(--tap) .5s var(--taps); }
+.is-tapping + .field .login-box { animation: bear-hit var(--tap) .5s var(--taps); }
+.is-tapping + .field .login-box::after { content: ""; position: absolute; top: -5px; right: 58px; width: 34px; height: 16px; border: 2px solid var(--bad-dot); border-radius: 50%; opacity: 0; animation: bear-ring var(--tap) .5s var(--taps); }
+.is-tapping + .field .input { animation: login-shake .45s; }
+[data-mood="angry"].is-tapping .bear-leg { animation: bear-stomp .27s .5s 11; }
+[data-mood="angry"] .bear-steam path { animation: bear-steam .9s ease-out 5 both; }
+[data-mood="angry"] .bear-vein { transform-origin: 189px 42px; animation: bear-vein .45s ease-in-out 8 alternate; }
+[data-mood="happy"] .doctor-bear { animation: bear-pop .5s backwards, bear-jump .42s .5s ease-out infinite; }
+[data-mood="happy"] .bear-up { transform-origin: 82px 154px; animation: cat-wave .21s ease-in-out infinite alternate; }
+[data-mood="happy"] .bear-hearts path { animation: cat-float 1.1s ease-out infinite both; }
+[data-mood="happy"] .bear-hearts path:nth-child(2) { animation-delay: .3s; }
+[data-mood="happy"] .bear-hearts path:nth-child(3) { animation-delay: .55s; }
+
+@keyframes bear-tap { 0%, 100% { transform: rotate(64deg); } 45%, 60% { transform: rotate(16deg); } }
+@keyframes bear-nod { 50% { transform: translateY(3px) rotate(-5deg); } }
+@keyframes bear-hit { 0%, 42%, 100% { transform: translateY(-2px); } 58% { transform: translateY(1.5px) rotate(.25deg); } }
+@keyframes bear-ring { 0%, 42% { opacity: 0; transform: scale(.4); } 50% { opacity: .9; } 100% { opacity: 0; transform: scale(1.9); } }
+@keyframes bear-stomp { 50% { transform: translateY(-7px); } }
+@keyframes bear-steam { from { opacity: 0; transform: translate(14px, 14px) scale(.4); } 35% { opacity: 1; } to { opacity: 0; transform: translate(-8px, -26px) scale(1.15); } }
+@keyframes bear-vein { to { transform: scale(1.3); } }
+@keyframes bear-jump { 45% { transform: translateY(-15%) scale(.97, 1.04); } }
+
 /* Logging in or out: the clinic panel slides into the sidebar (browsers without this just change page) */
 @view-transition { navigation: auto; }
 ::view-transition-group(*) { animation-duration: .55s; animation-timing-function: cubic-bezier(.3, .7, .2, 1); }
 @media (min-width: 861px) { .auth-side, .sidebar { view-transition-name: side; } }
+
+/* Intro: both logos open the website (intro.js) -------------------------- */
+
+@property --intro-hole { syntax: "<percentage>"; inherits: false; initial-value: -20%; }
+
+.intro { position: fixed; inset: 0; z-index: 110; display: grid; place-items: center; overflow: hidden; cursor: pointer; }
+/* The backdrop is a layer of its own, so the hole that opens in it does not cut the logos */
+.intro::before {
+    content: "";
+    position: absolute;
+    inset: 0;
+    background: radial-gradient(circle, #fff, #dbe7ff 55%, #b4ccfb);
+    mask-image: radial-gradient(circle, transparent var(--intro-hole), #000 calc(var(--intro-hole) + 20%));
+}
+.intro-pair { position: relative; display: flex; align-items: center; }
+.intro-logo { position: relative; z-index: 1; width: min(38vw, 56vh, 340px); aspect-ratio: 1; border-radius: 50%; box-shadow: 0 18px 44px rgb(20 41 92 / 32%); opacity: 0; }
+.intro-logo img { display: block; width: 100%; height: 100%; }
+.intro-logo:not(.intro-logo-b) img { clip-path: circle(49.4%); } /* the picture has white corners */
+.intro-logo::before { content: ""; position: absolute; inset: 0; border: 6px solid var(--brand); border-radius: 50%; opacity: 0; }
+.intro-line { width: clamp(44px, 11vw, 150px); margin: 0 -6px; overflow: visible; transition: opacity .35s; }
+.intro-line path { stroke: #ff5a6e; stroke-width: 5; stroke-linecap: round; stroke-linejoin: round; stroke-dasharray: 1; stroke-dashoffset: 1; opacity: 0; }
+
+.is-playing .intro-logo { animation: intro-pop .75s .15s both; }
+.is-playing .intro-logo::before { animation: intro-ring .8s .4s ease-out; }
+.is-playing .intro-line path { animation: intro-draw .55s .75s ease-in-out both; }
+.is-playing .intro-logo-b { animation-delay: 1.15s; }
+.is-playing .intro-logo-b::before { animation-delay: 1.4s; }
+.is-playing .intro-pair { animation: intro-beat .8s 2.05s ease-in-out; }
+
+.is-leaving { pointer-events: none; }
+.is-leaving .intro-line { opacity: 0; } /* zoomed in, it would cross out the login page */
+.is-leaving::before { animation: intro-open 1s cubic-bezier(.6, 0, .7, .6) forwards; }
+.is-leaving .intro-pair { animation: intro-zoom 1s cubic-bezier(.6, 0, .8, .5) forwards; }
+body:has(> .is-leaving) .auth { animation: intro-arrive 1s cubic-bezier(.3, 0, .2, 1); }
+
+@keyframes intro-pop {
+    0% { opacity: 0; transform: scale(0) rotate(-24deg); animation-timing-function: cubic-bezier(.2, .6, .3, 1); }
+    45% { opacity: 1; transform: scale(1.14) rotate(5deg); animation-timing-function: ease-in-out; }
+    70% { transform: scale(.95) rotate(-2deg); animation-timing-function: ease-in-out; }
+    100% { opacity: 1; transform: none; }
+}
+@keyframes intro-ring { from { opacity: .7; transform: scale(.95); } to { opacity: 0; transform: scale(1.4); } }
+@keyframes intro-draw { from { opacity: 1; stroke-dashoffset: 1; } to { opacity: 1; stroke-dashoffset: 0; } }
+@keyframes intro-beat { 20% { transform: scale(1.07); } 40% { transform: scale(1); } 58% { transform: scale(1.04); } }
+@keyframes intro-zoom { 15% { transform: scale(.94); } 60% { opacity: 1; } to { opacity: 0; transform: scale(7); } }
+@keyframes intro-open { 25% { --intro-hole: -20%; } to { --intro-hole: 100%; } }
+@keyframes intro-arrive { from { transform: scale(.88); } }
 
 /* Excuse letter: a sheet of paper on screen, one A4 page when printed ----- */
 
@@ -553,7 +706,7 @@ a.tile:hover { border-color: var(--brand); background: var(--brand-soft); }
 .letter h1 { margin: 36px 0 32px; font-size: 26px; text-align: center; }
 .letter-head { display: flex; align-items: center; gap: 14px; padding-bottom: 18px; border-bottom: 2px solid var(--brand-deep); }
 .letter-head strong { display: block; font-size: 20px; line-height: 1.3; }
-.letter-head .brand-mark { print-color-adjust: exact; }
+.letter-head .brand-mark { width: 72px; height: 72px; print-color-adjust: exact; }
 .letter-meta { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 4px 20px; margin-top: 20px; }
 .letter-signatures { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 56px; margin-top: 88px; text-align: center; break-inside: avoid; }
 .letter-line { display: flex; align-items: flex-end; justify-content: center; min-height: 34px; margin-bottom: 6px; padding-bottom: 2px; border-bottom: 1px solid var(--ink); font-weight: 600; overflow-wrap: anywhere; }
@@ -746,6 +899,7 @@ body:has(.chatbot) .content { padding-bottom: 116px; } /* the button never cover
     .auth-tagline + p, .scene .on-wall, .scene .waiting, .scene .walker { display: none; }
     .scene { position: absolute; right: min(0px, 60vw - 216px); bottom: -4%; width: auto; height: calc(var(--banner) * 1.3); aspect-ratio: 640 / 500; }
     .auth-form { place-items: start center; padding: 24px 20px 40px; }
+    .login-shapes { display: none; } /* no free edge: they would sit behind the words */
 }
 
 @media (max-width: 860px) and (max-height: 480px) {

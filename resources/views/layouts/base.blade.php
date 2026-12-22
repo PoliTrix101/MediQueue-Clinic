@@ -4,6 +4,8 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>@yield('title', 'MediQueue') - MediQueue</title>
+    <link rel="icon" href="{{ asset('favicon.ico') }}?v={{ filemtime(public_path('favicon.ico')) }}" sizes="32x32">
+    <link rel="icon" href="{{ asset('favicon.svg') }}?v={{ filemtime(public_path('favicon.svg')) }}" type="image/svg+xml">
     {{-- The file time in the link makes browsers fetch the file again after a change. --}}
     <link rel="stylesheet" href="{{ asset('css/mediqueue.css') }}?v={{ filemtime(public_path('css/mediqueue.css')) }}">
 </head>

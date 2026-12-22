@@ -6,6 +6,7 @@ use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Support\Str;
+use Illuminate\Validation\ValidationException;
 
 class AuthController extends Controller
 {
@@ -16,6 +17,10 @@ class AuthController extends Controller
         return view('auth.login');
     }
 
+    /**
+     * The login page asks for JSON, so that it can react before the page changes.
+     * Without JavaScript the same form gets a normal redirect.
+     */
     public function login(Request $request)
     {
         $credentials = $request->validate([
@@ -29,16 +34,18 @@ class AuthController extends Controller
         if (RateLimiter::tooManyAttempts($key, self::MAX_ATTEMPTS)) {
             $seconds = RateLimiter::availableIn($key);
 
-            return back()->withErrors([
+            throw ValidationException::withMessages([
                 'email' => "Too many login attempts. Please try again in {$seconds} seconds.",
-            ])->onlyInput('email');
+            ]);
         }
 
         if (Auth::attempt($credentials, $request->boolean('remember'))) {
             RateLimiter::clear($key);
             $request->session()->regenerate();
 
-            return redirect()->route(Auth::user()->dashboardRoute());
+            $dashboard = route(Auth::user()->dashboardRoute());
+
+            return $request->expectsJson() ? response()->json(['redirect' => $dashboard]) : redirect($dashboard);
         }
 
         RateLimiter::hit($key);
@@ -46,10 +53,10 @@ class AuthController extends Controller
         // MediQueue never knows the password of a school Google account.
         $isSchoolEmail = Str::endsWith(Str::lower($credentials['email']), '@' . config('services.google.student_domain'));
 
-        return back()->withErrors([
+        throw ValidationException::withMessages([
             'email' => 'The email or MediQueue password is incorrect.'
                 . ($isSchoolEmail ? ' Your school Google password does not work here. Use Continue with Google instead.' : ''),
-        ])->onlyInput('email');
+        ]);
     }
 
     public function logout(Request $request)

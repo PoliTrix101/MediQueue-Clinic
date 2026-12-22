@@ -9,6 +9,10 @@
 @endphp
 
 @section('body')
+@unless($errors->any())
+    @include('partials.intro')
+@endunless
+
 <div class="auth">
     <div class="auth-side">
         @include('partials.clinic-scene')
@@ -20,7 +24,10 @@
         </div>
     </div>
 
-    <main class="auth-form">
+    <main class="auth-form login">
+        <span class="login-shapes" aria-hidden="true">
+            @foreach(['cross', 'heart', 'pill', 'cross', 'heart', 'pill'] as $shape)<x-icon :name="$shape" />@endforeach
+        </span>
         <div>
             <h1>Log in</h1>
             <p class="muted"><strong>Students:</strong> use your {{ '@' . config('services.google.student_domain') }} account. New here? This also creates your account.</p>
@@ -35,17 +42,24 @@
 
             <form method="POST" action="{{ route('login') }}">
                 @csrf
-                @if($passwordFailed)
-                    <div class="alert alert-bad" role="alert" id="loginError"><x-icon name="alert" /> {{ $errors->first() }}</div>
-                @endif
                 <div class="field">
                     <label for="email">Email</label>
-                    <input type="email" id="email" name="email" class="input" placeholder="name@example.com" value="{{ old('email') }}" autocomplete="username" required>
+                    <div class="login-box">
+                        <input type="email" id="email" name="email" class="input" placeholder="name@example.com" value="{{ old('email') }}" autocomplete="username" required>
+                        <x-icon name="mail" class="login-icon" />
+                        <x-icon name="check" class="login-tick" />
+                    </div>
+                </div>
+                {{-- Doctor Bear stands on the password box and says what went wrong. js/login.js opens this and sets his mood. --}}
+                <div @class(['login-bear', 'is-open' => $passwordFailed]) data-mood="sad">
+                    <p class="login-says" id="loginError" @if($passwordFailed) role="alert" @endif><strong>{{ $passwordFailed ? 'Oops!' : '' }}</strong> <span>{{ $passwordFailed ? $errors->first() : '' }}</span></p>
+                    <x-doctor-bear />
                 </div>
                 <div class="field">
                     <label for="password">Password</label>
-                    <div class="password-box">
+                    <div class="login-box password-box">
                         <input type="password" id="password" name="password" class="input" autocomplete="current-password" autocapitalize="none" spellcheck="false" required @if($passwordFailed) autofocus aria-describedby="loginError" @endif>
+                        <x-icon name="lock" class="login-icon" />
                         <x-show-password for="password" />
                     </div>
                 </div>
@@ -53,7 +67,7 @@
                     <span class="caps-lock" role="status"></span>
                     <button type="button" class="link-btn" data-open="passwordHelp">Forgot password?</button>
                 </div>
-                <button type="submit" class="btn btn-primary btn-block"><span>Log in</span></button>
+                <button type="submit" class="btn btn-primary btn-block login-button"><x-icon name="check" /> <span>Log in</span></button>
             </form>
 
             <p class="auth-help">Are you Admin Staff with no account in LLCC? <button type="button" class="link-btn" data-open="staffHelp">See how to get one</button></p>
