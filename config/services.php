@@ -36,6 +36,15 @@ return [
         'student_domain' => env('GOOGLE_STUDENT_DOMAIN', 'llcc.edu.ph'),
     ],
 
+    // Text messages. "log" is the free test mode, "phone" sends real texts from
+    // the clinic's Android phone. See App\Services\SmsSender.
+    'sms' => [
+        'driver' => env('SMS_DRIVER', 'log'),
+        'url' => env('SMS_PHONE_URL'),
+        'username' => env('SMS_PHONE_USERNAME'),
+        'password' => env('SMS_PHONE_PASSWORD'),
+    ],
+
     'slack' => [
         'notifications' => [
             'bot_user_oauth_token' => env('SLACK_BOT_USER_OAUTH_TOKEN'),

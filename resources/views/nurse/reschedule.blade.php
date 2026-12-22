@@ -22,6 +22,19 @@
                     <p class="hint" id="reschedule-hint">Optional. The student will see this with the new date and time.</p>
                     @error('reschedule_reason')<p class="field-error">{{ $message }}</p>@enderror
                 </div>
+
+                <div class="field span-all">
+                    <label class="check"><input type="checkbox" name="send_sms" value="1" aria-describedby="sms-hint" @checked($canText && old('send_sms')) @disabled(! $canText)> <span>Also send a text message (SMS)</span></label>
+                    <p class="hint" id="sms-hint">
+                        @if(! $canText)
+                            This student has no valid mobile number, so a text cannot be sent.
+                        @elseif($smsTestMode)
+                            Test mode: no real text is sent.
+                        @else
+                            For students without internet. The clinic phone sends it, using its load. Goes to {{ $appointment->student->contact_number }} with the new date and time only.
+                        @endif
+                    </p>
+                </div>
             </div>
             <div class="form-actions">
                 <a href="{{ route('nurse.appointments') }}" class="btn btn-secondary">Back</a>
@@ -37,6 +50,7 @@
         </div>
         <dl class="card-body details details-list">
             <x-detail label="Current schedule" :value="$appointment->appointment_date->format('l, F j, Y') . ', ' . \Carbon\Carbon::parse($appointment->appointment_time)->format('g:i A')" />
+            <x-detail label="Contact number" :value="$appointment->student?->contact_number" />
             <x-detail label="Reason for visit" :value="$appointment->reason" />
             <x-detail label="Queue number" :value="$appointment->queueTicket?->queue_number" />
         </dl>

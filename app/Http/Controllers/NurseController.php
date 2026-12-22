@@ -11,6 +11,7 @@ use App\Http\Controllers\Concerns\ChecksAppointmentSlots;
 use App\Models\Appointment;
 use App\Models\ClinicRecord;
 use App\Models\QueueTicket;
+use App\Services\SmsSender;
 use Illuminate\Support\Facades\Cache;
 
 class NurseController extends Controller
@@ -553,7 +554,7 @@ class NurseController extends Controller
     |
     */
 
-    public function editSchedule($id)
+    public function editSchedule(SmsSender $sms, $id)
     {
         $appointment = Appointment::with('student', 'queueTicket')->findOrFail($id);
 
@@ -565,10 +566,12 @@ class NurseController extends Controller
             'appointment' => $appointment,
             'availability' => $this->nurseAvailability(),
             'booked' => $this->bookedTimes(),
+            'canText' => SmsSender::mobile($appointment->student?->contact_number) !== null,
+            'smsTestMode' => $sms->isTestMode(),
         ]);
     }
 
-    public function rescheduleAppointment(Request $request, $id)
+    public function rescheduleAppointment(Request $request, SmsSender $sms, $id)
     {
         Appointment::findOrFail($id);
 
@@ -618,7 +621,37 @@ class NurseController extends Controller
             $message .= " The student's queue number is {$moved->queueTicket->queue_number}.";
         }
 
-        return redirect()->route('nurse.appointments')->with('success', $message);
+        $redirect = redirect()->route('nurse.appointments');
+
+        // The visit is already moved here, so a failed text never undoes it.
+        if ($request->boolean('send_sms')) {
+            $result = $sms->send($moved->student?->contact_number, $this->rescheduleText($moved));
+
+            if ($result === SmsSender::FAILED) {
+                return $redirect->with('success', $message)
+                    ->with('error', 'The text message was not sent. Please tell the student another way.');
+            }
+
+            $message .= match ($result) {
+                SmsSender::TEST => ' SMS is in test mode, so no real text was sent.',
+                SmsSender::SENT => ' A text message was sent to the student.',
+                SmsSender::WAITING => ' The text message is still waiting on the clinic phone. Please check the phone.',
+            };
+        }
+
+        return $redirect->with('success', $message);
+    }
+
+    // Fits in one SMS (160 characters). It leaves out the reason for the visit
+    // and the nurse's message, because other people may see the phone.
+    private function rescheduleText(Appointment $appointment): string
+    {
+        $when = Carbon::parse($appointment->appointment_date->toDateString() . ' ' . $appointment->appointment_time);
+
+        return 'LLCC Clinic: Your appointment was moved to ' . $when->format('D, M j, g:i A') . '.'
+            . ($appointment->queueTicket
+                ? " Your queue number is {$appointment->queueTicket->queue_number}."
+                : ' It still needs approval.');
     }
 
     private function cannotReschedule()
