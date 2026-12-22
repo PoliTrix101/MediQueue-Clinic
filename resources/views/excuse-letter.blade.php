@@ -1,0 +1,60 @@
+{{--
+    Printable excuse letter for one finished visit. It fits on one A4 page.
+    It never shows the reason for the visit or the diagnosis, because teachers read it.
+--}}
+@extends('layouts.base')
+
+@section('title', 'Excuse Letter - ' . $student->name)
+
+@section('body')
+<div class="letter-bar">
+    <x-back :href="$backUrl">Back to appointments</x-back>
+    <button type="button" class="btn btn-primary" onclick="window.print()">Print or save as PDF</button>
+</div>
+
+<main class="letter">
+    <header class="letter-head">
+        <span class="brand-mark"><x-icon name="cross" /></span>
+        <div>
+            <strong>{{ config('clinic.school') }}</strong>
+            <span>School Clinic</span>
+        </div>
+    </header>
+
+    <div class="letter-meta">
+        <span>{{ today()->format('F j, Y') }}</span>
+        <span>Letter no. {{ $start->format('Y') }}-{{ str_pad($appointment->id, 5, '0', STR_PAD_LEFT) }}</span>
+    </div>
+
+    <h1>Excuse Letter</h1>
+
+    <p>To the Instructor/s concerned:</p>
+
+    <p>
+        This is to certify that <strong>{{ $student->name }}</strong>, with student ID
+        <strong>{{ $student->student_id }}</strong>@if($student->course || $student->year_level), {{ collect([$student->course, $student->year_level])->filter()->implode(', ') }},@endif
+        had an appointment and was attended to at the School Clinic on
+        <strong>{{ $start->format('l, F j, Y') }}</strong>, scheduled from
+        <strong>{{ $start->format('g:i A') }}</strong> to <strong>{{ $end->format('g:i A') }}</strong>.
+    </p>
+
+    <p>
+        We kindly ask that the student be excused from any class missed during this time and not be
+        marked absent. Please also allow the student to make up any activity or quiz given while away.
+    </p>
+
+    <p>Thank you for your understanding.</p>
+
+    <div class="letter-signatures">
+        @foreach(['Head Nurse' => $headNurse, 'Dean' => $dean] as $role => $name)
+            <div>
+                <span class="letter-line">{{ $name }}</span>
+                <strong>{{ $role }}</strong>
+                <small>{{ $name ? 'Signature over printed name' : 'Write the name and sign above' }}</small>
+            </div>
+        @endforeach
+    </div>
+
+    <p class="letter-note">This letter is valid only when signed by both the Head Nurse and the Dean.</p>
+</main>
+@endsection

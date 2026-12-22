@@ -14,6 +14,8 @@ class Appointment extends Model
         '13:00', '13:30', '14:00', '14:30', '15:00', '15:30', '16:00', '16:30',
     ];
 
+    public const SLOT_MINUTES = 30;
+
     // Not finished yet, so it can still be moved.
     public const ACTIVE = ['pending', 'approved', 'in_consultation'];
 

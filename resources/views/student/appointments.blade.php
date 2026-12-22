@@ -53,6 +53,8 @@
                                         @method('PATCH')
                                         <button type="submit" class="btn btn-danger btn-sm">Cancel</button>
                                     </form>
+                                @elseif($appointment->status === 'completed' && ! auth()->user()->student->position)
+                                    <a href="{{ route('student.appointments.letter', $appointment->id) }}" class="btn btn-secondary btn-sm btn-wrap">Excuse letter</a>
                                 @else
                                     <span class="muted">No action</span>
                                 @endif

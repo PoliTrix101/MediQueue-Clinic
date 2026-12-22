@@ -29,6 +29,9 @@
                     <x-detail label="Date" :value="$record->appointment->appointment_date?->format('F j, Y')" />
                     <x-detail label="Time" :value="$record->appointment->appointment_time ? \Carbon\Carbon::parse($record->appointment->appointment_time)->format('g:i A') : null" />
                     <x-detail label="Reason for visit" :value="$record->appointment->reason" />
+                    @if($record->appointment->status === 'completed' && $record->student && ! $record->student->position)
+                        <div class="span-all"><a href="{{ route('nurse.appointment.letter', $record->appointment->id) }}" class="btn btn-secondary btn-sm">Excuse letter</a></div>
+                    @endif
                 </dl>
             </section>
         @endif

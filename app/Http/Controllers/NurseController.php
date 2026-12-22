@@ -11,8 +11,10 @@ use App\Http\Controllers\Concerns\ChecksAppointmentSlots;
 use App\Models\Appointment;
 use App\Models\ClinicRecord;
 use App\Models\QueueTicket;
+use App\Notifications\ExcuseLetterReady;
 use App\Services\SmsSender;
 use Illuminate\Support\Facades\Cache;
+use Throwable;
 
 class NurseController extends Controller
 {
@@ -418,7 +420,7 @@ class NurseController extends Controller
 
 
         // Save the record and the new status together, or not at all.
-        $saved = DB::transaction(function () use ($request, $id) {
+        $oldStatus = DB::transaction(function () use ($request, $id) {
 
             $appointment = DB::table('appointments')
                 ->where('id', $id)
@@ -430,7 +432,7 @@ class NurseController extends Controller
             }
 
             if (in_array($appointment->status, ['pending', 'cancelled'])) {
-                return false;
+                return null;
             }
 
             ClinicRecord::updateOrCreate(
@@ -458,10 +460,10 @@ class NurseController extends Controller
                 ->whereNull('completed_at')
                 ->update(['status' => 'completed', 'completed_at' => now()]);
 
-            return true;
+            return $appointment->status;
         });
 
-        if (!$saved) {
+        if (!$oldStatus) {
             return redirect()
                 ->route('nurse.appointments')
                 ->with('error', 'Only approved appointments can be completed.');
@@ -474,12 +476,39 @@ class NurseController extends Controller
         |--------------------------------------------------------------------------
         */
 
-        return redirect()
-            ->route('nurse.clinic.records')
-            ->with(
-                'success',
-                'Consultation completed and clinic record saved successfully.'
-            );
+        $redirect = redirect()->route('nurse.clinic.records');
+        $message = 'Consultation completed and clinic record saved successfully.';
+
+        // Editing a finished visit does not send the email again.
+        $emailed = $oldStatus === 'completed' ? null : $this->emailExcuseLetter(Appointment::with('student.user')->findOrFail($id));
+
+        if ($emailed === false) {
+            return $redirect->with('success', $message)
+                ->with('error', 'The excuse letter email was not sent. Please tell the student that the letter is in My Appointments.');
+        }
+
+        return $redirect->with('success', $message . ($emailed ? ' The student was emailed about the excuse letter.' : ''));
+    }
+
+    // True when sent, false when it failed, null when this person gets no letter.
+    // The visit is already saved here, so a failed email never undoes it.
+    private function emailExcuseLetter(Appointment $appointment): ?bool
+    {
+        $student = $appointment->student;
+
+        if (! $student?->user || $student->position) {
+            return null;
+        }
+
+        try {
+            $student->user->notify(new ExcuseLetterReady($appointment));
+
+            return true;
+        } catch (Throwable $e) {
+            report($e);
+
+            return false;
+        }
     }
 
 

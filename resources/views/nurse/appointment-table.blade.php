@@ -39,6 +39,9 @@
                                     <span class="muted">No action</span>
                                 @elseif($appointment->status === 'completed')
                                     <a href="{{ route('nurse.consultation', $appointment->id) }}" class="btn btn-secondary btn-sm">View</a>
+                                    @if(! $appointment->position)
+                                        <a href="{{ route('nurse.appointment.letter', $appointment->id) }}" class="btn btn-secondary btn-sm btn-wrap">Excuse letter</a>
+                                    @endif
                                 @elseif($appointment->status === 'pending')
                                     @if($appointment->appointment_date >= today()->toDateString())
                                         <form method="POST" action="{{ route('nurse.appointment.approve', $appointment->id) }}">

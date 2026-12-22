@@ -10,6 +10,7 @@ use App\Http\Controllers\NurseClinicRecordController;
 */
 
 use App\Http\Controllers\AuthController;
+use App\Http\Controllers\ExcuseLetterController;
 use App\Http\Controllers\GoogleController;
 use App\Http\Controllers\PasswordController;
 
@@ -352,6 +353,18 @@ Route::middleware(['auth', 'role:nurse'])->group(function () {
 
     /*
     |--------------------------------------------------------------------------
+    | EXCUSE LETTER
+    |--------------------------------------------------------------------------
+    */
+
+    Route::get('/nurse/appointments/{appointment}/excuse-letter', [
+        ExcuseLetterController::class,
+        'show'
+    ])->name('nurse.appointment.letter');
+
+
+    /*
+    |--------------------------------------------------------------------------
     | CLINIC RECORDS
     |--------------------------------------------------------------------------
     */
@@ -584,6 +597,18 @@ Route::middleware(['auth', 'role:user,staff', 'password.changed', 'student.detai
         StudentDashboardController::class,
         'cancelAppointment'
     ])->name('student.appointments.cancel');
+
+
+    /*
+    |--------------------------------------------------------------------------
+    | EXCUSE LETTER
+    |--------------------------------------------------------------------------
+    */
+
+    Route::get('/student/appointments/{appointment}/excuse-letter', [
+        ExcuseLetterController::class,
+        'show'
+    ])->name('student.appointments.letter');
 
 
     /*
