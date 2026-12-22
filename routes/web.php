@@ -218,7 +218,7 @@ Route::middleware(['auth', 'role:admin'])
 |--------------------------------------------------------------------------
 */
 
-Route::middleware(['auth', 'role:nurse'])->group(function () {
+Route::middleware(['auth', 'role:nurse', 'password.changed'])->group(function () {
 
     /*
     |--------------------------------------------------------------------------
@@ -470,11 +470,11 @@ Route::middleware(['auth', 'role:nurse'])->group(function () {
 
 /*
 |--------------------------------------------------------------------------
-| CHANGE PASSWORD (staff)
+| CHANGE PASSWORD (staff and nurses)
 |--------------------------------------------------------------------------
 */
 
-Route::middleware(['auth', 'role:staff'])->group(function () {
+Route::middleware(['auth', 'role:staff,nurse'])->group(function () {
 
     Route::get('/password', [
         PasswordController::class,

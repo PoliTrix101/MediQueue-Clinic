@@ -23,7 +23,7 @@
                 <button type="submit" class="btn btn-secondary btn-block">Log out</button>
             </form>
         @else
-            <a href="{{ route('student.profile') }}" class="btn btn-secondary btn-block">Cancel</a>
+            <a href="{{ route(auth()->user()->role === 'nurse' ? 'nurse.profile' : 'student.profile') }}" class="btn btn-secondary btn-block">Cancel</a>
         @endif
     </div>
 </main>
