@@ -63,18 +63,19 @@ class RegistrationController extends Controller
     }
 
     /**
-     * For staff who lost their password. The old one stops working.
+     * For staff and nurses who lost their password. The old one stops working.
+     * Students log in with Google only, so they never get one.
      */
     public function resetPassword(User $user)
     {
-        abort_unless($user->role === 'staff', 404);
+        abort_unless(in_array($user->role, ['staff', 'nurse'], true), 404);
 
         $password = $this->temporaryPassword();
 
         $user->update(['password' => Hash::make($password), 'must_change_password' => true]);
 
         return redirect()
-            ->route('admin.users.show', $user)
+            ->route($user->role === 'nurse' ? 'admin.nurses.show' : 'admin.users.show', $user)
             ->with('success', "New temporary password created for {$user->name}.")
             ->with('temporary_password', ['email' => $user->email, 'password' => $password]);
     }

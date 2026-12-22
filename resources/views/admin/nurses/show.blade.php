@@ -5,6 +5,8 @@
 @section('content')
 <x-back :href="route('admin.nurses.index')">Back to nurses</x-back>
 
+@include('partials.temporary-password')
+
 <section class="card profile-head">
     <x-avatar :name="$nurse->name ?? ''" :photo="$nurse->profile_photo" class="avatar-lg" />
     <div>
@@ -26,6 +28,19 @@
 </section>
 
 <section class="card">
+    <div class="card-head"><h2>Login information</h2></div>
+    <div class="card-body">
+        <dl class="details">
+            <x-detail label="Password"><x-password-state :temporary="$nurse->must_change_password" owner="nurse" /></x-detail>
+        </dl>
+        <form method="POST" action="{{ route('admin.users.temporary-password', $nurse) }}" class="form-actions" data-confirm="Create a new temporary password?" data-confirm-text="The password {{ $nurse->name }} uses now will stop working." data-confirm-button="Create password" data-confirm-safe>
+            @csrf
+            <button type="submit" class="btn btn-secondary">New temporary password</button>
+        </form>
+    </div>
+</section>
+
+<section class="card">
     <div class="card-head"><h2>What this nurse can manage</h2></div>
     <div class="card-body tiles">
         @foreach(['calendar' => 'Appointments', 'ticket' => 'Queue', 'stethoscope' => 'Consultations', 'record' => 'Clinic records', 'users' => 'Student information', 'clock' => 'Nurse schedule', 'user' => 'Own profile'] as $icon => $label)
@@ -34,5 +49,5 @@
     </div>
 </section>
 
-<div class="alert"><x-icon name="alert" /> <span>This page is view only. Nurses manage their own profile, schedule and clinic work.</span></div>
+<div class="alert"><x-icon name="alert" /> <span>Here you can only create a new temporary password. Nurses manage their own profile, schedule and clinic work.</span></div>
 @endsection
