@@ -139,4 +139,29 @@ class ApprovalTest extends TestCase
         $this->actingAs($this->nurse)->get(route('nurse.consultation', $mine->id));
         $dashboard($mine)->assertSee('It is your turn')->assertDontSee($notice);
     }
+
+    public function test_student_who_missed_their_turn_is_not_told_the_clinic_is_late(): void
+    {
+        [$absent, $second, $third] = [$this->appointment('08:00'), $this->appointment('08:30'), $this->appointment('09:00')];
+        $notice = 'The clinic is running late, please wait.';
+        $dashboard = fn (Appointment $appointment) => $this->actingAs($appointment->student->user)->get(route('user.dashboard'))->assertOk();
+
+        foreach ([$absent, $second, $third] as $appointment) {
+            $this->approve($appointment);
+        }
+
+        // The 8:00 student did not come, so the nurse sees the 8:30 student on time.
+        $this->travelTo('2026-03-10 08:30:00');
+        $this->get(route('nurse.consultation', $second->id))->assertOk();
+
+        $this->travelTo('2026-03-10 09:10:00');
+        $dashboard($absent)->assertSee('Now serving 2')->assertDontSee($notice);
+        $dashboard($third)->assertSee($notice);
+
+        // The 8:30 visit is still open, so the 9:00 student keeps waiting even if a later one is opened.
+        $later = $this->appointment('09:30');
+        $this->approve($later);
+        $this->get(route('nurse.consultation', $later->id))->assertOk();
+        $dashboard($third)->assertSee($notice);
+    }
 }

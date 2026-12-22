@@ -117,10 +117,14 @@ class StudentDashboardController extends Controller
                 ->where('appointment_time', '<', $appointment->appointment_time)
                 ->count();
 
-            // The booked time has come, but the nurse is still with someone else.
+            // The booked time has come, but the nurse is still with an earlier student.
+            // A later student being seen means this one missed their turn, so the clinic is not late.
             $runningLate = $queue->status === 'waiting'
-                && $currentQueue
-                && $appointment->appointment_date->setTimeFromTimeString($appointment->appointment_time)->isPast();
+                && $appointment->appointment_date->setTimeFromTimeString($appointment->appointment_time)->isPast()
+                && Appointment::where('status', 'in_consultation')
+                    ->where($sameDay)
+                    ->where('appointment_time', '<', $appointment->appointment_time)
+                    ->exists();
         }
 
 
