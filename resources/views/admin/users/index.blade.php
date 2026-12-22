@@ -4,16 +4,21 @@
 @section('subtitle', 'Everyone with a MediQueue account')
 
 @section('content')
-<x-filter table="#listTable" label="Filter users on this page" />
+<div class="toolbar">
+    <x-filter table="#listTable" label="Filter users on this page" />
+    <x-class-filter :action="route('admin.users.index')" :filtered="$filtered" />
+</div>
 
 <section class="card">
     <div class="card-head">
         <h2>All users</h2>
-        <p>{{ $users->total() }} total</p>
+        <p>{{ $users->total() }} {{ $filtered ? 'found' : 'total' }}</p>
     </div>
 
     @if($users->isEmpty())
-        <x-empty icon="users" title="Nothing here yet"><p>There are no registered users.</p></x-empty>
+        <x-empty :icon="$filtered ? 'search' : 'users'" :title="$filtered ? 'No users found' : 'Nothing here yet'">
+            <p>{{ $filtered ? 'No student matches this course and year.' : 'There are no registered users.' }}</p>
+        </x-empty>
     @else
         <div class="table-wrap">
             <table class="table" id="listTable">

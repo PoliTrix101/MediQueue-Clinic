@@ -34,6 +34,7 @@
     document.querySelectorAll('[data-filter]').forEach((input) => {
         const table = document.querySelector(input.dataset.filter);
         const none = document.querySelector('[data-filter-empty]');
+        if (!table) return; // the list is empty
         input.addEventListener('input', () => {
             const term = input.value.trim().toLowerCase();
             let visible = 0;
