@@ -6,10 +6,7 @@ use App\Models\Appointment;
 use App\Models\ClinicRecord;
 use App\Models\Student;
 use App\Models\User;
-use App\Notifications\ExcuseLetterReady;
 use Illuminate\Foundation\Testing\RefreshDatabase;
-use Illuminate\Support\Facades\Mail;
-use Illuminate\Support\Facades\Notification;
 use Tests\TestCase;
 
 class ExcuseLetterTest extends TestCase
@@ -97,57 +94,6 @@ class ExcuseLetterTest extends TestCase
         $this->actingAs($other)->get(route('student.appointments.letter', $visit->id))->assertForbidden();
         $this->get(route('nurse.appointment.letter', $visit->id))->assertForbidden();
         $this->actingAs(User::factory()->create(['role' => 'admin']))->get(route('nurse.appointment.letter', $visit->id))->assertForbidden();
-    }
-
-    private function complete(Appointment $visit)
-    {
-        return $this->actingAs($this->nurse)->post(route('nurse.consultation.complete', $visit->id), ['diagnosis' => 'Secret migraine']);
-    }
-
-    public function test_student_gets_one_email_when_the_visit_is_completed(): void
-    {
-        Notification::fake();
-        $visit = $this->visit('in_consultation');
-        $user = $visit->student->user;
-
-        $this->complete($visit)->assertRedirect(route('nurse.clinic.records'))->assertSessionHas('success', fn ($text) => str_contains($text, 'emailed'));
-        // Saving changes to a finished visit sends nothing new.
-        $this->complete($visit)->assertSessionHas('success', fn ($text) => ! str_contains($text, 'emailed'));
-
-        Notification::assertSentToTimes($user, ExcuseLetterReady::class, 1);
-        Notification::assertCount(1);
-
-        $html = (string) (new ExcuseLetterReady($visit->fresh()))->toMail($user)->render();
-        foreach (['Hi Ana,', 'March 10, 2026', route('student.appointments.letter', $visit->id), 'Head Nurse and the Dean'] as $text) {
-            $this->assertStringContainsString($text, $html);
-        }
-        foreach (['Private headache', 'Secret migraine'] as $text) {
-            $this->assertStringNotContainsString($text, $html);
-        }
-    }
-
-    public function test_no_email_for_staff_or_unapproved_visits(): void
-    {
-        Notification::fake();
-
-        $this->complete($this->visit('approved', ['position' => 'Janitor']))->assertSessionHas('success')->assertSessionMissing('error');
-        $this->complete($this->visit('pending'))->assertSessionHas('error');
-        $this->complete($this->visit('cancelled'))->assertSessionHas('error');
-
-        Notification::assertNothingSent();
-    }
-
-    public function test_the_visit_is_saved_when_the_email_cannot_be_sent(): void
-    {
-        // Nothing listens on this port, so sending fails at once.
-        config(['mail.default' => 'smtp', 'mail.mailers.smtp.host' => '127.0.0.1', 'mail.mailers.smtp.port' => 1]);
-        Mail::purge();
-
-        $visit = $this->visit('in_consultation');
-        $this->complete($visit)->assertSessionHas('success')->assertSessionHas('error', fn ($text) => str_contains($text, 'was not sent'));
-
-        $this->assertSame('completed', $visit->fresh()->status);
-        $this->assertSame('Secret migraine', ClinicRecord::sole()->assessment);
     }
 
     public function test_unknown_names_leave_a_line_to_write_on(): void

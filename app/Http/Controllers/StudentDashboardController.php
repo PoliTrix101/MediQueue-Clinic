@@ -97,6 +97,7 @@ class StudentDashboardController extends Controller
         $queue = $appointment?->queueTicket;
         $currentQueue = null;
         $peopleAhead = 0;
+        $runningLate = false;
 
         if ($queue) {
 
@@ -115,6 +116,11 @@ class StudentDashboardController extends Controller
                 ->where($sameDay)
                 ->where('appointment_time', '<', $appointment->appointment_time)
                 ->count();
+
+            // The booked time has come, but the nurse is still with someone else.
+            $runningLate = $queue->status === 'waiting'
+                && $currentQueue
+                && $appointment->appointment_date->setTimeFromTimeString($appointment->appointment_time)->isPast();
         }
 
 
@@ -184,6 +190,7 @@ class StudentDashboardController extends Controller
                 'queue',
                 'currentQueue',
                 'peopleAhead',
+                'runningLate',
                 'nurses',
                 'schedules'
             )

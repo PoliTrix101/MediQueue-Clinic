@@ -4,6 +4,10 @@
 @section('subtitle', 'Hello, ' . ($student->first_name ?: 'student') . '. Here is your clinic overview.')
 
 @section('content')
+@if($runningLate)
+    <div class="alert" role="status"><x-icon name="clock" /> <span><strong>The clinic is running late, please wait.</strong> Your schedule is still saved.</span></div>
+@endif
+
 {{-- The next visit, drawn like a clinic queue ticket --}}
 <section class="ticket" aria-label="Next visit">
     <div class="ticket-main">

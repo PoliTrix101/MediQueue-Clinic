@@ -16,7 +16,7 @@
         </div>
         <form action="{{ route('nurse.consultation.complete', $appointment->id) }}" method="POST" class="card-body"
             data-confirm="{{ $isDone ? 'Save changes to this record?' : 'Complete this consultation?' }}"
-            data-confirm-text="The notes will be saved to the student's clinic record.{{ $isDone || $appointment->position ? '' : ' The student will get an email about the excuse letter.' }}"
+            data-confirm-text="The notes will be saved to the student's clinic record."
             data-confirm-button="{{ $isDone ? 'Save changes' : 'Complete consultation' }}" data-confirm-safe>
             @csrf
             <div class="form-grid">

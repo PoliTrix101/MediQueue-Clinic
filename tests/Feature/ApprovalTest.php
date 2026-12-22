@@ -112,4 +112,31 @@ class ApprovalTest extends TestCase
         $this->actingAs($this->nurse)->get(route('nurse.consultation', $mine->id));
         $dashboard()->assertSee('It is your turn');
     }
+
+    public function test_waiting_student_is_told_when_the_clinic_is_running_late(): void
+    {
+        [$early, $mine, $later] = [$this->appointment('08:00'), $this->appointment('08:30'), $this->appointment('09:00')];
+        $notice = 'The clinic is running late, please wait.';
+        $dashboard = fn (Appointment $appointment) => $this->actingAs($appointment->student->user)->get(route('user.dashboard'))->assertOk();
+
+        foreach ([$early, $mine, $later] as $appointment) {
+            $this->approve($appointment);
+        }
+
+        $this->travelTo('2026-03-10 08:20:00');
+        $this->get(route('nurse.consultation', $early->id))->assertOk();
+        $dashboard($mine)->assertDontSee($notice);
+
+        // The 8:00 visit is still going at 8:40. Only the student whose time has come is told.
+        $this->travelTo('2026-03-10 08:40:00');
+        $dashboard($mine)->assertSee($notice)->assertSee('Your schedule is still saved.');
+        $dashboard($early)->assertDontSee($notice);
+        $dashboard($later)->assertDontSee($notice);
+
+        $this->actingAs($this->nurse)->post(route('nurse.consultation.complete', $early->id))->assertSessionHas('success');
+        $dashboard($mine)->assertDontSee($notice);
+
+        $this->actingAs($this->nurse)->get(route('nurse.consultation', $mine->id));
+        $dashboard($mine)->assertSee('It is your turn')->assertDontSee($notice);
+    }
 }
