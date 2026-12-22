@@ -2,6 +2,12 @@
 
 @section('title', 'Log in')
 
+@php
+    // Only the password form sends its values back, so an error without them came from Google.
+    $passwordFailed = $errors->any() && session()->hasOldInput();
+    $googleFailed = $errors->any() && ! $passwordFailed;
+@endphp
+
 @section('body')
 <div class="auth">
     <div class="auth-side">
@@ -9,7 +15,7 @@
         <div class="auth-light"></div>
         <x-brand />
         <div class="auth-text">
-            <h2>Your clinic visit, without the wait.</h2>
+            <p class="auth-tagline">Your clinic visit, without the wait.</p>
             <p>Book a visit, see when the nurse is in, and keep your clinic records in one place.</p>
         </div>
     </div>
@@ -17,36 +23,53 @@
     <main class="auth-form">
         <div>
             <h1>Log in</h1>
-            <p class="muted">Use your MediQueue password here. Students with a school account log in with Google below.</p>
+            <p class="muted"><strong>Students:</strong> use your {{ '@' . config('services.google.student_domain') }} account. New here? This also creates your account.</p>
 
-            @if($errors->any())
+            @if($googleFailed)
                 <div class="alert alert-bad" role="alert"><x-icon name="alert" /> {{ $errors->first() }}</div>
             @endif
 
+            <a href="{{ route('google.redirect') }}" class="btn btn-google btn-block"><x-google-logo /> <span>Continue with Google</span></a>
+
+            <div class="divider">or use a MediQueue password</div>
+
             <form method="POST" action="{{ route('login') }}">
                 @csrf
+                @if($passwordFailed)
+                    <div class="alert alert-bad" role="alert" id="loginError"><x-icon name="alert" /> {{ $errors->first() }}</div>
+                @endif
                 <div class="field">
                     <label for="email">Email</label>
-                    <input type="email" id="email" name="email" class="input" placeholder="yourname@llcc.edu.ph" value="{{ old('email') }}" autocomplete="username" required autofocus>
+                    <input type="email" id="email" name="email" class="input" placeholder="name@example.com" value="{{ old('email') }}" autocomplete="username" required>
                 </div>
                 <div class="field">
                     <label for="password">Password</label>
                     <div class="password-box">
-                        <input type="password" id="password" name="password" class="input" autocomplete="current-password" required>
+                        <input type="password" id="password" name="password" class="input" autocomplete="current-password" autocapitalize="none" spellcheck="false" required @if($passwordFailed) autofocus aria-describedby="loginError" @endif>
                         <x-show-password for="password" />
                     </div>
                 </div>
-                <button type="submit" class="btn btn-primary btn-block">Log in</button>
+                <div class="auth-row">
+                    <span class="caps-lock" role="status"></span>
+                    <button type="button" class="link-btn" data-open="passwordHelp">Forgot password?</button>
+                </div>
+                <button type="submit" class="btn btn-primary btn-block"><span>Log in</span></button>
             </form>
 
-            <div class="divider">or</div>
-            <a href="{{ route('google.redirect') }}" class="btn btn-secondary btn-block">Continue with Google</a>
-            <p class="auth-help">New student? Continue with Google and choose your {{ '@' . config('services.google.student_domain') }} account.</p>
-
-            <p class="auth-help">Are you Admin Staff with no account in LLCC? <button type="button" class="link-btn" data-open="staffHelp">Click here</button></p>
+            <p class="auth-help">Are you Admin Staff with no account in LLCC? <button type="button" class="link-btn" data-open="staffHelp">See how to get one</button></p>
         </div>
     </main>
 </div>
+
+<dialog class="dialog" id="passwordHelp" aria-labelledby="passwordHelpTitle">
+    <h2 id="passwordHelpTitle">Forgot your password?</h2>
+    <p>Students do not need one. Everyone else can try this:</p>
+    <ol class="steps">
+        <li><strong>Try Continue with Google</strong><span>It needs no MediQueue password. It works if your email here is a school or Gmail account.</span></li>
+        <li><strong>Ask the admin</strong><span>Go to the admin who manages this system. They can give staff a new temporary password.</span></li>
+    </ol>
+    <div class="form-actions"><button type="button" class="btn btn-primary" data-close>OK, got it</button></div>
+</dialog>
 
 <dialog class="dialog" id="staffHelp" aria-labelledby="staffHelpTitle">
     <h2 id="staffHelpTitle">How to get a staff account</h2>

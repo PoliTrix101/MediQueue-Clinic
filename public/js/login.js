@@ -1,4 +1,4 @@
-/* Login page: cursor light, nurse's eyes, wall clock and the button's waiting state. */
+/* Login page: cursor light, nurse's eyes, wall clock, Caps Lock warning and the waiting state of the buttons. */
 (() => {
     const side = document.querySelector('.auth-side');
     const pupils = side.querySelector('.pupils');
@@ -32,12 +32,11 @@
     addEventListener('pointermove', (event) => {
         const box = side.getBoundingClientRect();
         const face = nurse.getBoundingClientRect();
-        if (!face.width) return; // the scene is hidden on phones
 
         const dx = event.clientX - (face.left + face.width * 0.4);
         const dy = event.clientY - (face.top + face.height * 0.3);
         const length = Math.hypot(dx, dy) || 1;
-        const inside = event.clientX <= box.right;
+        const inside = event.clientX <= box.right && event.clientY <= box.bottom;
 
         aim({
             eyeX: dx / length,
@@ -53,6 +52,14 @@
     const password = document.getElementById('password');
     password.addEventListener('focus', () => nurse.classList.add('not-looking'));
     password.addEventListener('blur', () => nurse.classList.remove('not-looking'));
+    if (document.activeElement === password) nurse.classList.add('not-looking'); // after a wrong password
+
+    /* Caps Lock warning. Autofill also sends key events, but without getModifierState. */
+    const capsLock = document.querySelector('.caps-lock');
+    const warn = (event) => { capsLock.textContent = event.getModifierState?.('CapsLock') ? 'Caps Lock is on' : ''; };
+    password.addEventListener('keydown', warn);
+    password.addEventListener('keyup', warn);
+    password.addEventListener('blur', () => { capsLock.textContent = ''; });
 
     /* Wall clock */
     function tick() {
@@ -64,21 +71,37 @@
     tick();
     setInterval(tick, 15000);
 
-    /* Lights on and a waiting button while the server answers */
+    /* Lights on and a waiting button while the server or Google answers */
     const form = document.querySelector('.auth-form form');
-    const button = form.querySelector('[type=submit]');
+    const submit = form.querySelector('[type=submit]');
+    const google = document.querySelector('.btn-google');
+    const labels = new Map([submit, google].map((button) => [button, button.querySelector('span').textContent]));
+
+    function wait(button, text) {
+        document.body.classList.add('logging-in');
+        button.setAttribute('aria-busy', 'true');
+        button.querySelector('span').textContent = text;
+    }
 
     form.addEventListener('submit', () => {
-        document.body.classList.add('logging-in');
-        button.disabled = true;
-        button.textContent = 'Logging in…';
+        wait(submit, 'Logging in…');
+        submit.disabled = true;
+    });
+
+    google.addEventListener('click', (event) => {
+        // With these keys the link opens in another tab, and this page stays.
+        if (event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
+        wait(google, 'Opening Google…');
     });
 
     // Coming back with the browser's Back button
     addEventListener('pageshow', (event) => {
         if (!event.persisted) return;
         document.body.classList.remove('logging-in');
-        button.disabled = false;
-        button.textContent = 'Log in';
+        submit.disabled = false;
+        labels.forEach((text, button) => {
+            button.removeAttribute('aria-busy');
+            button.querySelector('span').textContent = text;
+        });
     });
 })();

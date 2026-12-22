@@ -10,66 +10,71 @@
     <rect x="-3000" y="422" width="7000" height="9" fill="#6d8fdc" />
     <path d="M60 500 98 431H250L300 500z" fill="#ffe9bf" opacity=".12" />
 
-    {{-- Window --}}
-    <rect x="38" y="58" width="164" height="154" rx="9" fill="#e9f0ff" />
-    <g clip-path="url(#pane)">
-        <rect x="46" y="66" width="148" height="138" fill="url(#sky)" />
-        <circle cx="160" cy="112" r="17" fill="#fff3cf" />
-        <g class="cloud" fill="#fff"><circle cx="70" cy="104" r="11" /><circle cx="85" cy="98" r="15" /><circle cx="101" cy="105" r="10" /><rect x="60" y="103" width="50" height="12" rx="6" /></g>
-        <path d="M40 186q36-34 74-10t90-14v60H40z" fill="#3f9a6b" />
-        <path d="M40 200q50-22 160-4v20H40z" fill="#2f7f58" />
+    {{-- On the wall. Hidden on phones, where the scene is a low banner. --}}
+    <g class="on-wall">
+        {{-- Window --}}
+        <rect x="38" y="58" width="164" height="154" rx="9" fill="#e9f0ff" />
+        <g clip-path="url(#pane)">
+            <rect x="46" y="66" width="148" height="138" fill="url(#sky)" />
+            <circle cx="160" cy="112" r="17" fill="#fff3cf" />
+            <g class="cloud" fill="#fff"><circle cx="70" cy="104" r="11" /><circle cx="85" cy="98" r="15" /><circle cx="101" cy="105" r="10" /><rect x="60" y="103" width="50" height="12" rx="6" /></g>
+            <path d="M40 186q36-34 74-10t90-14v60H40z" fill="#3f9a6b" />
+            <path d="M40 200q50-22 160-4v20H40z" fill="#2f7f58" />
+        </g>
+        <path d="M120 66v138M46 134h148" stroke="#e9f0ff" stroke-width="6" />
+        <rect x="30" y="208" width="180" height="10" rx="4" fill="#c9d8fb" />
+
+        {{-- Heart poster --}}
+        <rect x="240" y="84" width="72" height="92" rx="5" fill="#f4f7ff" />
+        <path class="heart" d="M276 146c-34-20-24-42-10-41 6 0 9 5 10 8 1-3 4-8 10-8 14-1 24 21-10 41z" fill="#e5484d" />
+        <path d="M252 162h48" stroke="#b9c9ee" stroke-width="4" stroke-linecap="round" />
+
+        {{-- Clock, shows the real time --}}
+        <circle cx="366" cy="114" r="29" fill="#c9d8fb" /><circle cx="366" cy="114" r="24" fill="#fff" />
+        <g stroke="#14295c" stroke-linecap="round">
+            <path class="hand-hour" d="M366 114v-12" stroke-width="4" />
+            <path class="hand-minute" d="M366 114v-18" stroke-width="2.5" />
+        </g>
+        <circle cx="366" cy="114" r="2.8" fill="#e5484d" />
+
+        {{-- Sign --}}
+        <rect x="424" y="66" width="196" height="54" rx="9" fill="#f4f7ff" />
+        <rect x="434" y="76" width="34" height="34" rx="8" fill="#2563eb" />
+        <path d="M451 84v18M442 93h18" stroke="#fff" stroke-width="6" stroke-linecap="round" />
+        <text x="478" y="90" fill="#14295c" font-size="13" font-weight="600">Lapu-Lapu City</text>
+        <text x="478" y="107" fill="#14295c" font-size="13" font-weight="600">College Clinic</text>
     </g>
-    <path d="M120 66v138M46 134h148" stroke="#e9f0ff" stroke-width="6" />
-    <rect x="30" y="208" width="180" height="10" rx="4" fill="#c9d8fb" />
-
-    {{-- Heart poster --}}
-    <rect x="240" y="84" width="72" height="92" rx="5" fill="#f4f7ff" />
-    <path class="heart" d="M276 146c-34-20-24-42-10-41 6 0 9 5 10 8 1-3 4-8 10-8 14-1 24 21-10 41z" fill="#e5484d" />
-    <path d="M252 162h48" stroke="#b9c9ee" stroke-width="4" stroke-linecap="round" />
-
-    {{-- Clock, shows the real time --}}
-    <circle cx="366" cy="114" r="29" fill="#c9d8fb" /><circle cx="366" cy="114" r="24" fill="#fff" />
-    <g stroke="#14295c" stroke-linecap="round">
-        <path class="hand-hour" d="M366 114v-12" stroke-width="4" />
-        <path class="hand-minute" d="M366 114v-18" stroke-width="2.5" />
-    </g>
-    <circle cx="366" cy="114" r="2.8" fill="#e5484d" />
-
-    {{-- Sign --}}
-    <rect x="424" y="66" width="196" height="54" rx="9" fill="#f4f7ff" />
-    <rect x="434" y="76" width="34" height="34" rx="8" fill="#2563eb" />
-    <path d="M451 84v18M442 93h18" stroke="#fff" stroke-width="6" stroke-linecap="round" />
-    <text x="478" y="90" fill="#14295c" font-size="13" font-weight="600">Lapu-Lapu City</text>
-    <text x="478" y="107" fill="#14295c" font-size="13" font-weight="600">College Clinic</text>
 
     {{-- Waiting chairs and a student looking at a phone --}}
-    <g fill="#5d84dc">
-        <rect x="52" y="292" width="60" height="50" rx="9" /><rect x="118" y="292" width="60" height="50" rx="9" />
-        <rect x="46" y="350" width="140" height="13" rx="6" />
-        <path d="M60 362h8v68h-8zM164 362h8v68h-8z" />
-    </g>
-    <g>
-        <g class="leg-swing">
-            <path d="M150 350v58" stroke="#22315f" stroke-width="17" stroke-linecap="round" />
-            <path d="M144 420q0-10 10-10h8q12 2 14 12h-32z" fill="#f4f7ff" />
+    <g class="waiting">
+        <g fill="#5d84dc">
+            <rect x="52" y="292" width="60" height="50" rx="9" /><rect x="118" y="292" width="60" height="50" rx="9" />
+            <rect x="46" y="350" width="140" height="13" rx="6" />
+            <path d="M60 362h8v68h-8zM164 362h8v68h-8z" />
         </g>
-        <path d="M100 346h54" stroke="#2c3d74" stroke-width="20" stroke-linecap="round" />
-        <path d="M157 348v62" stroke="#2c3d74" stroke-width="17" stroke-linecap="round" />
-        <path d="M149 430q0-12 10-12h9q14 2 16 12z" fill="#fff" />
-        <g class="breathe">
-            <path d="M78 350v-42q0-24 24-24t24 24v42z" fill="#fff" />
-            <path d="M78 334h48v16H78z" fill="#e3eafc" />
-            <path d="M94 270h16v18q-8 8-16 0z" fill="#c98d63" />
-            <g class="nod">
-                <circle cx="104" cy="254" r="22" fill="#dda276" />
-                <path d="M80 262q-7-34 24-35 22 0 23 19-14 2-22-4-3 10-11 11l-4 12q-4 6-10-3z" fill="#2a1c1a" />
-                <g class="blink" fill="#1c1a24"><circle cx="112" cy="256" r="2.4" /><circle cx="122" cy="256" r="2.2" /></g>
-                <path d="M112 266q5 3 9 0" stroke="#96573a" stroke-width="2" fill="none" stroke-linecap="round" />
+        <g>
+            <g class="leg-swing">
+                <path d="M150 350v58" stroke="#22315f" stroke-width="17" stroke-linecap="round" />
+                <path d="M144 420q0-10 10-10h8q12 2 14 12h-32z" fill="#f4f7ff" />
             </g>
-            <path d="M100 300q4 24 14 26l24-4" stroke="#dda276" stroke-width="11" fill="none" stroke-linecap="round" stroke-linejoin="round" />
-            <path d="M94 302q2-8 10-6l6 18-14 5z" fill="#e3eafc" />
-            <rect x="135" y="303" width="13" height="23" rx="3" fill="#101a38" transform="rotate(14 141 314)" />
-            <circle class="phone-glow" cx="134" cy="308" r="15" fill="#9dd3ff" />
+            <path d="M100 346h54" stroke="#2c3d74" stroke-width="20" stroke-linecap="round" />
+            <path d="M157 348v62" stroke="#2c3d74" stroke-width="17" stroke-linecap="round" />
+            <path d="M149 430q0-12 10-12h9q14 2 16 12z" fill="#fff" />
+            <g class="breathe">
+                <path d="M78 350v-42q0-24 24-24t24 24v42z" fill="#fff" />
+                <path d="M78 334h48v16H78z" fill="#e3eafc" />
+                <path d="M94 270h16v18q-8 8-16 0z" fill="#c98d63" />
+                <g class="nod">
+                    <circle cx="104" cy="254" r="22" fill="#dda276" />
+                    <path d="M80 262q-7-34 24-35 22 0 23 19-14 2-22-4-3 10-11 11l-4 12q-4 6-10-3z" fill="#2a1c1a" />
+                    <g class="blink" fill="#1c1a24"><circle cx="112" cy="256" r="2.4" /><circle cx="122" cy="256" r="2.2" /></g>
+                    <path d="M112 266q5 3 9 0" stroke="#96573a" stroke-width="2" fill="none" stroke-linecap="round" />
+                </g>
+                <path d="M100 300q4 24 14 26l24-4" stroke="#dda276" stroke-width="11" fill="none" stroke-linecap="round" stroke-linejoin="round" />
+                <path d="M94 302q2-8 10-6l6 18-14 5z" fill="#e3eafc" />
+                <rect x="135" y="303" width="13" height="23" rx="3" fill="#101a38" transform="rotate(14 141 314)" />
+                <circle class="phone-glow" cx="134" cy="308" r="15" fill="#9dd3ff" />
+            </g>
         </g>
     </g>
 
