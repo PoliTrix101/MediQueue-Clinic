@@ -33,7 +33,7 @@ class ClinicWorkflowTest extends TestCase
             'user_id' => $this->studentUser->id,
             'student_id' => 'S-1',
             'first_name' => 'Ana',
-            'last_name' => 'Cruz',
+            'last_name' => 'Cruz', ...self::CONTACTS,
         ]);
     }
 

@@ -53,6 +53,10 @@
                 <x-detail label="Year level" :value="$appointment->year_level" />
             @endif
             <x-detail label="Contact number" :value="$appointment->contact_number" />
+            @unless($appointment->position)
+                <x-detail label="Emergency contact" :value="implode(', ', array_filter([$appointment->emergency_name, $appointment->emergency_relationship, $appointment->emergency_contact]))" />
+                <x-detail label="Parent / Guardian" :value="implode(', ', array_filter([$appointment->guardian_name, $appointment->guardian_contact]))" />
+            @endunless
         </dl>
     </aside>
 </div>

@@ -24,6 +24,8 @@
     </dl>
 </section>
 
+@include('partials.contact-details')
+
 <section class="card">
     <div class="card-head"><h2>Account information</h2></div>
     <dl class="card-body details">

@@ -28,4 +28,8 @@
         <x-detail label="Address" :value="$student->address" />
     </dl>
 </section>
+
+@unless($student->position)
+    @include('partials.contact-details')
+@endunless
 @endsection

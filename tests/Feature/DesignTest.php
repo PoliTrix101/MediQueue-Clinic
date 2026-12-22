@@ -18,7 +18,7 @@ class DesignTest extends TestCase
         $nurse = User::factory()->create(['role' => 'nurse']);
         $admin = User::factory()->create(['role' => 'admin']);
         $user = User::factory()->create(['role' => 'user']);
-        $student = Student::create(['user_id' => $user->id, 'student_id' => 'S-1', 'first_name' => 'Ana', 'last_name' => 'Cruz']);
+        $student = Student::create(['user_id' => $user->id, 'student_id' => 'S-1', 'first_name' => 'Ana', 'last_name' => 'Cruz', ...self::CONTACTS]);
 
         foreach (['pending', 'in_consultation', 'completed', 'cancelled'] as $status) {
             $appointment = Appointment::create([

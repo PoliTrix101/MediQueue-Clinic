@@ -7,6 +7,7 @@ use App\Http\Controllers\Concerns\FindsNextVisit;
 use App\Models\Appointment;
 use App\Models\ClinicRecord;
 use App\Models\QueueTicket;
+use App\Models\Student;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
@@ -442,7 +443,7 @@ class StudentDashboardController extends Controller
                 'max:2048',
             ],
 
-        ]);
+        ] + ($student->position ? [] : Student::CONTACT_RULES), Student::CONTACT_MESSAGES);
 
 
         /*

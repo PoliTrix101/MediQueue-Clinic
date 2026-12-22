@@ -328,7 +328,12 @@ class NurseController extends Controller
                 'students.year_level',
                 'students.contact_number',
                 'students.date_of_birth',
-                'students.address'
+                'students.address',
+                'students.emergency_name',
+                'students.emergency_relationship',
+                'students.emergency_contact',
+                'students.guardian_name',
+                'students.guardian_contact'
             )
             ->where(
                 'appointments.id',

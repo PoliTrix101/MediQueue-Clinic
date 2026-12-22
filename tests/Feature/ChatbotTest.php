@@ -33,7 +33,7 @@ class ChatbotTest extends TestCase
     private function student(string $name, array $details = [], string $role = 'user'): User
     {
         $user = User::factory()->create(['role' => $role]);
-        Student::create(['user_id' => $user->id, 'student_id' => 'S-' . $user->id, 'first_name' => $name, 'last_name' => 'Cruz', ...$details]);
+        Student::create(['user_id' => $user->id, 'student_id' => 'S-' . $user->id, 'first_name' => $name, 'last_name' => 'Cruz', ...self::CONTACTS, ...$details]);
 
         return $user->refresh();
     }

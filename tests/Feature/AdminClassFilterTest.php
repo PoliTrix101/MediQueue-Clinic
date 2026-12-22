@@ -33,7 +33,7 @@ class AdminClassFilterTest extends TestCase
             'user_id' => $user->id,
             'student_id' => "S-{$name}",
             'first_name' => $name,
-            'last_name' => 'Cruz',
+            'last_name' => 'Cruz', ...self::CONTACTS,
             'course' => $course,
             'year_level' => $year,
             'position' => $position,

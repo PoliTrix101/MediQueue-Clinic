@@ -8,12 +8,12 @@ use Symfony\Component\HttpFoundation\Response;
 
 class EnsureStudentDetails
 {
-    // A new student account only opens the page that asks for the student ID.
+    // A new student, or one without emergency contacts, only opens the page that asks for them.
     public function handle(Request $request, Closure $next): Response
     {
         $user = $request->user();
 
-        if ($user->role === 'user' && ! $user->student) {
+        if ($user->role === 'user' && (! $user->student || $user->student->needsContacts())) {
             return redirect()->route('student.details.create');
         }
 

@@ -44,6 +44,7 @@ class StudentSignUpTest extends TestCase
             'last_name' => 'Dela Cruz',
             'course' => 'Hospitality Management',
             'year_level' => '1st Year',
+            ...self::CONTACTS,
         ]);
     }
 

@@ -35,7 +35,7 @@ class RescheduleSmsTest extends TestCase
     private function appointment(?string $number = '0917 123 4567'): Appointment
     {
         $user = User::factory()->create(['role' => 'user']);
-        $student = Student::create(['user_id' => $user->id, 'student_id' => 'S-' . $user->id, 'first_name' => 'Ana', 'last_name' => 'Cruz', 'contact_number' => $number]);
+        $student = Student::create(['user_id' => $user->id, 'student_id' => 'S-' . $user->id, 'first_name' => 'Ana', 'last_name' => 'Cruz', ...self::CONTACTS, 'contact_number' => $number]);
 
         return Appointment::create([
             'student_id' => $student->id,

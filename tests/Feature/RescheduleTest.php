@@ -30,7 +30,7 @@ class RescheduleTest extends TestCase
     private function appointment(string $time, string $status = 'pending', string $date = '2026-03-10'): Appointment
     {
         $user = User::factory()->create(['role' => 'user']);
-        $student = Student::create(['user_id' => $user->id, 'student_id' => 'S-' . $user->id, 'first_name' => 'Ana', 'last_name' => 'Cruz']);
+        $student = Student::create(['user_id' => $user->id, 'student_id' => 'S-' . $user->id, 'first_name' => 'Ana', 'last_name' => 'Cruz', ...self::CONTACTS]);
 
         return Appointment::create([
             'student_id' => $student->id,

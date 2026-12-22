@@ -272,6 +272,7 @@ img.avatar { object-fit: cover; }
 
 .form-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 18px 20px; }
 .span-all { grid-column: 1 / -1; }
+.form-heading { margin-top: 8px; padding-top: 18px; border-top: 1px solid var(--line); }
 .field { min-width: 0; }
 .field > label, .field legend, .label { display: block; margin-bottom: 6px; padding: 0; font-size: 14px; font-weight: 600; }
 .input { display: block; width: 100%; min-height: 44px; padding: 9px 12px; border: 1px solid var(--line-strong); border-radius: var(--radius-sm); background: var(--surface); font-size: 16px; line-height: 1.4; }
@@ -468,6 +469,7 @@ a.tile:hover { border-color: var(--brand); background: var(--brand-soft); }
 .auth-form h1 + p strong { color: var(--ink); font-weight: 600; }
 .auth h1 + p { text-wrap: balance; } /* one sentence on each line */
 .auth-form .field, .auth-form .btn, .auth-form .alert, .divider, .auth-help { margin-top: var(--step); }
+.auth-form .form-heading { margin-top: 24px; }
 .auth-form .input, .auth-form .btn, .auth-form .password-eye { min-height: var(--control); }
 .auth-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-top: 6px; font-size: 14px; }
 .auth-row .link-btn { padding: 4px 0; }

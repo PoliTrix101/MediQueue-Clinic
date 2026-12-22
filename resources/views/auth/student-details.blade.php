@@ -6,15 +6,18 @@
 <main class="auth-form auth-alone">
     <div>
         <h1>Your student details</h1>
-        <p class="muted">You are logged in as {{ auth()->user()->email }}. The clinic needs these details before you can book a visit.</p>
+        <p class="muted">You are logged in as {{ auth()->user()->email }}. {{ $student ? 'The clinic now needs to know who to call for you in an emergency. You only do this once.' : 'The clinic needs these details before you can book a visit.' }}</p>
 
         <form method="POST" action="{{ route('student.details.store') }}">
             @csrf
-            <x-input name="student_id" label="Student ID" maxlength="50" hint="Copy it from your school ID. You cannot change it later." autocomplete="off" required autofocus />
-            <x-input name="first_name" label="First name" :value="$name['first_name'] ?? null" maxlength="100" autocomplete="given-name" required />
-            <x-input name="last_name" label="Last name" :value="$name['last_name'] ?? null" maxlength="100" autocomplete="family-name" required />
-            <x-input name="course" label="Course" maxlength="100" placeholder="e.g. Hospitality Management" />
-            <x-input name="year_level" label="Year level" maxlength="50" placeholder="e.g. 1st Year" />
+            @unless($student)
+                <x-input name="student_id" label="Student ID" maxlength="50" hint="Copy it from your school ID. You cannot change it later." autocomplete="off" required autofocus />
+                <x-input name="first_name" label="First name" :value="$name['first_name'] ?? null" maxlength="100" autocomplete="given-name" required />
+                <x-input name="last_name" label="Last name" :value="$name['last_name'] ?? null" maxlength="100" autocomplete="family-name" required />
+                <x-input name="course" label="Course" maxlength="100" placeholder="e.g. Hospitality Management" />
+                <x-input name="year_level" label="Year level" maxlength="50" placeholder="e.g. 1st Year" />
+            @endunless
+            @include('partials.contact-fields')
             <button type="submit" class="btn btn-primary btn-block">Save and continue</button>
         </form>
 

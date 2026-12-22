@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Models\Student;
 use App\Models\User;
 use App\Notifications\StudentAccountReady;
 use Illuminate\Http\Request;
@@ -9,23 +10,35 @@ use Illuminate\Support\Facades\DB;
 use Throwable;
 
 /**
- * Asks new students for their student ID after their first Google login.
+ * Asks new students for their student ID after their first Google login, and
+ * older students for the emergency contacts they have not given yet.
  */
 class StudentDetailsController extends Controller
 {
     public function create(Request $request)
     {
-        if ($request->user()->student) {
+        $student = $request->user()->student;
+
+        if ($student && ! $student->needsContacts()) {
             return redirect()->route('user.dashboard');
         }
 
-        return view('auth.student-details', ['name' => $request->session()->get('google_name', [])]);
+        return view('auth.student-details', [
+            'student' => $student,
+            'name' => $request->session()->get('google_name', []),
+        ]);
     }
 
     public function store(Request $request)
     {
-        if ($request->user()->student) {
-            return redirect()->route('user.dashboard');
+        if ($student = $request->user()->student) {
+            if (! $student->needsContacts()) {
+                return redirect()->route('user.dashboard');
+            }
+
+            $student->update($request->validate(Student::CONTACT_RULES, Student::CONTACT_MESSAGES));
+
+            return redirect()->route('user.dashboard')->with('success', 'Your emergency contacts are saved.');
         }
 
         $validated = $request->validate([
@@ -34,9 +47,9 @@ class StudentDetailsController extends Controller
             'last_name' => ['required', 'string', 'max:100'],
             'course' => ['nullable', 'string', 'max:100'],
             'year_level' => ['nullable', 'string', 'max:50'],
-        ], [
+        ] + Student::CONTACT_RULES, [
             'student_id.unique' => 'Another account already uses this student ID. Check the number, or ask the admin for help.',
-        ], [
+        ] + Student::CONTACT_MESSAGES, [
             'student_id' => 'student ID',
         ]);
 

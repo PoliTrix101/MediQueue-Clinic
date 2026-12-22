@@ -20,12 +20,41 @@ class Student extends Model
         'contact_number',
         'date_of_birth',
         'address',
+        'emergency_name',
+        'emergency_relationship',
+        'emergency_contact',
+        'guardian_name',
+        'guardian_contact',
          'profile_photo',
     ];
 
     protected $casts = [
         'date_of_birth' => 'date',
     ];
+
+    public const CONTACT_MESSAGES = [
+        'emergency_name.*' => 'Enter the name of your emergency contact, up to 100 letters.',
+        'emergency_relationship.*' => 'Enter how your emergency contact is related to you, up to 50 letters.',
+        'emergency_contact.*' => 'Enter the contact number of your emergency contact, up to 30 characters.',
+        'guardian_name.*' => 'Enter the name of your parent or guardian, up to 100 letters.',
+        'guardian_contact.*' => 'Enter the contact number of your parent or guardian, up to 30 characters.',
+    ];
+
+    // The emergency contact and parent or guardian. Every student must give all of these.
+    public const CONTACT_RULES = [
+        'emergency_name' => ['required', 'string', 'max:100'],
+        'emergency_relationship' => ['required', 'string', 'max:50'],
+        'emergency_contact' => ['required', 'string', 'max:30'],
+        'guardian_name' => ['required', 'string', 'max:100'],
+        'guardian_contact' => ['required', 'string', 'max:30'],
+    ];
+
+    // Students from before these fields existed still have to give them. Staff do not.
+    public function needsContacts(): bool
+    {
+        return ! $this->position
+            && collect(self::CONTACT_RULES)->keys()->contains(fn ($field) => blank($this->$field));
+    }
 
     // Lets pages use $student->name.
     public function getNameAttribute(): string

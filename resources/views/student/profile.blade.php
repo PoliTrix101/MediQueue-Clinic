@@ -40,6 +40,9 @@
                 <textarea id="address" name="address" class="input">{{ old('address', $student->address) }}</textarea>
                 @error('address')<p class="field-error">{{ $message }}</p>@enderror
             </div>
+            @unless($student->position)
+                @include('partials.contact-fields')
+            @endunless
         </div>
         <div class="form-actions">
             <a href="{{ route('user.dashboard') }}" class="btn btn-secondary">Cancel</a>

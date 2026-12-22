@@ -29,7 +29,7 @@ class ExcuseLetterTest extends TestCase
     {
         $user = User::factory()->create(['role' => isset($student['position']) ? 'staff' : 'user']);
         $student = Student::create($student + [
-            'user_id' => $user->id, 'student_id' => 'S-' . $user->id, 'first_name' => 'Ana', 'last_name' => 'Cruz',
+            'user_id' => $user->id, 'student_id' => 'S-' . $user->id, 'first_name' => 'Ana', 'last_name' => 'Cruz', ...self::CONTACTS,
             'course' => 'BSIT', 'year_level' => '2nd Year',
         ]);
 
