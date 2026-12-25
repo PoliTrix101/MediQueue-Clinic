@@ -6,6 +6,14 @@
     // Only the password form sends its values back, so an error without them came from Google.
     $passwordFailed = $errors->any() && session()->hasOldInput();
     $googleFailed = $errors->any() && ! $passwordFailed;
+
+    // The sky around the clinic follows the time in Lapu-Lapu City, like the clock on the wall.
+    $time = now()->format('H:i');
+    $sky = match (true) {
+        $time >= '07:00' && $time < '16:30' => 'day',
+        $time >= '05:00' && $time < '18:30' => 'dusk',
+        default => 'night',
+    };
 @endphp
 
 @section('body')
@@ -14,9 +22,8 @@
 @endunless
 
 <div class="auth">
-    <div class="auth-side">
+    <div class="auth-side" data-sky="{{ $sky }}">
         @include('partials.clinic-scene')
-        <div class="auth-light"></div>
         <x-brand />
         <div class="auth-text">
             <p class="auth-tagline">Your clinic visit, without the wait.</p>

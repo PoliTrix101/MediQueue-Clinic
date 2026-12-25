@@ -1,4 +1,4 @@
-/* Login page: cursor light, nurse's eyes, wall clock, Caps Lock warning,
+/* Login page: depth of the clinic scene, nurse's eyes, wall clock, sky, Caps Lock warning,
    the login itself and Doctor Bear, who answers to a right or wrong password. */
 (() => {
     const side = document.querySelector('.auth-side');
@@ -6,8 +6,8 @@
     const nurse = side.querySelector('.nurse');
     const calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
 
-    /* Light and eyes: each frame moves part of the way to the target, and stops when it arrives */
-    const now = { x: 0.72, y: 0.72, eyeX: 0, eyeY: 0 };
+    /* Depth and eyes: each frame moves part of the way to the target, and stops when it arrives */
+    const now = { x: 0, y: 0, eyeX: 0, eyeY: 0 };
     const rest = { ...now };
     let target = { ...rest };
     let frame = 0;
@@ -19,8 +19,10 @@
             now[key] += calm ? gap : gap * 0.12;
             if (Math.abs(gap) > 0.001) moving = true;
         }
-        side.style.setProperty('--light-x', `${now.x * 100}%`);
-        side.style.setProperty('--light-y', `${now.y * 100}%`);
+        if (!calm) {
+            side.style.setProperty('--look-x', now.x);
+            side.style.setProperty('--look-y', now.y);
+        }
         pupils.setAttribute('transform', `translate(${now.eyeX * 2.4} ${now.eyeY * 2.4})`);
         frame = moving && !calm ? requestAnimationFrame(step) : 0;
     }
@@ -31,19 +33,16 @@
     }
 
     addEventListener('pointermove', (event) => {
-        const box = side.getBoundingClientRect();
         const face = nurse.getBoundingClientRect();
-
         const dx = event.clientX - (face.left + face.width * 0.4);
         const dy = event.clientY - (face.top + face.height * 0.3);
         const length = Math.hypot(dx, dy) || 1;
-        const inside = event.clientX <= box.right && event.clientY <= box.bottom;
 
         aim({
             eyeX: dx / length,
             eyeY: dy / length,
-            x: inside ? (event.clientX - box.left) / box.width : rest.x,
-            y: inside ? (event.clientY - box.top) / box.height : rest.y,
+            x: event.clientX / innerWidth * 2 - 1,
+            y: event.clientY / innerHeight * 2 - 1,
         });
     }, { passive: true });
 
@@ -71,6 +70,14 @@
     }
     tick();
     setInterval(tick, 15000);
+
+    /* The sky starts at the real time (login.blade.php). A click on the sun or the moon shows the next one. */
+    const skies = ['day', 'dusk', 'night'];
+    side.querySelector('.orb').addEventListener('click', () => {
+        const change = () => { side.dataset.sky = skies[(skies.indexOf(side.dataset.sky) + 1) % skies.length]; };
+        if (document.startViewTransition) document.startViewTransition(change); // fades from one to the other
+        else change();
+    });
 
     /* Lights on and a waiting button while the server or Google answers */
     const form = document.querySelector('.auth-form form');

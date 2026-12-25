@@ -26,6 +26,19 @@ class LoginPageTest extends TestCase
             ->assertSee('favicon.svg', false);
     }
 
+    public function test_the_sky_around_the_clinic_follows_the_time(): void
+    {
+        $skies = [
+            '04:59' => 'night', '05:00' => 'dusk', '06:59' => 'dusk', '07:00' => 'day',
+            '16:29' => 'day', '16:30' => 'dusk', '18:29' => 'dusk', '18:30' => 'night',
+        ];
+
+        foreach ($skies as $time => $sky) {
+            $this->travelTo(today()->setTimeFromTimeString($time));
+            $this->get(route('login'))->assertOk()->assertSee('data-sky="' . $sky . '"', false);
+        }
+    }
+
     public function test_the_intro_shows_both_logos_but_never_hides_an_error(): void
     {
         // The college first, then the clinic, and its script before the page itself.

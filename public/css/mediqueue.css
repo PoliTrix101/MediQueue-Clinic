@@ -454,13 +454,14 @@ a.tile:hover { border-color: var(--brand); background: var(--brand-soft); }
     margin: var(--inset) 0 var(--inset) var(--inset);
     padding: clamp(22px, 5vh, 44px) clamp(28px, 4vw, 64px) 0;
     border-radius: 24px;
-    background: #2a4c9c;
+    background: var(--sky);
     color: #fff;
 }
 .auth-side .brand { justify-self: start; padding: 0; }
+.auth-side .brand small { opacity: 1; }
 /* Small on phones, so the name does not cover the people in the picture */
 .auth-side .brand-mark { width: clamp(44px, min(12vh, 13vw), 96px); height: auto; aspect-ratio: 1; }
-.auth-text { margin-top: clamp(18px, 5vh, 52px); }
+.auth-text { justify-self: start; margin-top: clamp(18px, 5vh, 52px); } /* no wider than its words, or it covers the sun */
 .auth-tagline { max-width: 14ch; font-size: clamp(30px, min(3.3vw, 7vh), 64px); line-height: 1.08; font-weight: 650; letter-spacing: -.025em; }
 .auth-tagline + p { max-width: 42ch; margin-top: 14px; color: #e3eafb; font-size: clamp(16px, 1.1vw, 19px); }
 
@@ -484,23 +485,90 @@ a.tile:hover { border-color: var(--brand); background: var(--brand-soft); }
 .auth-alone { min-height: 100vh; }
 .auth-alone form + form .btn, .auth-alone form + .btn { margin-top: 12px; }
 
-/* The clinic scene. It fills what the text leaves free; the top of the drawing is empty, so it may reach up.
-   Light: a thin dark layer with a warm hole that login.js moves. It must stay thin, or the clinic looks closed. */
-.scene { position: relative; z-index: -2; grid-row: 3; width: 100%; height: calc(100% + 12px); max-height: 720px; align-self: end; overflow: visible; }
-.auth-light {
-    position: absolute;
-    inset: 0;
-    z-index: -1;
-    pointer-events: none;
-    transition: opacity .5s;
-    background:
-        radial-gradient(circle max(300px, 24vw) at var(--light-x, 72%) var(--light-y, 72%), rgb(255 226 160 / 15%), transparent),
-        radial-gradient(circle at var(--light-x, 72%) var(--light-y, 72%), transparent 15%, rgb(10 22 58 / 26%));
+/* The sky around the clinic: day, dusk (also for sunrise) or night. login.blade.php picks it from the time.
+   --sky stays dark enough for white text. The haze that makes it pale is in the drawing, and starts below the text. */
+.auth-side {
+    --sky: linear-gradient(#1440b0, #2261dd 55%, #3f83f0);
+    --haze: #eaf8ff; --haze-2: #84c3ff; --cloud: #fff; --cloud-2: #c3deff;
+    --hill: #93c3ea; --hill-2: #5fa9a4; --city: #dcecfb; --sea: #5fd0e6; --sea-2: #1c8fce; --bridge: #fff;
+    --sand: #ffe9bd; --leaf: #46bd84; --leaf-2: #279468; --trunk: #a87350;
+    --frame: #fff; --wall: #6b9af6; --wall-2: #4376e2; --low: #8fb4fb; --low-2: #6d98ee; --ceiling: #dce8ff; --floor: #b4cbf8; --path: #d5e2fb;
+    --lights: .3; --stars: 0;
 }
-.logging-in .auth-light { opacity: .15; }
+.auth-side[data-sky="dusk"] {
+    --sky: linear-gradient(#171c5e, #3b3196 45%, #7a3f9f);
+    --haze: #ffc27a; --haze-2: #f0648c; --cloud: #ffc0a8; --cloud-2: #c3629a;
+    --hill: #8d559f; --hill-2: #5a3f8c; --city: #43327b; --sea: #ff9d78; --sea-2: #5b469f; --bridge: #2b2566;
+    --sand: #c98a86; --leaf: #35707c; --leaf-2: #244f68; --trunk: #54345a;
+    --frame: #f3ecff; --wall: #7f7be4; --wall-2: #5550c0; --low: #7a70cf; --low-2: #5c53b0; --ceiling: #ffe9cc; --floor: #9d8fdc; --path: #6d62b5;
+    --lights: .7; --stars: .7;
+}
+.auth-side[data-sky="night"] {
+    --sky: linear-gradient(#060b2b, #101f5c 55%, #1c3787);
+    --haze: #4f78d6; --haze-2: #2c4fae; --cloud: #4263b8; --cloud-2: #22408f;
+    --hill: #1d3478; --hill-2: #14265e; --city: #0f1d4d; --sea: #2c55ae; --sea-2: #10265f; --bridge: #a9c3ff;
+    --sand: #4a5688; --leaf: #1b5a62; --leaf-2: #123f50; --trunk: #33304f;
+    --frame: #e6edff; --wall: #5583ec; --wall-2: #2f59c4; --low: #4a72d6; --low-2: #3557b0; --ceiling: #fff0d2; --floor: #6f8fdf; --path: #2c4287;
+    --lights: 1; --stars: 1;
+}
+.auth-side:not([data-sky="dusk"]) .low-sun { display: none; }
+.after-dark { opacity: var(--stars); }
+
+.auth-side::before {
+    content: "";
+    position: absolute;
+    inset: 0 0 45%;
+    z-index: -3;
+    opacity: var(--stars);
+    background:
+        radial-gradient(1.6px at 40px 50px, #fff, transparent) 0 0 / 330px 250px, radial-gradient(1.2px at 210px 120px, #cfe0ff, transparent) 0 0 / 330px 250px,
+        radial-gradient(1.4px at 120px 200px, #fff, transparent) 0 0 / 270px 310px, radial-gradient(1.1px at 230px 40px, #ffe9bd, transparent) 0 0 / 270px 310px,
+        radial-gradient(2px at 300px 90px, #fff, transparent) 0 0 / 430px 370px, radial-gradient(1.1px at 90px 130px, #fff, transparent) 0 0 / 430px 370px;
+    mask-image: linear-gradient(#000 40%, transparent);
+}
+
+/* The sun by day, a new moon at sunset and a full moon at night */
+.orb {
+    --halo: 255 240 180;
+    position: absolute;
+    top: 15%;
+    right: 13%;
+    z-index: -3;
+    width: clamp(46px, 9vh, 92px);
+    aspect-ratio: 1;
+    border-radius: 50%;
+    cursor: pointer;
+    background: radial-gradient(circle at 40% 38%, #fffbe6, #ffe48f 70%, #ffd766);
+    box-shadow: 0 0 0 2.2vh rgb(var(--halo) / 14%), 0 0 0 5vh rgb(var(--halo) / 8%), 0 0 90px 5vh rgb(var(--halo) / 40%);
+}
+[data-sky="dusk"] .orb { background: none; box-shadow: inset -1.5vh -1.2vh 0 #fff1d6; }
+[data-sky="dusk"] .orb use { translate: 0 22px; }
+[data-sky="night"] .orb {
+    --halo: 190 208 255;
+    background: radial-gradient(circle at 66% 30%, #c9d3f2 9%, transparent 10%), radial-gradient(circle at 34% 60%, #ccd6f4 12%, transparent 13%), radial-gradient(circle at 64% 72%, #d2dbf6 7%, transparent 8%), #eef2ff;
+}
+
+.orb svg { display: block; overflow: visible; }
+.star { transform-box: fill-box; transform-origin: center; animation: twinkle 2.6s ease-in-out infinite alternate; }
+.star:nth-child(2) { animation-delay: -1.1s; }
+.star:nth-child(3) { animation-delay: -1.9s; }
+
+/* The clinic scene. It fills what the text leaves free. Only the sign and the clouds reach higher, next to the text. */
+.scene { position: relative; z-index: -2; pointer-events: none; grid-row: 3; width: 100%; height: 94%; max-height: 720px; align-self: end; overflow: visible; }
+.scene .lights { opacity: var(--lights); transition: opacity .5s; }
+.logging-in .scene .lights { opacity: 1; }
+/* Depth: login.js moves what is far away a little with the cursor (-1 to 1), and the beach less */
+.orb, .scene :is(.far, .high-clouds) { translate: calc(var(--look-x, 0) * 15px) calc(var(--look-y, 0) * 5px); }
+.scene .beach { translate: calc(var(--look-x, 0) * 5px); }
 
 .scene * { transform-box: view-box; }
-.scene .cloud { animation: drift 26s linear infinite; }
+.scene .clouds { animation: drift 170s linear infinite; }
+.scene .high-clouds { animation: float 24s ease-in-out infinite alternate; }
+.scene .shimmer { animation: shimmer 5s ease-in-out infinite alternate; }
+.scene .cars { animation: cars 3.4s linear infinite; }
+.scene .boat { animation: sail 110s -72s linear infinite; }
+.scene .plane { transform: translate(790px, -30px) rotate(-20deg); animation: take-off 26s 3s linear infinite backwards; }
+.scene .palm { transform-origin: -190px 206px; animation: sway 6s ease-in-out infinite alternate; }
 .scene .heart { transform-origin: 276px 126px; animation: beat 1.6s ease-in-out infinite; }
 .scene .breathe { animation: breathe 3.4s ease-in-out infinite; }
 .scene .slow { animation-duration: 4.2s; }
@@ -517,12 +585,18 @@ a.tile:hover { border-color: var(--brand); background: var(--brand-soft); }
 .scene .eyes-shut { opacity: 0; }
 .scene .not-looking .eyes-shut { opacity: 1; }
 .scene .not-looking .blink { visibility: hidden; }
-.scene .walker { transform: translateX(-260px); animation: walk 24s linear infinite; }
+.scene .walker { transform: translateX(-340px); animation: walk 27s linear infinite; }
 .scene .walk-bob { animation: bob .55s ease-in-out infinite alternate; }
 .scene .stride { transform-origin: 0 386px; animation: stride 1.1s ease-in-out infinite alternate; }
 .scene .stride-b { animation-direction: alternate-reverse; }
 
-@keyframes drift { from { transform: translateX(-80px); } to { transform: translateX(150px); } }
+@keyframes drift { to { transform: translateX(700px); } }
+@keyframes float { from { transform: translateX(-14px); } to { transform: translateX(22px); } }
+@keyframes shimmer { from { opacity: .35; transform: translateX(-8px); } to { opacity: .8; transform: translateX(8px); } }
+@keyframes twinkle { from { opacity: .35; transform: scale(.6); } }
+@keyframes cars { to { stroke-dashoffset: -38px; } }
+@keyframes sail { from { transform: translateX(-420px); } to { transform: translateX(430px); } }
+@keyframes take-off { from { transform: translate(650px, 96px) rotate(-18deg); } 60%, to { transform: translate(1190px, -130px) rotate(-24deg); } }
 @keyframes beat { 0%, 40%, 100% { transform: scale(1); } 15% { transform: scale(1.12); } 28% { transform: scale(1.03); } }
 @keyframes breathe { 50% { transform: translateY(2.5px); } }
 @keyframes blink { 0%, 95%, 100% { transform: scaleY(1); } 97.5% { transform: scaleY(.08); } }
@@ -532,7 +606,7 @@ a.tile:hover { border-color: var(--brand); background: var(--brand-soft); }
 @keyframes sway { from { transform: rotate(-3deg); } to { transform: rotate(4deg); } }
 @keyframes wave { 0%, 55%, 100% { transform: rotate(0); } 62%, 74%, 86% { transform: rotate(-12deg); } 68%, 80% { transform: rotate(5deg); } }
 @keyframes pulse { from { stroke-dashoffset: 130; } 70%, to { stroke-dashoffset: -130; } }
-@keyframes walk { from { transform: translateX(-260px); } 70%, to { transform: translateX(920px); } }
+@keyframes walk { from { transform: translateX(-340px); } 74%, to { transform: translateX(1000px); } }
 @keyframes bob { to { transform: translateY(-4px); } }
 @keyframes stride { from { transform: rotate(-20deg); } to { transform: rotate(20deg); } }
 
@@ -894,22 +968,23 @@ body:has(.chatbot) .content { padding-bottom: 116px; } /* the button never cover
     /* The clinic panel becomes a banner with the nurse at her desk */
     .auth { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto 1fr; }
     .auth-side { --inset: 10px; --banner: clamp(164px, 46vw, 250px); position: relative; top: 0; display: block; height: var(--banner); margin: var(--inset) var(--inset) 0; padding: 18px; border-radius: 20px; }
-    .auth-text { margin-top: 24px; }
-    .auth-tagline { font-size: 27px; }
-    .auth-tagline + p, .scene .on-wall, .scene .waiting, .scene .walker { display: none; }
+    .auth-text, .scene :is(.on-wall, .waiting, .walker, .haze) { display: none; }
     .scene { position: absolute; right: min(0px, 60vw - 216px); bottom: -4%; width: auto; height: calc(var(--banner) * 1.3); aspect-ratio: 640 / 500; }
+    .scene .far { transform: translate(60px, 180px) scale(.7); } /* the bridge goes below the name */
+    .scene .desk-name { transform: translateX(calc(min(0px, 60vw - 216px) * 1.1 - 88px)); } /* in the middle of the desk that is still in view */
+    .orb { top: 9%; right: auto; left: max(194px, 58%); width: 26px; box-shadow: 0 0 0 7px rgb(var(--halo) / 14%), 0 0 30px 14px rgb(var(--halo) / 30%); }
+    [data-sky="dusk"] .orb { box-shadow: inset -5.5px -4.5px 0 #fff1d6; }
     .auth-form { place-items: start center; padding: 24px 20px 40px; }
-    .login-shapes { display: none; } /* no free edge: they would sit behind the words */
+    .orb svg, .login-shapes { display: none; } /* no free edge: they would sit behind the words */
 }
 
 @media (max-width: 860px) and (max-height: 480px) {
     .auth-side { --banner: 76px; }
-    .auth-text, .scene { display: none; }
+    .scene { display: none; }
 }
 
 @media (max-width: 680px) {
     :root { --gap: 16px; }
-    .auth-text { display: none; }
     .user-chip > div, .topbar-title p { display: none; }
     h1 { font-size: 20px; }
     .stats { grid-template-columns: repeat(2, minmax(0, 1fr)); }
