@@ -42,7 +42,7 @@
                 @error('unit')<p class="field-error">{{ $message }}</p>@enderror
             </div>
             <x-input name="low_stock_at" label="Low stock warning" type="number" :value="$item->low_stock_at" min="0" max="1000000" hint="Marks the item as low at this number or fewer." inputmode="numeric" autocomplete="off" required />
-            <x-input name="expires_on" label="Expiry date" type="date" :value="$item->expires_on?->format('Y-m-d')" hint="If the stock has different dates, use the earliest." />
+            <x-input name="expires_on" label="Expiry date" type="date" :value="$item->expires_on?->format('Y-m-d')" hint="Add stock with a different date as a separate batch, from Update stock." />
             <x-input name="location" label="Location" :value="$item->location" maxlength="150" placeholder="e.g. Cabinet A, shelf 2" autocomplete="off" />
         </div>
     </section>

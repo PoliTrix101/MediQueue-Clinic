@@ -17,6 +17,7 @@ class Student extends Model
         'position',
         'course',
         'year_level',
+        'section',
         'contact_number',
         'date_of_birth',
         'address',
@@ -73,17 +74,30 @@ class Student extends Model
         $query->whereNull('position');
     }
 
-    // Students type these themselves, so "3rd year" and "3rd Year" count as the same.
-    public function scopeInClass(Builder $query, ?string $course, ?string $year): void
+    // Every word must be found in the name or ID, so "Ana Cruz" and "Cruz, Ana" both work.
+    // $others are matched from the start of a word only, so "Ana" does not find "Management".
+    public function scopeSearch(Builder $query, ?string $search, array $others = []): void
     {
-        foreach (['course' => $course, 'year_level' => $year] as $column => $value) {
+        foreach (preg_split('/[\s,]+/', (string) $search, -1, PREG_SPLIT_NO_EMPTY) as $word) {
+            $query->where(fn ($match) => $match
+                ->whereAny(['student_id', 'first_name', 'last_name'], 'like', "%{$word}%")
+                ->when($others, fn ($match) => $match
+                    ->orWhereAny($others, 'like', "{$word}%")
+                    ->orWhereAny($others, 'like', "% {$word}%")));
+        }
+    }
+
+    // Students type these themselves, so "3rd year" and "3rd Year" count as the same.
+    public function scopeInClass(Builder $query, ?string $course, ?string $year, ?string $section = null): void
+    {
+        foreach (['course' => $course, 'year_level' => $year, 'section' => $section] as $column => $value) {
             if (filled($value)) {
                 $query->whereRaw("LOWER(TRIM({$column})) = ?", [mb_strtolower(trim($value))]);
             }
         }
     }
 
-    // The courses or year levels students have, for a filter list.
+    // The courses, year levels or sections students have, for a filter list.
     public static function choicesFor(string $column): Collection
     {
         return static::notStaff()

@@ -9,26 +9,34 @@ class StudentController extends Controller
 {
     public function index(Request $request)
     {
+        $request->validate(array_fill_keys(['search', 'group', 'course', 'year', 'section'], 'nullable|string'));
+
         $search = $request->input('search');
+        $group = in_array($request->input('group'), ['students', 'staff'], true) ? $request->input('group') : 'all';
 
-        $students = Student::with('user')
-            ->when($search, function ($query, $search) {
-                $query->where(function ($q) use ($search) {
-                    $q->where('student_id', 'like', "%{$search}%")
-                        ->orWhere('first_name', 'like', "%{$search}%")
-                        ->orWhere('last_name', 'like', "%{$search}%")
-                        ->orWhere('position', 'like', "%{$search}%")
-                        ->orWhere('course', 'like', "%{$search}%")
-                        ->orWhere('year_level', 'like', "%{$search}%");
-                });
-            })
-            ->latest()
-            ->get();
+        $matches = Student::with('user')
+            ->search($search, ['position', 'course', 'year_level'])
+            ->latest();
 
-        return view(
-            'nurse.students',
-            compact('students')
-        );
+        $groups = [
+            'all' => $matches,
+            'students' => $matches->clone()->notStaff(),
+            'staff' => $matches->clone()->staff(),
+        ];
+        $counts = array_map(fn ($people) => $people->count(), $groups);
+
+        // Only students have a course, year level and section.
+        $byClass = $group === 'students' && $request->anyFilled(['course', 'year', 'section']);
+        if ($byClass) {
+            $groups['students']->inClass($request->input('course'), $request->input('year'), $request->input('section'));
+        }
+
+        return view('nurse.students', [
+            'students' => $groups[$group]->get(),
+            'group' => $group,
+            'counts' => $counts,
+            'byClass' => $byClass,
+        ]);
     }
 
     public function create()

@@ -9,6 +9,7 @@
         'in_consultation' => ['In consultation', 'info'],
         'completed' => ['Completed', 'ok'],
         'cancelled' => ['Cancelled', 'bad'],
+        'no_show' => ['No-show', 'bad'],
     ][$value] ?? [ucfirst(str_replace('_', ' ', $value ?: 'Unknown')), 'none'];
 @endphp
 <span class="badge badge-{{ $tone }}">{{ $label }}</span>

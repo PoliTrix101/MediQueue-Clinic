@@ -8,7 +8,7 @@
     <div class="field">
         <label for="status">Status</label>
         <select name="status" id="status" class="input">
-            @foreach(['all' => 'All statuses', 'pending' => 'Pending', 'approved' => 'Approved', 'in_consultation' => 'In consultation', 'completed' => 'Completed', 'cancelled' => 'Cancelled'] as $value => $label)
+            @foreach(['all' => 'All statuses', 'pending' => 'Pending', 'approved' => 'Approved', 'in_consultation' => 'In consultation', 'completed' => 'Completed', 'cancelled' => 'Cancelled', 'no_show' => 'No-show'] as $value => $label)
                 <option value="{{ $value }}" @selected(request('status', 'all') === $value)>{{ $label }}</option>
             @endforeach
         </select>

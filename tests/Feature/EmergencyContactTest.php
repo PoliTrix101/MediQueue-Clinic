@@ -72,8 +72,8 @@ class EmergencyContactTest extends TestCase
         $this->visitAs($student->user)->put(route('student.profile.update'), $name)->assertSessionHasErrors(array_keys(self::CONTACTS));
         $this->assertDatabaseHas('students', self::CONTACTS + ['id' => $student->id]);
 
-        $this->put(route('student.profile.update'), $name + $changed)->assertSessionHasNoErrors();
-        $this->assertDatabaseHas('students', $changed + ['id' => $student->id]);
+        $this->put(route('student.profile.update'), $name + $changed + ['section' => 'Sampaguita'])->assertSessionHasNoErrors();
+        $this->assertDatabaseHas('students', $changed + ['id' => $student->id, 'section' => 'Sampaguita']);
         $this->visitAs($student->user)->get(route('student.profile'))->assertOk()
             ->assertSee('value="Liza Reyes"', false)->assertSee('value="Pedro Cruz"', false);
 
@@ -83,10 +83,10 @@ class EmergencyContactTest extends TestCase
 
         $nurse = User::factory()->create(['role' => 'nurse']);
         $admin = User::factory()->create(['role' => 'admin']);
-        $inOrder = ['Liza Reyes', 'Mother', '09171234567', 'Pedro Cruz', '09181234567'];
+        $inOrder = ['Sampaguita', 'Liza Reyes', 'Mother', '09171234567', 'Pedro Cruz', '09181234567'];
         $this->actingAs($nurse)->get(route('nurse.students.show', $student))->assertOk()->assertSeeInOrder($inOrder);
         $this->actingAs($nurse)->get(route('nurse.consultation', $appointment->id))->assertOk()
-            ->assertSee('Liza Reyes, Mother, 09171234567')->assertSee('Pedro Cruz, 09181234567');
+            ->assertSee('Sampaguita')->assertSee('Liza Reyes, Mother, 09171234567')->assertSee('Pedro Cruz, 09181234567');
         $this->actingAs($admin)->get(route('admin.students.show', $student))->assertOk()->assertSeeInOrder($inOrder);
     }
 

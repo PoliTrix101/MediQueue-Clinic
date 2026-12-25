@@ -4,6 +4,10 @@
 @section('subtitle', 'Request a visit to the school clinic')
 
 @section('content')
+@if($openVisit)
+    <div class="alert" role="status"><x-icon name="calendar" /> <span><strong>You already have a visit on {{ $openVisit->appointment_date->format('l, F j') }} at {{ \Carbon\Carbon::parse($openVisit->appointment_time)->format('g:i A') }}.</strong> You can book again after it is finished or cancelled. <a href="{{ route('student.appointments') }}">See my appointments</a></span></div>
+@endif
+
 <div class="split">
     <section class="card">
         <div class="card-head"><h2>Appointment details</h2></div>
@@ -21,7 +25,7 @@
             </div>
             <div class="form-actions">
                 <a href="{{ route('user.dashboard') }}" class="btn btn-secondary">Cancel</a>
-                <button type="submit" class="btn btn-primary">Submit request</button>
+                <button type="submit" class="btn btn-primary" @disabled($openVisit)>Submit request</button>
             </div>
         </form>
     </section>
@@ -32,7 +36,7 @@
             <li><strong>Choose a date and time</strong><span>Pick a day when a nurse is available.</span></li>
             <li><strong>Submit your request</strong><span>Tell us the reason for your visit.</span></li>
             <li><strong>Nurse review</strong><span>The clinic nurse reviews your appointment.</span></li>
-            <li><strong>Get your queue number</strong><span>It is assigned once your request is approved.</span></li>
+            <li><strong>Get your queue number</strong><span>You get it once your request is approved. It follows your appointment time.</span></li>
         </ol>
     </aside>
 </div>

@@ -81,8 +81,11 @@
         update();
     });
 
-    /* <form data-confirm="Question?" data-confirm-button="Yes, cancel it"> */
+    /* <form data-confirm="Question?" data-confirm-button="Yes, cancel it">
+       data-confirm-note="field" also asks for a message, and puts it in that hidden field. */
     const confirmDialog = document.getElementById('confirmDialog');
+    const confirmNote = document.getElementById('confirmNote');
+    const confirmNoteText = document.getElementById('confirmNoteText');
     let pending = null;
 
     document.querySelectorAll('form[data-confirm]').forEach((form) => {
@@ -94,12 +97,15 @@
             confirmDialog.querySelector('p').textContent = form.dataset.confirmText ?? '';
             yes.textContent = form.dataset.confirmButton ?? 'Yes, continue';
             yes.className = 'btn ' + (form.hasAttribute('data-confirm-safe') ? 'btn-primary' : 'btn-danger-solid');
+            confirmNote.hidden = !form.dataset.confirmNote;
+            confirmNoteText.value = '';
             confirmDialog.showModal();
         });
     });
 
     confirmDialog?.querySelector('[data-yes]').addEventListener('click', () => {
         confirmDialog.close();
+        if (pending?.dataset.confirmNote) pending.elements[pending.dataset.confirmNote].value = confirmNoteText.value;
         pending?.submit();
     });
 

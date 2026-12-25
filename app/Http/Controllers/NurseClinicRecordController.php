@@ -13,14 +13,7 @@ class NurseClinicRecordController extends Controller
 
         $records = ClinicRecord::with(['student', 'appointment'])
             ->when($search, function ($query) use ($search) {
-                $query->whereHas('student', function ($studentQuery) use ($search) {
-                    // Grouped so the OR conditions stay inside the relationship.
-                    $studentQuery->where(function ($q) use ($search) {
-                        $q->where('first_name', 'like', "%{$search}%")
-                            ->orWhere('last_name', 'like', "%{$search}%")
-                            ->orWhere('student_id', 'like', "%{$search}%");
-                    });
-                });
+                $query->whereHas('student', fn ($student) => $student->search($search));
             })
             ->latest()
             ->paginate(10)
@@ -31,7 +24,7 @@ class NurseClinicRecordController extends Controller
 
     public function show($id)
     {
-        $record = ClinicRecord::with(['student', 'appointment'])->findOrFail($id);
+        $record = ClinicRecord::with(['student', 'appointment', 'nurse', 'corrections.user'])->findOrFail($id);
 
         return view('nurse.clinic-record-show', compact('record'));
     }

@@ -76,7 +76,7 @@ class RescheduleSmsTest extends TestCase
                 && $request->url() === 'http://phone.test:8080/message'
                 && $request->hasHeader('Authorization', 'Basic ' . base64_encode('sms:test-password'))
                 && $request->data() === [
-                    'textMessage' => ['text' => 'LLCC Clinic: Your appointment was moved to Wed, Mar 11, 10:30 AM. Your queue number is 1.'],
+                    'textMessage' => ['text' => 'LLCC Clinic: Your appointment was moved to Wed, Mar 11, 10:30 AM. Your queue number is 6.'],
                     'phoneNumbers' => ['+639171234567'],
                 ],
             fn ($request) => $request->method() === 'GET' && $request->url() === 'http://phone.test:8080/message/abc',

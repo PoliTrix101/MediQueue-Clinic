@@ -44,6 +44,7 @@ class StudentSignUpTest extends TestCase
             'last_name' => 'Dela Cruz',
             'course' => 'Hospitality Management',
             'year_level' => '1st Year',
+            'section' => 'A',
             ...self::CONTACTS,
         ]);
     }
@@ -73,7 +74,7 @@ class StudentSignUpTest extends TestCase
         // The details are asked once, and a second login keeps the same account.
         $this->get(route('student.details.create'))->assertRedirect(route('user.dashboard'));
         $this->details(['student_id' => '2026-999'])->assertRedirect(route('user.dashboard'));
-        $this->assertSame('2026-001', Student::sole()->student_id);
+        $this->assertSame(['2026-001', 'A'], [Student::sole()->student_id, Student::sole()->section]);
 
         $this->post(route('logout'));
         $this->google()->assertRedirect(route('user.dashboard'));
@@ -113,7 +114,7 @@ class StudentSignUpTest extends TestCase
 
         $this->google();
         $this->details()->assertSessionHasNoErrors()->assertRedirect(route('user.dashboard'));
-        $this->assertSame('2026-001', Student::sole()->student_id);
+        $this->assertSame(['2026-001', 'A'], [Student::sole()->student_id, Student::sole()->section]);
     }
 
     public function test_only_verified_school_accounts_get_a_new_account(): void

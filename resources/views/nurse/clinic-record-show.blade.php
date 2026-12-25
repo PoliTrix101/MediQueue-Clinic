@@ -20,6 +20,7 @@
                     <x-detail :label="$label" :value="$value" />
                 @endforeach
                 <x-detail label="Recorded" :value="$record->created_at?->format('F j, Y g:i A')" />
+                <x-detail label="Recorded by" :value="$record->nurse?->name" />
             </dl>
         </section>
 
@@ -50,6 +51,22 @@
                 </dl>
             </section>
         @endif
+
+        @if($record->corrections->isNotEmpty())
+            <section class="card">
+                <div class="card-head"><h2>Changes to this record</h2></div>
+                @foreach($record->corrections as $correction)
+                    <div class="card-body">
+                        <p><strong>{{ $correction->user?->name ?? 'Unknown nurse' }}</strong> <span class="muted">{{ $correction->created_at->format('F j, Y g:i A') }}</span></p>
+                        <dl class="details details-list">
+                            @foreach($correction->details as $item)
+                                <x-detail :label="$item['label']" :value="'From “' . ($item['from'] ?? 'empty') . '” to “' . ($item['to'] ?? 'empty') . '”'" />
+                            @endforeach
+                        </dl>
+                    </div>
+                @endforeach
+            </section>
+        @endif
     </div>
 
     <aside class="card">
@@ -62,6 +79,7 @@
             @else
                 <x-detail label="Course" :value="$record->student?->course" />
                 <x-detail label="Year level" :value="$record->student?->year_level" />
+                <x-detail label="Section" :value="$record->student?->section" />
             @endif
             <x-detail label="Contact number" :value="$record->student?->contact_number" />
         </dl>

@@ -3,7 +3,7 @@
 @section('title', 'Patient Profile')
 
 @section('content')
-<x-back :href="route('nurse.students')">Back to students</x-back>
+<x-back :href="route('nurse.students')">Back to students and staff</x-back>
 
 <section class="card profile-head">
     <x-avatar :name="$student->name" :photo="$student->profile_photo" class="avatar-lg" />
@@ -21,6 +21,7 @@
         @else
             <x-detail label="Course" :value="$student->course" />
             <x-detail label="Year level" :value="$student->year_level" />
+            <x-detail label="Section" :value="$student->section" />
         @endif
         <x-detail label="Contact number" :value="$student->contact_number" />
         <x-detail label="Email" :value="$student->user?->email" />

@@ -96,6 +96,24 @@ class ExcuseLetterTest extends TestCase
         $this->actingAs(User::factory()->create(['role' => 'admin']))->get(route('nurse.appointment.letter', $visit->id))->assertForbidden();
     }
 
+    public function test_only_the_admin_can_change_the_name_on_the_letter(): void
+    {
+        $user = User::factory()->create(['role' => 'user', 'name' => 'Ana Cruz']);
+        $student = Student::create(['user_id' => $user->id, 'student_id' => 'S-name', 'first_name' => 'Ana', 'last_name' => 'Cruz', ...self::CONTACTS]);
+        $name = ['first_name' => 'Juan', 'last_name' => 'Dela Cruz'];
+
+        $this->actingAs($user)->put(route('student.profile.update'), $name + self::CONTACTS + ['course' => 'BSIT'])->assertSessionHasNoErrors();
+        $this->assertSame(['Ana Cruz', 'BSIT'], [$student->fresh()->name, $student->fresh()->course]);
+        $this->get(route('student.profile'))->assertOk()->assertDontSee('name="first_name"', false);
+        $this->put(route('admin.students.name', $student), $name)->assertForbidden();
+
+        $this->actingAs(User::factory()->create(['role' => 'admin']));
+        $this->get(route('admin.students.show', $student))->assertOk()->assertSee('Correct the name');
+        $this->put(route('admin.students.name', $student), ['first_name' => ''] + $name)->assertSessionHasErrors('first_name');
+        $this->put(route('admin.students.name', $student), $name)->assertSessionHas('success');
+        $this->assertSame(['Juan Dela Cruz', 'Juan Dela Cruz'], [$student->fresh()->name, $user->fresh()->name]);
+    }
+
     public function test_unknown_names_leave_a_line_to_write_on(): void
     {
         config(['clinic.dean' => null]);

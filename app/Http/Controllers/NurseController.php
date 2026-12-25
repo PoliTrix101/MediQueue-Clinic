@@ -13,7 +13,6 @@ use App\Models\Appointment;
 use App\Models\ClinicRecord;
 use App\Models\QueueTicket;
 use App\Services\SmsSender;
-use Illuminate\Support\Facades\Cache;
 
 class NurseController extends Controller
 {
@@ -327,6 +326,7 @@ class NurseController extends Controller
                 'students.position',
                 'students.course',
                 'students.year_level',
+                'students.section',
                 'students.contact_number',
                 'students.date_of_birth',
                 'students.address',
@@ -352,10 +352,20 @@ class NurseController extends Controller
                 ->with('error', 'This appointment was cancelled.');
         }
 
+        if ($appointment->status === 'no_show') {
+            return redirect()
+                ->route('nurse.appointments')
+                ->with('error', 'The student did not come to this appointment.');
+        }
+
         if ($appointment->status === 'pending') {
             return redirect()
                 ->route('nurse.appointments')
                 ->with('error', 'Approve this appointment before starting the consultation.');
+        }
+
+        if ($appointment->status !== 'completed' && $this->isLaterDay($appointment)) {
+            return $this->tooEarly();
         }
 
 
@@ -413,10 +423,27 @@ class NurseController extends Controller
     }
 
 
+    private function isLaterDay(object $appointment): bool
+    {
+        return Carbon::parse($appointment->appointment_date)->isAfter(today());
+    }
+
+    private function tooEarly()
+    {
+        return redirect()
+            ->route('nurse.appointments')
+            ->with('error', 'This visit is on a later day. Reschedule it to today if the student is already here.');
+    }
+
+
     /*
     |--------------------------------------------------------------------------
     | COMPLETE CONSULTATION
     |--------------------------------------------------------------------------
+    |
+    | Saving a finished visit again corrects its record. The nurse who saw the
+    | student stays on it, and the old values are kept as a change.
+    |
     */
     public function completeConsultation(
         Request $request,
@@ -426,9 +453,9 @@ class NurseController extends Controller
             'visit_type' => ['nullable', Rule::in(array_keys(ClinicRecord::NOTES))],
             'time_in' => ['nullable', 'date_format:H:i'],
             'time_out' => ['nullable', 'date_format:H:i', ...($request->filled('time_in') ? ['after_or_equal:time_in'] : [])],
-            'symptoms' => 'nullable|string',
+            'symptoms' => 'required|string',
             'diagnosis' => 'nullable|string',
-            'treatment' => 'nullable|string',
+            'treatment' => 'required|string',
             'medicine_given' => 'nullable|string',
             'notes' => 'nullable|string',
             'pulse_rate' => 'nullable|integer|between:0,300',
@@ -456,7 +483,11 @@ class NurseController extends Controller
 
         $request->merge(array_fill_keys($hidden, null));
 
+        $labels = ClinicRecord::NOTES[$type];
+
         $request->validate($rules, [
+            'symptoms.required' => "Fill in \"{$labels['symptoms']}\" before you save.",
+            'treatment.required' => "Fill in \"{$labels['treatment']}\" before you save.",
             'time_out.after_or_equal' => 'Time out cannot be earlier than time in.',
             'blood_pressure.regex' => 'Write the blood pressure like 120/80.',
         ]);
@@ -480,25 +511,31 @@ class NurseController extends Controller
                 abort(404);
             }
 
-            if (in_array($appointment->status, ['pending', 'cancelled'])) {
-                return false;
+            if (in_array($appointment->status, ['pending', 'cancelled', 'no_show'])) {
+                return 'not approved';
             }
 
-            ClinicRecord::updateOrCreate(
-                ['appointment_id' => $appointment->id],
-                [
-                    ...$visit,
-                    'visit_type' => $type,
-                    'student_id' => $appointment->student_id,
-                    'visit_date' => $appointment->appointment_date,
-                    'chief_complaint' => Str::limit((string) $appointment->reason, 250) ?: null,
-                    'symptoms' => $request->symptoms,
-                    'assessment' => $request->diagnosis,
-                    'treatment' => $request->treatment,
-                    'notes' => $request->notes,
-                    'nurse_id' => auth()->id(),
-                ]
-            );
+            if ($appointment->status !== 'completed' && $this->isLaterDay($appointment)) {
+                return 'too early';
+            }
+
+            $values = [
+                ...$visit,
+                'visit_type' => $type,
+                'student_id' => $appointment->student_id,
+                'visit_date' => $appointment->appointment_date,
+                'chief_complaint' => Str::limit((string) $appointment->reason, 250) ?: null,
+                'symptoms' => $request->symptoms,
+                'assessment' => $request->diagnosis,
+                'treatment' => $request->treatment,
+                'notes' => $request->notes,
+            ];
+
+            if ($record = ClinicRecord::firstWhere('appointment_id', $appointment->id)) {
+                $record->correct($values, auth()->id());
+            } else {
+                ClinicRecord::create($values + ['appointment_id' => $appointment->id, 'nurse_id' => auth()->id()]);
+            }
 
             DB::table('appointments')
                 ->where('id', $id)
@@ -511,10 +548,14 @@ class NurseController extends Controller
                 ->whereNull('completed_at')
                 ->update(['status' => 'completed', 'completed_at' => now()]);
 
-            return true;
+            return 'saved';
         });
 
-        if (!$saved) {
+        if ($saved === 'too early') {
+            return $this->tooEarly();
+        }
+
+        if ($saved !== 'saved') {
             return redirect()
                 ->route('nurse.appointments')
                 ->with('error', 'Only approved appointments can be completed.');
@@ -541,59 +582,48 @@ class NurseController extends Controller
     | APPROVE APPOINTMENT
     |--------------------------------------------------------------------------
     |
-    | Approving gives the student the next queue number for that day.
-    | Numbers restart at 1 every day and are never reused.
+    | Approving gives the student a queue number. It follows the appointment
+    | time and not the order of approval, see Appointment::queueNumber.
     |
     */
 
     public function approveAppointment($id)
     {
-        $appointment = Appointment::findOrFail($id);
-        $date = $appointment->appointment_date->toDateString();
+        $result = DB::transaction(function () use ($id) {
+            $appointment = Appointment::lockForUpdate()->findOrFail($id);
 
-        // The lock stops two approvals taking the same number at the same moment.
-        $queueNumber = Cache::lock('queue-number:' . $date, 10)->block(5, function () use ($appointment, $date) {
-            return DB::transaction(function () use ($appointment, $date) {
-                $approved = Appointment::whereKey($appointment->id)
-                    ->where('status', 'pending')
-                    ->whereDate('appointment_date', $date)
-                    ->whereDate('appointment_date', '>=', today())
-                    ->update(['status' => 'approved']);
+            if ($appointment->status !== 'pending') {
+                return 'Only pending appointments can be approved.';
+            }
 
-                if (! $approved) {
-                    return null;
-                }
+            if ($appointment->hasEnded()) {
+                return 'The time of this appointment has passed. Reschedule or cancel it instead.';
+            }
 
-                return QueueTicket::create([
-                    'appointment_id' => $appointment->id,
-                    'queue_number' => $this->nextQueueNumber($date),
-                    'status' => 'waiting',
-                ])->queue_number;
-            });
+            // Empty means that every nurse of that day is out.
+            if ($this->nurseAvailability()->get($appointment->appointment_date->toDateString())?->isEmpty()) {
+                return 'No nurse is in on that day. Reschedule or cancel this appointment instead.';
+            }
+
+            $appointment->update(['status' => 'approved']);
+
+            return QueueTicket::create([
+                'appointment_id' => $appointment->id,
+                'queue_number' => $appointment->queueNumber(),
+                'status' => 'waiting',
+            ])->queue_number;
         });
 
-        if (! $queueNumber) {
-            return back()->with(
-                'error',
-                'Only pending appointments for today or later can be approved.'
-            );
+        if (is_string($result)) {
+            return back()->with('error', $result);
         }
 
         return back()->with(
             'success',
-            "Appointment approved. The student's queue number is {$queueNumber}."
+            "Appointment approved. The student's queue number is {$result}."
         );
     }
 
-
-    // Call this inside the queue-number lock for that date.
-    private function nextQueueNumber(string $date): int
-    {
-        return 1 + QueueTicket::whereHas(
-            'appointment',
-            fn ($query) => $query->whereDate('appointment_date', $date)
-        )->max('queue_number');
-    }
 
 
     /*
@@ -603,7 +633,7 @@ class NurseController extends Controller
     |
     | For when the nurse cannot see the student at the booked time. A pending
     | request stays pending. Any other visit goes back to approved and waits in
-    | the queue, with a new number when it moves to another day.
+    | the queue, with the number of its new time.
     |
     */
 
@@ -635,7 +665,7 @@ class NurseController extends Controller
 
         $date = $validated['appointment_date'];
 
-        $moved = $this->takeSlot($date, $validated['appointment_time'], fn () => Cache::lock('queue-number:' . $date, 10)->block(5, fn () => DB::transaction(function () use ($id, $date, $validated) {
+        $moved = $this->takeSlot($date, $validated['appointment_time'], fn () => DB::transaction(function () use ($id, $date, $validated) {
             $appointment = Appointment::lockForUpdate()->findOrFail($id);
 
             if (! in_array($appointment->status, Appointment::ACTIVE, true)) {
@@ -645,13 +675,6 @@ class NurseController extends Controller
             $ticket = $appointment->queueTicket;
             $oldDate = $appointment->appointment_date->toDateString();
 
-            if ($appointment->status !== 'pending') {
-                $ticket = QueueTicket::updateOrCreate(['appointment_id' => $appointment->id], [
-                    'queue_number' => $ticket && $oldDate === $date ? $ticket->queue_number : $this->nextQueueNumber($date),
-                    'status' => 'waiting',
-                    'called_at' => null,
-                ]);
-            }
 
             $appointment->update([
                 'appointment_date' => $date,
@@ -661,8 +684,16 @@ class NurseController extends Controller
                 'reschedule_reason' => $validated['reschedule_reason'] ?? null,
             ]);
 
+            if ($appointment->status !== 'pending') {
+                $ticket = QueueTicket::updateOrCreate(['appointment_id' => $appointment->id], [
+                    'queue_number' => $appointment->queueNumber(),
+                    'status' => 'waiting',
+                    'called_at' => null,
+                ]);
+            }
+
             return $appointment->setRelation('queueTicket', $ticket);
-        })));
+        }));
 
         if (! $moved) {
             return $this->cannotReschedule();
@@ -711,7 +742,7 @@ class NurseController extends Controller
     {
         return redirect()
             ->route('nurse.appointments')
-            ->with('error', 'Completed or cancelled appointments cannot be rescheduled.');
+            ->with('error', 'Finished or cancelled appointments cannot be rescheduled.');
     }
 
 
@@ -720,52 +751,58 @@ class NurseController extends Controller
     | CANCEL APPOINTMENT
     |--------------------------------------------------------------------------
     */
-    public function cancelAppointment($id)
+    public function cancelAppointment(Request $request, $id)
     {
-        $appointment = DB::table('appointments')
-            ->where(
-                'id',
-                $id
-            )
-            ->first();
+        $validated = $request->validate(['cancel_reason' => ['nullable', 'string', 'max:255']]);
 
-        if (!$appointment) {
-            abort(404);
-        }
-
-        $cancelled = DB::table('appointments')
-            ->where(
-                'id',
-                $id
-            )
-            ->whereIn('status', [
-                'pending',
-                'approved',
-                'in_consultation',
-            ])
-            ->update([
-                'status' => 'cancelled',
-                'updated_at' => now(),
-            ]);
-
-        if (!$cancelled) {
-            return redirect()
-                ->route('nurse.appointments')
-                ->with(
-                    'error',
-                    'Completed or cancelled appointments cannot be cancelled.'
-                );
-        }
-
-        QueueTicket::where('appointment_id', $id)
-            ->update(['status' => 'cancelled']);
+        $closed = $this->closeVisit($id, fn ($appointment) => in_array($appointment->status, Appointment::ACTIVE, true), [
+            'status' => 'cancelled',
+            'cancelled_by' => auth()->id(),
+            'cancel_reason' => $validated['cancel_reason'] ?? null,
+        ]);
 
         return redirect()
             ->route('nurse.appointments')
-            ->with(
-                'success',
-                'Appointment cancelled.'
-            );
+            ->with(...$closed
+                ? ['success', 'Appointment cancelled. The student will see it on the dashboard.']
+                : ['error', 'Finished or cancelled appointments cannot be cancelled.']);
+    }
+
+
+    /*
+    |--------------------------------------------------------------------------
+    | NO-SHOW
+    |--------------------------------------------------------------------------
+    |
+    | For a student who did not come. It closes the visit without a clinic
+    | record, so old visits do not stay in the consultation list.
+    |
+    */
+    public function markNoShow($id)
+    {
+        $closed = $this->closeVisit($id, fn ($appointment) => $appointment->canBeNoShow(), ['status' => 'no_show']);
+
+        return back()->with(...$closed
+            ? ['success', 'Marked as a no-show. The student can book again.']
+            : ['error', 'Only an approved appointment whose time has come can be a no-show.']);
+    }
+
+    private function closeVisit($id, callable $allowed, array $values): bool
+    {
+        return DB::transaction(function () use ($id, $allowed, $values) {
+            $appointment = Appointment::lockForUpdate()->findOrFail($id);
+
+            if (! $allowed($appointment)) {
+                return false;
+            }
+
+            $appointment->update($values);
+
+            // Either way, nobody waits with this queue number any more.
+            $appointment->queueTicket()->update(['status' => 'cancelled']);
+
+            return true;
+        });
     }
 
 

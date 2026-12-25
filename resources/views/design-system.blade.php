@@ -83,7 +83,7 @@
             <section class="card">
                 <div class="card-head"><h2>Status</h2><p>Same word and colour on every page</p></div>
                 <div class="card-body row">
-                    @foreach(['pending', 'approved', 'in_consultation', 'completed', 'cancelled'] as $status)<x-status :value="$status" />@endforeach
+                    @foreach(['pending', 'approved', 'in_consultation', 'completed', 'cancelled', 'no_show'] as $status)<x-status :value="$status" />@endforeach
                 </div>
             </section>
             <div class="alert alert-ok"><x-icon name="check" /> Appointment booked.</div>

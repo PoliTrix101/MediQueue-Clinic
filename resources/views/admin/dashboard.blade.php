@@ -42,6 +42,7 @@
             <li><x-status value="in_consultation" /> <strong class="num">{{ $inConsultationAppointments }}</strong></li>
             <li><x-status value="completed" /> <strong class="num">{{ $completedAppointments }}</strong></li>
             <li><x-status value="cancelled" /> <strong class="num">{{ $cancelledAppointments }}</strong></li>
+            <li><x-status value="no_show" /> <strong class="num">{{ $noShowAppointments }}</strong></li>
         </ul>
     </section>
 </div>

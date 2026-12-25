@@ -85,18 +85,17 @@ class RescheduleTest extends TestCase
         }
     }
 
-    public function test_queue_number_changes_only_when_the_day_changes(): void
+    public function test_queue_number_follows_the_new_time(): void
     {
         $this->approved('08:00', '2026-03-11');
         $this->approved('08:00');
         $appointment = $this->approved('09:00');
 
         $this->move($appointment, '2026-03-10', '14:00')->assertSessionHas('success');
-        $this->assertSame(2, $appointment->queueTicket()->sole()->queue_number);
+        $this->assertSame(10, $appointment->queueTicket()->sole()->queue_number);
 
-        $this->approved('08:30', '2026-03-11');
-        $this->move($appointment, '2026-03-11', '14:00')->assertSessionHas('success');
-        $this->assertSame(3, $appointment->queueTicket()->sole()->queue_number);
+        $this->move($appointment, '2026-03-11', '08:30')->assertSessionHas('success');
+        $this->assertSame(2, $appointment->queueTicket()->sole()->queue_number);
         $this->assertSame('approved', $appointment->fresh()->status);
     }
 
@@ -114,7 +113,7 @@ class RescheduleTest extends TestCase
         // Older visits were opened before queue numbers existed.
         $old = $this->appointment('10:00', 'in_consultation');
         $this->move($old, '2026-03-11', '10:00')->assertSessionHas('success');
-        $this->assertSame(2, $old->queueTicket()->sole()->queue_number);
+        $this->assertSame(5, $old->queueTicket()->sole()->queue_number);
     }
 
     public function test_only_free_future_times_when_a_nurse_is_in_are_accepted(): void

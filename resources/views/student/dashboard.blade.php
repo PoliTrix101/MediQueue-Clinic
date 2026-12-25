@@ -8,6 +8,14 @@
     <div class="alert" role="status"><x-icon name="clock" /> <span><strong>The clinic is running late, please wait.</strong> Your schedule is still saved.</span></div>
 @endif
 
+@if($cancelledVisit)
+    <div class="alert alert-bad" role="alert"><x-icon name="alert" /> <span><strong>The nurse cancelled your visit on {{ $cancelledVisit->appointment_date->format('l, F j') }} at {{ $cancelledVisit->startsAt()->format('g:i A') }}.</strong> {{ $cancelledVisit->cancel_reason ? 'Message: ' . $cancelledVisit->cancel_reason : 'Please book another time.' }}</span></div>
+@endif
+
+@if($nurseOut)
+    <div class="alert alert-bad" role="alert"><x-icon name="alert" /> <span><strong>No nurse is available on {{ $appointment->appointment_date->format('l, F j') }}.</strong> Please wait for a new schedule from the clinic before you go.</span></div>
+@endif
+
 {{-- The next visit, drawn like a clinic queue ticket --}}
 <section class="ticket" aria-label="Next visit">
     <div class="ticket-main">

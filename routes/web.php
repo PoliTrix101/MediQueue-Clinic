@@ -177,6 +177,11 @@ Route::middleware(['auth', 'role:admin'])
             'show'
         ])->name('students.show');
 
+        Route::put('/students/{student}/name', [
+            AdminStudentController::class,
+            'updateName'
+        ])->name('students.name');
+
 
         /*
         |--------------------------------------------------------------------------
@@ -350,6 +355,18 @@ Route::middleware(['auth', 'role:nurse', 'password.changed'])->group(function ()
         NurseController::class,
         'cancelAppointment'
     ])->name('nurse.appointment.cancel');
+
+
+    /*
+    |--------------------------------------------------------------------------
+    | NO-SHOW
+    |--------------------------------------------------------------------------
+    */
+
+    Route::post('/nurse/appointments/{id}/no-show', [
+        NurseController::class,
+        'markNoShow'
+    ])->name('nurse.appointment.no-show');
 
 
     /*

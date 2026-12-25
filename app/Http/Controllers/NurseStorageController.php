@@ -4,6 +4,7 @@ namespace App\Http\Controllers;
 
 use App\Models\StorageItem;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\Rule;
 
 /**
@@ -36,6 +37,8 @@ class NurseStorageController extends Controller
             ->when(array_key_exists((string) $type, StorageItem::TYPES), fn ($query) => $query->where('type', $type))
             ->when(array_key_exists((string) $status, self::STATUSES), fn ($query) => $query->$status())
             ->orderBy('name')
+            ->orderBy('strength')
+            ->orderBy('expires_on')
             ->orderBy('id')
             ->paginate(15)
             ->withQueryString();
@@ -94,6 +97,17 @@ class NurseStorageController extends Controller
         ], [], ['expires_on' => 'expiry date']);
         $amount = (int) $validated['amount'];
 
+        if ($validated['change'] === 'take' && $item->expiry_status === 'expired') {
+            return back()->withInput()->withErrors([
+                'amount' => 'This stock is expired, so it cannot be given out. After you throw it away, choose Correct and set the count to 0.',
+            ]);
+        }
+
+        if ($validated['change'] === 'add' && $request->has('expires_on') && $item->quantity > 0
+            && $item->expires_on?->toDateString() !== $validated['expires_on']) {
+            return $this->addBatch($item, $amount, $validated['expires_on']);
+        }
+
         // Taking stock out never changes the expiry date.
         $expiry = $validated['change'] !== 'take' && $request->has('expires_on') ? ['expires_on' => $validated['expires_on']] : [];
 
@@ -115,6 +129,36 @@ class NurseStorageController extends Controller
         }
 
         return redirect()->route('nurse.storage.show', $item)->with('success', "Stock updated. {$item->title}: {$item->amount} left.");
+    }
+
+    // New stock with another expiry date gets its own row, so a newer date never hides older stock.
+    private function addBatch(StorageItem $item, int $amount, ?string $expiresOn)
+    {
+        $batch = DB::transaction(function () use ($item, $amount, $expiresOn) {
+            // Two nurses who add the same batch at once wait for each other here.
+            StorageItem::lockForUpdate()->findOrFail($item->id);
+
+            $batch = StorageItem::where($item->only(['type', 'name', 'other_names', 'strength', 'unit']))
+                ->when($expiresOn, fn ($query) => $query->whereDate('expires_on', $expiresOn), fn ($query) => $query->whereNull('expires_on'))
+                ->lockForUpdate()
+                ->first() ?? $item->replicate()->fill(['quantity' => 0, 'expires_on' => $expiresOn]);
+
+            if ($batch->quantity + $amount > self::MAX_QUANTITY) {
+                return null;
+            }
+
+            $batch->quantity += $amount;
+            $batch->save();
+
+            return $batch;
+        });
+
+        if (! $batch) {
+            return back()->withInput()->withErrors(['amount' => 'That is more than the storage can hold.']);
+        }
+
+        return redirect()->route('nurse.storage.show', $batch)
+            ->with('success', "Saved as a separate batch, because its expiry date is different. {$batch->title}: {$batch->amount} in this batch.");
     }
 
     public function destroy(StorageItem $item)

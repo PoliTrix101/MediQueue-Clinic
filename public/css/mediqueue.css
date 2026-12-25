@@ -315,6 +315,14 @@ textarea.input { min-height: 120px; resize: vertical; }
 .search .icon { position: absolute; left: 12px; top: 12px; color: var(--ink-3); pointer-events: none; }
 .search .input { padding-left: 42px; }
 
+/* Links that switch between groups of one list */
+.tabs { display: flex; flex-wrap: wrap; gap: 8px; }
+.tab { display: inline-flex; align-items: center; gap: 8px; min-height: 44px; padding: 8px 16px; background: var(--surface); border: 1px solid var(--line-strong); border-radius: var(--radius-sm); color: var(--ink-2); font-weight: 600; text-decoration: none; }
+.tab span { min-width: 24px; padding: 1px 7px; background: var(--ground); border-radius: 999px; color: var(--ink-2); font-size: 13px; text-align: center; }
+.tab:hover { border-color: var(--ink-3); color: var(--ink); }
+.tab[aria-current] { background: var(--brand-soft); border-color: var(--brand); color: var(--brand-dark); }
+.tab[aria-current] span { background: var(--brand); color: #fff; }
+
 /* Big radio choices (nurse availability) */
 .choices { display: grid; grid-template-columns: repeat(auto-fit, minmax(110px, 1fr)); gap: 10px; }
 .choice { position: relative; display: block; padding: 12px 14px; border: 1px solid var(--line-strong); border-radius: var(--radius-sm); cursor: pointer; }

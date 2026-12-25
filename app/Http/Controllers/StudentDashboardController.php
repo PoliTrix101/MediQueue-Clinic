@@ -9,8 +9,10 @@ use App\Models\ClinicRecord;
 use App\Models\QueueTicket;
 use App\Models\Student;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
+use Illuminate\Validation\ValidationException;
 
 class StudentDashboardController extends Controller
 {
@@ -81,6 +83,20 @@ class StudentDashboardController extends Controller
             'runningLate' => $runningLate,
         ] = $this->nextVisit($student);
 
+        // Tell the student when the nurse cancelled an upcoming visit, until they book another.
+        $cancelledVisit = $appointment ? null : Appointment::where('student_id', $student->id)
+            ->where('status', 'cancelled')
+            ->whereNotNull('cancelled_by')
+            ->where('cancelled_by', '!=', auth()->id())
+            ->whereDate('appointment_date', '>=', today())
+            ->latest('updated_at')
+            ->first();
+
+        // Every nurse of that day is out, for example after the visit was booked.
+        $nurseOut = $appointment
+            && $appointment->status !== 'in_consultation'
+            && $this->nurseAvailability()->get($appointment->appointment_date->toDateString())?->isEmpty();
+
 
         /*
         |--------------------------------------------------------------------------
@@ -149,6 +165,8 @@ class StudentDashboardController extends Controller
                 'currentQueue',
                 'peopleAhead',
                 'runningLate',
+                'nurseOut',
+                'cancelledVisit',
                 'nurses',
                 'schedules'
             )
@@ -194,11 +212,25 @@ class StudentDashboardController extends Controller
         $student = $this->getStudent();
         $availability = $this->nurseAvailability();
         $booked = $this->bookedTimes();
+        $openVisit = $this->openVisit($student);
 
         return view(
             'student.book-appointment',
-            compact('student', 'availability', 'booked')
+            compact('student', 'availability', 'booked', 'openVisit')
         );
+    }
+
+
+    // A student has one open visit at a time, so nobody can fill the whole day.
+    // A visit whose time is over does not count, so a student who missed it can book again.
+    private function openVisit(Student $student): ?Appointment
+    {
+        return Appointment::where('student_id', $student->id)
+            ->upcoming()
+            ->orderBy('appointment_date')
+            ->orderBy('appointment_time')
+            ->get()
+            ->first(fn ($visit) => $visit->status === 'in_consultation' || ! $visit->hasEnded());
     }
 
 
@@ -225,7 +257,13 @@ class StudentDashboardController extends Controller
         ]);
 
 
-        $this->takeSlot($validated['appointment_date'], $validated['appointment_time'], function () use ($student, $validated) {
+        $save = function () use ($student, $validated) {
+            if ($this->openVisit($student)) {
+                throw ValidationException::withMessages([
+                    'appointment_date' => 'You already have an open visit. You can book again after it is finished or cancelled.',
+                ]);
+            }
+
             Appointment::create([
 
                 'student_id' =>
@@ -244,7 +282,13 @@ class StudentDashboardController extends Controller
                     'pending',
 
             ]);
-        });
+        };
+
+        // The lock stops one student booking two different times at the same moment.
+        Cache::lock('student-booking:' . $student->id, 10)->block(
+            5,
+            fn () => $this->takeSlot($validated['appointment_date'], $validated['appointment_time'], $save)
+        );
 
 
         return redirect()
@@ -393,19 +437,10 @@ class StudentDashboardController extends Controller
         $student = $this->getStudent();
 
 
-        $validated = $request->validate([
+        // Excuse letters print the name of the student, so only the admin can correct it.
+        $names = $student->position ? array_fill_keys(['first_name', 'last_name'], ['required', 'string', 'max:100']) : [];
 
-            'first_name' => [
-                'required',
-                'string',
-                'max:100',
-            ],
-
-            'last_name' => [
-                'required',
-                'string',
-                'max:100',
-            ],
+        $validated = $request->validate($names + [
 
             'course' => [
                 'nullable',
@@ -414,6 +449,12 @@ class StudentDashboardController extends Controller
             ],
 
             'year_level' => [
+                'nullable',
+                'string',
+                'max:50',
+            ],
+
+            'section' => [
                 'nullable',
                 'string',
                 'max:50',
@@ -527,17 +568,26 @@ class StudentDashboardController extends Controller
 
 
         /*
-        | Only pending appointments can be cancelled
+        | A pending visit, or an approved one before its time
         */
 
-        $cancelled = Appointment::whereKey($appointment->id)
-            ->where('status', 'pending')
-            ->update(['status' => 'cancelled']);
+        $cancelled = DB::transaction(function () use ($appointment) {
+            $appointment = Appointment::lockForUpdate()->findOrFail($appointment->id);
+
+            if (! $appointment->studentCanCancel()) {
+                return false;
+            }
+
+            $appointment->update(['status' => 'cancelled', 'cancelled_by' => auth()->id()]);
+            $appointment->queueTicket()->update(['status' => 'cancelled']);
+
+            return true;
+        });
 
         if (! $cancelled) {
             return back()->with(
                 'error',
-                'Only pending appointments can be cancelled.'
+                'This visit can no longer be cancelled here. Please tell the clinic nurse.'
             );
         }
 

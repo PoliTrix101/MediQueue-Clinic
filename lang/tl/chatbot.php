@@ -24,8 +24,8 @@ return [
     ],
 
     'answers' => [
-        'cancel' => "Buksan ang My Appointments at pindutin ang Cancel sa tabi ng visit mo.\n\nPwede lang mag-cancel habang pending pa ito. Kung approved na, sabihan ang clinic nurse.",
-        'reschedule' => "Ang nurse lang ang pwedeng maglipat ng oras ng visit.\n\nKung pending pa ang visit mo, pwede mo itong i-cancel at mag-book ng bagong oras. Kung approved na, pakiusapan ang clinic nurse na ilipat ito.",
+        'cancel' => "Buksan ang My Appointments at pindutin ang Cancel sa tabi ng visit mo.\n\nPwede kang mag-cancel hanggang sa oras ng visit mo. Pagkatapos noon, sabihan ang clinic nurse.",
+        'reschedule' => "Ang nurse lang ang pwedeng maglipat ng oras ng visit.\n\nPwede mo ring i-cancel ang visit mo bago ang oras nito at mag-book ng bago.",
         'letter' => "Kapag natapos na ng nurse ang visit mo, buksan ang My Appointments at pindutin ang Excuse letter sa tabi nito. I-print ito at papirmahan.\n\nPara sa medical certificate, magtanong sa clinic nurse.",
         'letter_staff' => 'Para sa mga estudyante lang ang excuse letter sa MediQueue. Para sa ibang dokumento, magtanong sa clinic nurse.',
         'queue_help' => 'Makakakuha ka ng queue number kapag na-approve ng nurse ang appointment mo. Ayon sa oras ng appointment ang pagkakasunod-sunod ng mga estudyante.',

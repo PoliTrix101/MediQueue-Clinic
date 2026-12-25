@@ -65,9 +65,15 @@ class ClinicWorkflowTest extends TestCase
         ]);
     }
 
-    private function book(string $date, string $time)
+    // A new student each time, because a student has one open visit at a time.
+    private function book(string $date, string $time, ?User $user = null)
     {
-        return $this->actingAs($this->studentUser)->post(
+        if (! $user) {
+            $user = User::factory()->create(['role' => 'user']);
+            Student::create(['user_id' => $user->id, 'student_id' => 'S-new-' . $user->id, 'first_name' => 'Ben', 'last_name' => 'Reyes', ...self::CONTACTS]);
+        }
+
+        return $this->actingAs($user)->post(
             route('student.appointments.store'),
             ['appointment_date' => $date, 'appointment_time' => $time]
         );
@@ -104,7 +110,7 @@ class ClinicWorkflowTest extends TestCase
     {
         $url = route('nurse.consultation.complete', $this->appointment(['status' => 'approved'])->id);
         $visit = [
-            'visit_type' => 'illness', 'time_in' => '14:00', 'time_out' => '14:20', 'symptoms' => 'Fever',
+            'visit_type' => 'illness', 'time_in' => '14:00', 'time_out' => '14:20', 'symptoms' => 'Fever', 'treatment' => 'Rest',
             'medicine_given' => 'Paracetamol', 'temperature' => '38.5', 'pulse_rate' => '90', 'respiration_rate' => '18',
             'blood_pressure' => '120/80', 'spo2' => '98', 'disposition' => ['Rest', 'Sent home'], 'accompanied_by' => 'Mother',
             'conscious_state' => 'Drowsy', 'skin' => ['Cold'],
@@ -134,7 +140,7 @@ class ClinicWorkflowTest extends TestCase
         $appointment = $this->appointment(['status' => 'approved']);
 
         $this->actingAs($this->nurse)->post(route('nurse.consultation.complete', $appointment->id), [
-            'visit_type' => 'injury', 'symptoms' => 'Fell on the stairs', 'conscious_state' => 'Fully conscious',
+            'visit_type' => 'injury', 'symptoms' => 'Fell on the stairs', 'treatment' => 'Cold pack', 'conscious_state' => 'Fully conscious',
             'pulse_quality' => ['Rapid', 'Strong'], 'pulse_rate' => '100', 'parents_notified' => '0',
             'referred_to' => ['EMS/Hospital'], 'temperature' => 'not shown', 'medicine_given' => 'Hidden',
         ])->assertSessionHasNoErrors();
@@ -221,6 +227,98 @@ class ClinicWorkflowTest extends TestCase
         Appointment::query()->update(['status' => 'cancelled']);
         $this->get(route('student.appointments.create'))->assertViewHas('booked', fn ($days) => $days->isEmpty());
         $this->book('2026-03-11', '08:00')->assertSessionHasNoErrors();
+    }
+
+    public function test_a_student_has_one_open_visit_at_a_time(): void
+    {
+        $this->schedule('2026-03-10', 'in');
+        $this->schedule('2026-03-11', 'in');
+        $mine = fn () => Appointment::where('student_id', $this->student->id);
+
+        // An old visit that was never closed does not count.
+        $this->appointment(['appointment_date' => '2026-03-02', 'status' => 'approved']);
+
+        $this->book('2026-03-10', '13:00', $this->studentUser)->assertSessionHasNoErrors();
+        $this->get(route('student.appointments.create'))->assertOk()->assertSee('You already have a visit on Tuesday, March 10');
+        foreach (['2026-03-10', '2026-03-11'] as $date) {
+            $this->book($date, '14:00', $this->studentUser)->assertSessionHasErrors('appointment_date');
+        }
+        $this->assertSame(2, $mine()->count());
+
+        foreach (['cancelled', 'completed'] as $i => $status) {
+            $mine()->update(['status' => $status]);
+            $this->get(route('student.appointments.create'))->assertDontSee('You already have a visit');
+            $this->book('2026-03-11', "1{$i}:00", $this->studentUser)->assertSessionHasNoErrors();
+        }
+    }
+
+    public function test_a_day_marked_out_warns_the_nurse_and_the_booked_student(): void
+    {
+        $second = User::factory()->create(['role' => 'nurse']);
+        $this->schedule('2026-03-11', 'in');
+        $this->schedule('2026-03-11', 'in', $second);
+        $this->appointment(['appointment_date' => '2026-03-11', 'status' => 'approved']);
+
+        $out = fn (User $nurse, string $date = '2026-03-11') => $this->actingAs($nurse)
+            ->post(route('nurse.schedule.save'), ['schedule_date' => $date, 'status' => 'out']);
+        $dashboard = fn () => $this->actingAs($this->studentUser)->get(route('user.dashboard'))->assertOk();
+        $notice = 'No nurse is available on Wednesday, March 11.';
+
+        // Another nurse is still in, and a day without visits needs no warning.
+        $out($this->nurse)->assertRedirect(route('nurse.schedule'))->assertSessionMissing('error');
+        $out($this->nurse, '2026-03-12')->assertRedirect(route('nurse.schedule'))->assertSessionMissing('error');
+        $dashboard()->assertDontSee($notice);
+
+        $out($second)->assertRedirect(route('nurse.appointments', ['date' => '2026-03-11']))->assertSessionHas('error');
+        $this->get(route('nurse.appointments', ['date' => '2026-03-11']))->assertOk()->assertSee('1 visit is still booked')->assertSee('Ana Cruz');
+        $dashboard()->assertSee($notice);
+    }
+
+    public function test_a_consultation_needs_notes_and_cannot_be_done_before_its_day(): void
+    {
+        $notes = ['symptoms' => 'Fever', 'treatment' => 'Rest'];
+        $today = $this->appointment(['status' => 'approved']);
+        $url = route('nurse.consultation.complete', $today->id);
+
+        $this->actingAs($this->nurse)->post($url)->assertSessionHasErrors(['symptoms', 'treatment']);
+        $this->post($url, ['symptoms' => '   '] + $notes)->assertSessionHasErrors('symptoms');
+        $this->assertSame('approved', $today->fresh()->status);
+
+        $later = $this->appointment(['appointment_date' => '2026-03-20', 'status' => 'approved']);
+        $this->get(route('nurse.consultations'))->assertOk()
+            ->assertSee('On a later day')
+            ->assertSee(route('nurse.consultation', $today->id))
+            ->assertDontSee(route('nurse.consultation', $later->id));
+        $this->get(route('nurse.consultation', $later->id))->assertSessionHas('error');
+        $this->post(route('nurse.consultation.complete', $later->id), $notes)->assertSessionHas('error');
+        $this->assertSame('approved', $later->fresh()->status);
+        $this->assertSame(0, ClinicRecord::count());
+
+        $this->travelTo('2026-03-20 08:00:00');
+        $this->post(route('nurse.consultation.complete', $later->id), $notes)->assertSessionHas('success');
+    }
+
+    public function test_a_corrected_record_keeps_the_first_nurse_and_the_old_values(): void
+    {
+        $appointment = $this->appointment(['status' => 'approved']);
+        $this->complete($appointment, 'Migraine');
+        $record = ClinicRecord::sole();
+
+        // Saving the same values again is not a change.
+        $this->complete($appointment, 'Migraine')->assertSessionHas('success');
+        $this->assertSame(0, $record->corrections()->count());
+
+        $first = $this->nurse;
+        $this->nurse = User::factory()->create(['role' => 'nurse', 'name' => 'Second Nurse']);
+        $this->complete($appointment, 'Tension headache')->assertSessionHas('success');
+
+        $this->assertSame([$first->id, 'Tension headache'], [$record->fresh()->nurse_id, $record->fresh()->assessment]);
+        $correction = $record->corrections()->sole();
+        $this->assertSame($this->nurse->id, $correction->user_id);
+        $this->assertEquals([['label' => 'Diagnosis', 'from' => 'Migraine', 'to' => 'Tension headache']], $correction->details);
+
+        $this->get(route('nurse.clinic.records.show', $record->id))->assertOk()
+            ->assertSee($first->name)->assertSee('Changes to this record')->assertSee('Second Nurse')->assertSee('From “Migraine” to “Tension headache”');
     }
 
     public function test_finished_appointments_cannot_be_cancelled_or_reopened(): void

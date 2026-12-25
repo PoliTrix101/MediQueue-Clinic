@@ -2,9 +2,11 @@
 
 namespace App\Models;
 
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasOne;
+use Illuminate\Support\Carbon;
 
 class Appointment extends Model
 {
@@ -28,12 +30,52 @@ class Appointment extends Model
         'status',
         'rescheduled_from',
         'reschedule_reason',
+        'cancelled_by',
+        'cancel_reason',
     ];
 
     protected $casts = [
         'appointment_date' => 'date',
         'rescheduled_from' => 'datetime',
     ];
+
+    // Visits from today on that are not finished.
+    public function scopeUpcoming(Builder $query): void
+    {
+        $query->whereIn('status', self::ACTIVE)->whereDate('appointment_date', '>=', today());
+    }
+
+    public function startsAt(): Carbon
+    {
+        return Carbon::parse($this->appointment_date->toDateString() . ' ' . $this->appointment_time);
+    }
+
+    public function hasEnded(): bool
+    {
+        return $this->startsAt()->addMinutes(self::SLOT_MINUTES)->isPast();
+    }
+
+    // The booked time has come and the student is not there. A visit that was opened can
+    // only be a no-show from the next day on, because until then the student may be inside.
+    public function canBeNoShow(): bool
+    {
+        return ($this->status === 'approved' && $this->startsAt()->isPast())
+            || ($this->status === 'in_consultation' && $this->appointment_date->isBefore(today()));
+    }
+
+    public function studentCanCancel(): bool
+    {
+        return $this->status === 'pending' || ($this->status === 'approved' && $this->startsAt()->isFuture());
+    }
+
+    // The place of its time in the day: 8:00 is number 1, 8:30 is number 2. Students are
+    // seen in order of time, so the numbers always follow the order of the queue.
+    public function queueNumber(): int
+    {
+        $time = substr($this->appointment_time, 0, 5);
+
+        return max(1, count(array_filter(self::SLOTS, fn ($slot) => $slot <= $time)));
+    }
 
     public function student(): BelongsTo
     {

@@ -44,10 +44,17 @@
                                     @endif
                                 </div>
                             </td>
-                            <td><x-status :value="$appointment->status" /></td>
+                            <td>
+                                <div>
+                                    <x-status :value="$appointment->status" />
+                                    @if($appointment->cancel_reason)
+                                        <br><button type="button" class="link-btn" data-reason="{{ $appointment->cancel_reason }}" data-reason-title="Message from the nurse">See why</button>
+                                    @endif
+                                </div>
+                            </td>
                             <td class="num">{{ $appointment->queueTicket->queue_number ?? '—' }}</td>
                             <td>
-                                @if($appointment->status === 'pending')
+                                @if($appointment->studentCanCancel())
                                     <form method="POST" action="{{ route('student.appointments.cancel', $appointment->id) }}" data-confirm="Cancel this appointment?" data-confirm-text="Your {{ $appointment->appointment_date->format('F j') }} visit will be cancelled. You can book again at any time." data-confirm-button="Cancel appointment">
                                         @csrf
                                         @method('PATCH')

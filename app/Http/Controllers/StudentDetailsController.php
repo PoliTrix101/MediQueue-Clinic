@@ -47,6 +47,7 @@ class StudentDetailsController extends Controller
             'last_name' => ['required', 'string', 'max:100'],
             'course' => ['nullable', 'string', 'max:100'],
             'year_level' => ['nullable', 'string', 'max:50'],
+            'section' => ['nullable', 'string', 'max:50'],
         ] + Student::CONTACT_RULES, [
             'student_id.unique' => 'Another account already uses this student ID. Check the number, or ask the admin for help.',
         ] + Student::CONTACT_MESSAGES, [

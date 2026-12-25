@@ -18,7 +18,7 @@
             ['nurse.consultations', 'Consultations', 'stethoscope', 'nurse.consultation*'],
             ['nurse.clinic.records', 'Clinic Records', 'record', 'nurse.clinic.records*'],
             ['nurse.storage', 'Storage', 'pill', 'nurse.storage*'],
-            ['nurse.students', 'Students', 'users', 'nurse.students*'],
+            ['nurse.students', 'Students and Staff', 'users', 'nurse.students*'],
             ['nurse.schedule', 'My Schedule', 'clock', 'nurse.schedule'],
             ['nurse.profile', 'My Profile', 'user', 'nurse.profile'],
         ],

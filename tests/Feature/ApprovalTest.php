@@ -42,7 +42,7 @@ class ApprovalTest extends TestCase
         return $this->actingAs($this->nurse)->post(route('nurse.appointment.approve', $appointment->id));
     }
 
-    public function test_approving_gives_queue_numbers_that_restart_each_day(): void
+    public function test_queue_numbers_follow_the_appointment_time_and_restart_each_day(): void
     {
         [$first, $second, $tomorrow] = [$this->appointment('09:00'), $this->appointment('08:00'), $this->appointment('08:00', '2026-03-11')];
 
@@ -51,14 +51,14 @@ class ApprovalTest extends TestCase
             $this->assertSame('approved', $appointment->fresh()->status);
         }
 
-        $this->assertSame([1, 2, 1], [$first->queueTicket->queue_number, $second->queueTicket->queue_number, $tomorrow->queueTicket->queue_number]);
+        // 9:00 was approved before 8:00, but 8:00 is seen first.
+        $this->assertSame([3, 1, 1], [$first->queueTicket->queue_number, $second->queueTicket->queue_number, $tomorrow->queueTicket->queue_number]);
 
-        // A cancelled number is not given to someone else.
         $this->post(route('nurse.appointment.cancel', $second->id));
         $this->assertSame('cancelled', $second->queueTicket()->first()->status);
-        $third = $this->appointment('10:00');
-        $this->approve($third);
-        $this->assertSame(3, $third->queueTicket->queue_number);
+        $last = $this->appointment('16:30');
+        $this->approve($last);
+        $this->assertSame(15, $last->queueTicket->queue_number);
     }
 
     public function test_only_current_pending_appointments_can_be_approved_and_only_by_a_nurse(): void
@@ -80,7 +80,7 @@ class ApprovalTest extends TestCase
         $appointment = $this->appointment('09:00');
 
         $this->actingAs($this->nurse)->get(route('nurse.consultation', $appointment->id))->assertSessionHas('error');
-        $this->post(route('nurse.consultation.complete', $appointment->id))->assertSessionHas('error');
+        $this->post(route('nurse.consultation.complete', $appointment->id), ['symptoms' => 'Headache', 'treatment' => 'Rest'])->assertSessionHas('error');
         $this->assertSame('pending', $appointment->fresh()->status);
         $this->assertSame(0, ClinicRecord::count());
 
@@ -88,7 +88,7 @@ class ApprovalTest extends TestCase
         $this->get(route('nurse.consultation', $appointment->id))->assertOk();
         $this->assertSame('in_consultation', $appointment->queueTicket()->first()->status);
 
-        $this->post(route('nurse.consultation.complete', $appointment->id))->assertSessionHas('success');
+        $this->post(route('nurse.consultation.complete', $appointment->id), ['symptoms' => 'Headache', 'treatment' => 'Rest'])->assertSessionHas('success');
         $ticket = $appointment->queueTicket()->first();
         $this->assertSame('completed', $ticket->status);
         $this->assertNotNull($ticket->completed_at);
@@ -107,7 +107,7 @@ class ApprovalTest extends TestCase
         $dashboard()->assertSee('Your queue number')->assertSee('1 ahead of you');
 
         $this->actingAs($this->nurse)->get(route('nurse.consultation', $early->id));
-        $dashboard()->assertSee('You are next')->assertSee('Now serving 2');
+        $dashboard()->assertSee('You are next')->assertSee('Now serving 1');
 
         $this->actingAs($this->nurse)->get(route('nurse.consultation', $mine->id));
         $dashboard()->assertSee('It is your turn');
@@ -133,7 +133,7 @@ class ApprovalTest extends TestCase
         $dashboard($early)->assertDontSee($notice);
         $dashboard($later)->assertDontSee($notice);
 
-        $this->actingAs($this->nurse)->post(route('nurse.consultation.complete', $early->id))->assertSessionHas('success');
+        $this->actingAs($this->nurse)->post(route('nurse.consultation.complete', $early->id), ['symptoms' => 'Headache', 'treatment' => 'Rest'])->assertSessionHas('success');
         $dashboard($mine)->assertDontSee($notice);
 
         $this->actingAs($this->nurse)->get(route('nurse.consultation', $mine->id));

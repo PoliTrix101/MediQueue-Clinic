@@ -24,8 +24,8 @@ return [
     ],
 
     'answers' => [
-        'cancel' => "Open My Appointments and press Cancel beside your visit.\n\nYou can only cancel while it is still pending. If it is already approved, please tell the clinic nurse.",
-        'reschedule' => "Only the nurse can move a visit to another time.\n\nIf your visit is still pending, you can cancel it and book a new time. If it is already approved, please ask the clinic nurse to move it.",
+        'cancel' => "Open My Appointments and press Cancel beside your visit.\n\nYou can cancel until the time of your visit. After that, please tell the clinic nurse.",
+        'reschedule' => "Only the nurse can move a visit to another time.\n\nYou can also cancel your visit before its time and book a new one.",
         'letter' => "After the nurse completes your visit, open My Appointments and press Excuse letter beside it. Print it and have it signed.\n\nFor a medical certificate, please ask the clinic nurse.",
         'letter_staff' => 'Excuse letters in MediQueue are only for students. For other documents, please ask the clinic nurse.',
         'queue_help' => 'You get a queue number when the nurse approves your appointment. Students are seen in order of their appointment time.',

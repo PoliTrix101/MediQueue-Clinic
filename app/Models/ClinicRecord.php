@@ -5,6 +5,8 @@ namespace App\Models;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Support\Carbon;
 
 class ClinicRecord extends Model
 {
@@ -128,6 +130,43 @@ class ClinicRecord extends Model
             ],
             default => [],
         };
+    }
+
+    /** Everything the nurse can fill in, with its label. Empty values are null. */
+    private function answers(): array
+    {
+        $time = fn (?string $time) => $time ? Carbon::parse($time)->format('g:i A') : null;
+
+        return array_map(fn ($value) => filled($value) ? (string) $value : null, [
+            'Type of visit' => $this->visit_type ? ucfirst($this->visit_type) : null,
+            'Time in' => $time($this->time_in),
+            'Time out' => $time($this->time_out),
+            ...$this->noteDetails(),
+            ...$this->visitDetails(),
+        ]);
+    }
+
+    /** Changes a saved record, and keeps what it said before and who changed it. */
+    public function correct(array $values, int $userId): void
+    {
+        // Both are read from the database, so that "38" and "38.0" count as the same.
+        $before = $this->fresh()->answers();
+        $this->update($values);
+        $after = $this->fresh()->answers();
+
+        $changes = collect(array_keys($before + $after))
+            ->map(fn ($label) => ['label' => $label, 'from' => $before[$label] ?? null, 'to' => $after[$label] ?? null])
+            ->filter(fn ($change) => $change['from'] !== $change['to'])
+            ->values();
+
+        if ($changes->isNotEmpty()) {
+            $this->corrections()->create(['user_id' => $userId, 'details' => $changes->all()]);
+        }
+    }
+
+    public function corrections(): HasMany
+    {
+        return $this->hasMany(ClinicRecordCorrection::class)->latest()->latest('id');
     }
 
     public function student(): BelongsTo

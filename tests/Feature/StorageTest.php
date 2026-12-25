@@ -141,6 +141,41 @@ class StorageTest extends TestCase
         $this->assertNull($date());
     }
 
+    public function test_expired_stock_cannot_be_given_out(): void
+    {
+        $item = $this->item(['quantity' => 50, 'expires_on' => today()->subDay()]);
+
+        $this->get(route('nurse.storage.show', $item))->assertOk()->assertSee('Do not give it to patients');
+        $this->stock($item, 'take', 5)->assertSessionHasErrors('amount');
+        $this->assertSame(50, $item->refresh()->quantity);
+
+        // Thrown away, so the item can take new stock again.
+        $this->stock($item, 'set', 0)->assertSessionHasNoErrors();
+
+        // The last day itself is still fine.
+        $this->stock($this->item(['quantity' => 5, 'expires_on' => today()]), 'take', 5)->assertSessionHasNoErrors();
+    }
+
+    public function test_new_stock_with_another_expiry_date_is_a_separate_batch(): void
+    {
+        $old = $this->item(['quantity' => 50, 'strength' => '500 mg', 'expires_on' => today()->subDay()]);
+        $add = fn (?string $date, int $amount = 10) => $this->post(route('nurse.storage.stock', $old), ['change' => 'add', 'amount' => $amount, 'expires_on' => $date]);
+
+        $add('2099-01-31')->assertSessionHasNoErrors();
+        $new = StorageItem::latest('id')->first();
+        $this->assertSame([10, '2099-01-31', 'Paracetamol 500 mg'], [$new->quantity, $new->expires_on->toDateString(), $new->title]);
+        $this->assertSame([50, 'expired'], [$old->refresh()->quantity, $old->expiry_status]);
+
+        // The same date again joins that batch, and no date is a batch of its own.
+        $add('2099-01-31', 5)->assertRedirect(route('nurse.storage.show', $new));
+        $add(null)->assertSessionHasNoErrors();
+        $add(null)->assertSessionHasNoErrors();
+        $this->assertSame([50, 15, 20], StorageItem::orderBy('id')->pluck('quantity')->all());
+
+        $add('2099-01-31', 1000000)->assertSessionHasErrors('amount');
+        $this->assertSame(15, $new->refresh()->quantity);
+    }
+
     public function test_only_nurses_can_open_storage(): void
     {
         $item = $this->item();

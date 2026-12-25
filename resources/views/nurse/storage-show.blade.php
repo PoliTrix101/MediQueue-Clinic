@@ -7,7 +7,7 @@
 <x-back :href="route('nurse.storage')">Back to storage</x-back>
 
 @if($item->expiry_status === 'expired')
-    <div class="alert alert-bad" role="alert"><x-icon name="alert" /> This item expired on {{ $item->expires_on->format('F j, Y') }}. Do not give it to patients.</div>
+    <div class="alert alert-bad" role="alert"><x-icon name="alert" /> This item expired on {{ $item->expires_on->format('F j, Y') }}. Do not give it to patients. After you throw it away, choose Correct and set the count to 0.</div>
 @endif
 
 <div class="split">
@@ -39,13 +39,13 @@
                     <legend>Update stock</legend>
                     <div class="choices">
                         @foreach(['take' => ['Take out', 'Given or used'], 'add' => ['Add', 'New stock'], 'set' => ['Correct', 'Set exact count']] as $value => [$label, $note])
-                            <label @class(['choice', 'span-all' => $loop->last])><input type="radio" name="change" value="{{ $value }}" @checked(old('change', $item->quantity ? 'take' : 'add') === $value)> <strong>{{ $label }}</strong><small>{{ $note }}</small></label>
+                            <label @class(['choice', 'span-all' => $loop->last])><input type="radio" name="change" value="{{ $value }}" @checked(old('change', $item->expiry_status === 'expired' ? 'set' : ($item->quantity ? 'take' : 'add')) === $value) @disabled($value === 'take' && $item->expiry_status === 'expired')> <strong>{{ $label }}</strong><small>{{ $note }}</small></label>
                         @endforeach
                     </div>
                 </fieldset>
                 <div class="form-gap"><x-input name="amount" :label="'Number of ' . $item->unit" type="number" min="0" max="1000000" inputmode="numeric" autocomplete="off" required /></div>
                 <fieldset class="form-gap" id="stockExpiry">
-                    <x-input name="expires_on" label="Expiry date" type="date" :value="$item->expires_on?->format('Y-m-d')" hint="If the stock has different dates, use the earliest." />
+                    <x-input name="expires_on" label="Expiry date" type="date" :value="$item->expires_on?->format('Y-m-d')" hint="New stock with a different date is saved as a separate batch." />
                 </fieldset>
                 <div class="form-actions"><button type="submit" class="btn btn-primary btn-block">Update stock</button></div>
             </form>

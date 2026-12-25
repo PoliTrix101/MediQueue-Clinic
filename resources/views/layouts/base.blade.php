@@ -15,6 +15,10 @@
     <dialog class="dialog" id="confirmDialog" aria-labelledby="confirmTitle">
         <h2 id="confirmTitle"></h2>
         <p></p>
+        <div class="field form-gap" id="confirmNote" hidden>
+            <label for="confirmNoteText">Message to the student</label>
+            <textarea id="confirmNoteText" class="input" maxlength="255" placeholder="Optional, e.g. The nurse has an emergency meeting"></textarea>
+        </div>
         <div class="form-actions">
             <button type="button" class="btn btn-secondary" data-close>Go back</button>
             <button type="button" class="btn btn-danger-solid" data-yes></button>

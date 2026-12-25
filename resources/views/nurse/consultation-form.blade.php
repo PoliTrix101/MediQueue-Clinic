@@ -20,7 +20,7 @@
         </div>
         <form action="{{ route('nurse.consultation.complete', $appointment->id) }}" method="POST" class="card-body visit-form"
             data-confirm="{{ $isDone ? 'Save changes to this record?' : 'Complete this consultation?' }}"
-            data-confirm-text="The notes will be saved to the student's clinic record."
+            data-confirm-text="{{ $isDone ? 'The old version stays in the history of this record, with your name.' : 'The notes will be saved to the student\'s clinic record.' }}"
             data-confirm-button="{{ $isDone ? 'Save changes' : 'Complete consultation' }}" data-confirm-safe>
             @csrf
             {{-- mediqueue.css shows .for-illness or .for-injury to match the reason picked here. --}}
@@ -53,8 +53,9 @@
                             @else
                                 <span class="for-illness">{{ $illnessLabels[$column] }}</span><span class="for-injury">{{ $injuryLabels[$column] }}</span>
                             @endif
+                            @if(in_array($field, ['symptoms', 'treatment'], true))<span class="required" aria-hidden="true">*</span>@endif
                         </label>
-                        <textarea id="{{ $field }}" name="{{ $field }}" class="input">{{ old($field, $clinicRecord?->$column) }}</textarea>
+                        <textarea id="{{ $field }}" name="{{ $field }}" class="input" @required(in_array($field, ['symptoms', 'treatment'], true))>{{ old($field, $clinicRecord?->$column) }}</textarea>
                         @error($field)<p class="field-error">{{ $message }}</p>@enderror
                     </div>
                 @endforeach
@@ -111,6 +112,7 @@
             @else
                 <x-detail label="Course" :value="$appointment->course" />
                 <x-detail label="Year level" :value="$appointment->year_level" />
+                <x-detail label="Section" :value="$appointment->section" />
             @endif
             <x-detail label="Contact number" :value="$appointment->contact_number" />
             @unless($appointment->position)

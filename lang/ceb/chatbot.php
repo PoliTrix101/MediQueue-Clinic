@@ -24,8 +24,8 @@ return [
     ],
 
     'answers' => [
-        'cancel' => "Ablihi ang My Appointments ug pinduta ang Cancel tapad sa imong visit.\n\nMaka-cancel ra ka samtang pending pa kini. Kung approved na, sultihi ang clinic nurse.",
-        'reschedule' => "Ang nurse ra ang makabalhin sa oras sa visit.\n\nKung pending pa ang imong visit, pwede nimo i-cancel ug mag-book og bag-ong oras. Kung approved na, hangyoa ang clinic nurse nga ibalhin kini.",
+        'cancel' => "Ablihi ang My Appointments ug pinduta ang Cancel tapad sa imong visit.\n\nMaka-cancel ka hangtod sa oras sa imong visit. Human ana, sultihi ang clinic nurse.",
+        'reschedule' => "Ang nurse ra ang makabalhin sa oras sa visit.\n\nPwede sab nimo i-cancel ang imong visit sa dili pa ang oras niini ug mag-book og bag-o.",
         'letter' => "Kung nahuman na sa nurse ang imong visit, ablihi ang My Appointments ug pinduta ang Excuse letter tapad niini. I-print kini ug papirmahi.\n\nPara sa medical certificate, pangutana sa clinic nurse.",
         'letter_staff' => 'Para ra sa mga estudyante ang excuse letter sa MediQueue. Para sa ubang dokumento, pangutana sa clinic nurse.',
         'queue_help' => 'Makakuha ka og queue number kung ma-approve na sa nurse ang imong appointment. Ang han-ay sa mga estudyante kay base sa oras sa ilang appointment.',

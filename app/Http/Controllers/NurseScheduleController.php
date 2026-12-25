@@ -2,11 +2,15 @@
 
 namespace App\Http\Controllers;
 
+use App\Http\Controllers\Concerns\ChecksAppointmentSlots;
+use App\Models\Appointment;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 
 class NurseScheduleController extends Controller
 {
+    use ChecksAppointmentSlots;
+
     public function nurseSchedule()
     {
         $nurse = auth()->user();
@@ -22,7 +26,7 @@ class NurseScheduleController extends Controller
     public function saveSchedule(Request $request)
     {
         $request->validate([
-            'schedule_date' => 'required|date',
+            'schedule_date' => 'required|date_format:Y-m-d',
             'status' => 'required|in:in,out',
         ]);
 
@@ -49,6 +53,19 @@ class NurseScheduleController extends Controller
                     'created_at' => now(),
                     'updated_at' => now(),
                 ]);
+        }
+
+        // With no nurse left on that day, the visits already booked need a new schedule.
+        if ($this->nurseAvailability()->get($request->schedule_date)?->isEmpty()) {
+            $visits = Appointment::upcoming()->whereDate('appointment_date', $request->schedule_date)->count();
+
+            if ($visits) {
+                return redirect()
+                    ->route('nurse.appointments', ['date' => $request->schedule_date])
+                    ->with('success', 'Nurse schedule updated successfully.')
+                    ->with('error', 'No nurse is in on this day, but ' . ($visits === 1 ? '1 visit is' : "{$visits} visits are")
+                        . ' still booked. Please reschedule or cancel below.');
+            }
         }
 
         return redirect()

@@ -25,13 +25,16 @@
         <div class="form-grid">
             <x-input name="student_id" :label="$student->position ? 'Staff ID' : 'Student ID'" :value="$student->student_id" hint="Your ID cannot be changed here." readonly />
             <x-input name="email" label="Email address" type="email" :value="$student->user?->email" :hint="$student->position ? 'Ask the admin if this must change.' : 'Your email is managed by the school.'" readonly />
-            <x-input name="first_name" label="First name" :value="$student->first_name" required />
-            <x-input name="last_name" label="Last name" :value="$student->last_name" required />
             @if($student->position)
+                <x-input name="first_name" label="First name" :value="$student->first_name" required />
+                <x-input name="last_name" label="Last name" :value="$student->last_name" required />
                 <x-input name="position" label="Position" :value="$student->position" readonly />
             @else
+                <x-input name="first_name" label="First name" :value="$student->first_name" hint="Ask the admin if your name is wrong." readonly />
+                <x-input name="last_name" label="Last name" :value="$student->last_name" readonly />
                 <x-input name="course" label="Course" :value="$student->course" placeholder="e.g. Hospitality Management" />
                 <x-input name="year_level" label="Year level" :value="$student->year_level" placeholder="e.g. 1st Year" />
+                <x-input name="section" label="Section" :value="$student->section" maxlength="50" placeholder="e.g. A" />
             @endif
             <x-input name="contact_number" label="Contact number" :value="$student->contact_number" placeholder="09XXXXXXXXX" inputmode="tel" />
             <x-input name="date_of_birth" label="Date of birth" type="date" :value="$student->date_of_birth?->format('Y-m-d')" />

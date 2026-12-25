@@ -58,6 +58,8 @@ class DashboardController extends Controller
 
         $cancelledAppointments = Appointment::where('status', 'cancelled')->count();
 
+        $noShowAppointments = Appointment::where('status', 'no_show')->count();
+
         // ============================
         // MONTHLY APPOINTMENTS
         // ============================
@@ -113,6 +115,7 @@ class DashboardController extends Controller
             'inConsultationAppointments',
             'completedAppointments',
             'cancelledAppointments',
+            'noShowAppointments',
 
             'monthLabels',
             'monthData',
