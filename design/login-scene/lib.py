@@ -114,8 +114,8 @@ def mat(name, colour="#cccccc", rough=.5, emit=None, bump=None, vary=0, sss_radi
     return material
 
 
-def fabric(name, colour, rough=.85, weave=420, strength=.25, folds=.35):
-    """Cloth: a fine weave, soft folds and a little fuzz at the edges."""
+def fabric(name, colour, rough=.85, weave=420, strength=.25, folds=.35, paint=None):
+    """Cloth: a fine weave, soft folds and a little fuzz at the edges. paint gets the nodes and the colour, and gives the colour with a pattern."""
     if name in bpy.data.materials:
         return bpy.data.materials[name]
     material, n = new_material(name)
@@ -125,7 +125,7 @@ def fabric(name, colour, rough=.85, weave=420, strength=.25, folds=.35):
     first = n("Bump", {"Height": fold.outputs[0], "Strength": folds, "Distance": .02})
     second = n("Bump", {"Height": thread.outputs[0], "Strength": strength, "Distance": .001, "Normal": first})
     shader = n("BsdfPrincipled", {
-        "Base Color": rgb(colour), "Roughness": rough, "Sheen Weight": .25, "Sheen Roughness": .4,
+        "Base Color": paint(n, rgb(colour)) if paint else rgb(colour), "Roughness": rough, "Sheen Weight": .25, "Sheen Roughness": .4,
         "Specular IOR Level": .25, "Normal": second,
     })
     n("OutputMaterial", {"Surface": shader})

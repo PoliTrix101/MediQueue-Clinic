@@ -16,7 +16,7 @@ STEPS = 20  # moments in the walk of the doctor
 PLACES = {  # place, turn and scale
     "nurse": ((3.98, 1.50, -.03), -3, 1.22),
     "student": ((2.74, .84, 0), 58, 1.08),
-    "waiting": ((-.30, -.05, .030), 10, 1.12),
+    "waiting": ((-.30, -.05, -.045), 10, 1.12),
     "doctor": ((-.52, -.95, -.105), 58, 1.10),
 }
 
