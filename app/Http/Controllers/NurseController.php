@@ -866,7 +866,7 @@ class NurseController extends Controller
                 'nullable|image|mimes:jpg,jpeg,png,webp|max:2048',
 
             'nurse_status' =>
-                'nullable|in:in,out,busy',
+                'nullable|in:in,out',
 
             'nurse_position' =>
                 'nullable|string|max:255',

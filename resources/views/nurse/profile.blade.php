@@ -29,7 +29,7 @@
                     <fieldset class="field span-all">
                         <legend>Current status</legend>
                         <div class="choices">
-                            @foreach(['in' => ['In', 'Available'], 'busy' => ['Busy', 'With a student'], 'out' => ['Out', 'Unavailable']] as $value => [$label, $note])
+                            @foreach(['in' => ['In', 'Available'], 'out' => ['Out', 'Unavailable']] as $value => [$label, $note])
                                 <label class="choice"><input type="radio" name="nurse_status" value="{{ $value }}" @checked(old('nurse_status', $status) === $value)><strong>{{ $label }}</strong><small>{{ $note }}</small></label>
                             @endforeach
                         </div>

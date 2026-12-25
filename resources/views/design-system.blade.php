@@ -65,7 +65,6 @@
                     <legend>Availability</legend>
                     <div class="choices">
                         <label class="choice"><input type="radio" name="sample" checked><strong>In</strong><small>Available</small></label>
-                        <label class="choice"><input type="radio" name="sample"><strong>Busy</strong><small>With a student</small></label>
                         <label class="choice"><input type="radio" name="sample"><strong>Out</strong><small>Unavailable</small></label>
                     </div>
                 </fieldset>
