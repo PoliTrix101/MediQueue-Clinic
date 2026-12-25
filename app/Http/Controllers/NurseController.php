@@ -7,6 +7,7 @@ use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
+use Illuminate\Validation\Rule;
 use App\Http\Controllers\Concerns\ChecksAppointmentSlots;
 use App\Models\Appointment;
 use App\Models\ClinicRecord;
@@ -395,11 +396,18 @@ class NurseController extends Controller
         }
 
 
+        // A new visit starts when the student was called in. The nurse can change it.
+        $calledAt = QueueTicket::where('appointment_id', $id)->value('called_at');
+        $timeIn = $clinicRecord
+            ? ($clinicRecord->time_in ? substr($clinicRecord->time_in, 0, 5) : null)
+            : Carbon::parse($calledAt ?? now())->format('H:i');
+
         return view(
             'nurse.consultation-form',
             compact(
                 'appointment',
-                'clinicRecord'
+                'clinicRecord',
+                'timeIn'
             )
         );
     }
@@ -414,16 +422,54 @@ class NurseController extends Controller
         Request $request,
         $id
     ) {
-        $request->validate([
+        $rules = [
+            'visit_type' => ['nullable', Rule::in(array_keys(ClinicRecord::NOTES))],
+            'time_in' => ['nullable', 'date_format:H:i'],
+            'time_out' => ['nullable', 'date_format:H:i', ...($request->filled('time_in') ? ['after_or_equal:time_in'] : [])],
             'symptoms' => 'nullable|string',
             'diagnosis' => 'nullable|string',
             'treatment' => 'nullable|string',
+            'medicine_given' => 'nullable|string',
             'notes' => 'nullable|string',
+            'pulse_rate' => 'nullable|integer|between:0,300',
+            'respiration_rate' => 'nullable|integer|between:0,100',
+            'temperature' => 'nullable|numeric|between:30,45',
+            'blood_pressure' => ['nullable', 'regex:/^\d{2,3}\/\d{2,3}$/'],
+            'spo2' => 'nullable|integer|between:0,100',
+            'accompanied_by' => 'nullable|string|max:100',
+            'conscious_state' => ['nullable', Rule::in(ClinicRecord::CONSCIOUS_STATES)],
+            'parents_notified' => 'nullable|boolean',
+        ];
+
+        foreach (ClinicRecord::CHECKS as $field => $options) {
+            $rules[$field] = 'nullable|array';
+            $rules[$field . '.*'] = Rule::in($options);
+        }
+
+        // What was typed for the other kind of visit is hidden on the form, so it is neither checked nor saved.
+        $type = $request->input('visit_type') === 'injury' ? 'injury' : 'illness';
+        $hidden = ClinicRecord::ONLY[$type === 'injury' ? 'illness' : 'injury'];
+
+        if ($type === 'illness' && ! in_array('Sent home', (array) $request->input('disposition'), true)) {
+            $hidden[] = 'accompanied_by';
+        }
+
+        $request->merge(array_fill_keys($hidden, null));
+
+        $request->validate($rules, [
+            'time_out.after_or_equal' => 'Time out cannot be earlier than time in.',
+            'blood_pressure.regex' => 'Write the blood pressure like 120/80.',
         ]);
+
+        // Browsers leave out a group with no box ticked, so read every field by name to clear it.
+        $visit = [];
+        foreach (['time_in', 'time_out', 'pulse_rate', 'respiration_rate', ...ClinicRecord::ONLY['illness'], ...ClinicRecord::ONLY['injury']] as $field) {
+            $visit[$field] = $request->input($field);
+        }
 
 
         // Save the record and the new status together, or not at all.
-        $saved = DB::transaction(function () use ($request, $id) {
+        $saved = DB::transaction(function () use ($request, $id, $type, $visit) {
 
             $appointment = DB::table('appointments')
                 ->where('id', $id)
@@ -441,6 +487,8 @@ class NurseController extends Controller
             ClinicRecord::updateOrCreate(
                 ['appointment_id' => $appointment->id],
                 [
+                    ...$visit,
+                    'visit_type' => $type,
                     'student_id' => $appointment->student_id,
                     'visit_date' => $appointment->appointment_date,
                     'chief_complaint' => Str::limit((string) $appointment->reason, 250) ?: null,

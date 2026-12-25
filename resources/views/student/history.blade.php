@@ -17,7 +17,7 @@
                 <span class="muted">{{ $record->appointment?->service?->name ?? 'Clinic consultation' }}</span>
             </div>
             <dl class="details">
-                @foreach(['Symptoms' => $record->symptoms, 'Diagnosis' => $record->assessment, 'Treatment' => $record->treatment, 'Notes' => $record->notes] as $label => $value)
+                @foreach($record->noteDetails() as $label => $value)
                     @if($value)<x-detail :label="$label" :value="$value" />@endif
                 @endforeach
             </dl>

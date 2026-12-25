@@ -100,6 +100,56 @@ class ClinicWorkflowTest extends TestCase
         $this->get(route('admin.users.index'))->assertOk()->assertDontSee('Clinic Records');
     }
 
+    public function test_illness_visit_saves_vital_signs_and_ignores_injury_fields(): void
+    {
+        $url = route('nurse.consultation.complete', $this->appointment(['status' => 'approved'])->id);
+        $visit = [
+            'visit_type' => 'illness', 'time_in' => '14:00', 'time_out' => '14:20', 'symptoms' => 'Fever',
+            'medicine_given' => 'Paracetamol', 'temperature' => '38.5', 'pulse_rate' => '90', 'respiration_rate' => '18',
+            'blood_pressure' => '120/80', 'spo2' => '98', 'disposition' => ['Rest', 'Sent home'], 'accompanied_by' => 'Mother',
+            'conscious_state' => 'Drowsy', 'skin' => ['Cold'],
+        ];
+
+        $this->actingAs($this->nurse)->post($url, ['blood_pressure' => 'high', 'time_out' => '13:00'] + $visit)
+            ->assertSessionHasErrors(['blood_pressure', 'time_out']);
+        $this->assertSame(0, ClinicRecord::count());
+
+        $this->post($url, $visit)->assertSessionHasNoErrors();
+        $record = ClinicRecord::sole();
+        $this->assertSame(['Rest', 'Sent home'], $record->disposition);
+        $this->assertNull($record->conscious_state);
+        $this->assertNull($record->skin);
+
+        $this->get(route('nurse.clinic.records.show', $record->id))->assertOk()
+            ->assertSee('38.5 °C')->assertSee('120/80')->assertSee('Paracetamol')->assertSee('Rest, Sent home')->assertSee('2:20 PM');
+
+        // Unticking every box clears them.
+        $this->post($url, array_diff_key($visit, ['disposition' => 1]))->assertSessionHasNoErrors();
+        $this->assertNull($record->fresh()->disposition);
+        $this->assertNull($record->fresh()->accompanied_by);
+    }
+
+    public function test_injury_visit_saves_observations_and_ignores_illness_fields(): void
+    {
+        $appointment = $this->appointment(['status' => 'approved']);
+
+        $this->actingAs($this->nurse)->post(route('nurse.consultation.complete', $appointment->id), [
+            'visit_type' => 'injury', 'symptoms' => 'Fell on the stairs', 'conscious_state' => 'Fully conscious',
+            'pulse_quality' => ['Rapid', 'Strong'], 'pulse_rate' => '100', 'parents_notified' => '0',
+            'referred_to' => ['EMS/Hospital'], 'temperature' => 'not shown', 'medicine_given' => 'Hidden',
+        ])->assertSessionHasNoErrors();
+
+        $record = ClinicRecord::sole();
+        $this->assertFalse($record->parents_notified);
+        $this->assertNull($record->temperature);
+        $this->assertNull($record->medicine_given);
+
+        $this->get(route('nurse.clinic.records.show', $record->id))->assertOk()
+            ->assertSee('Rapid, Strong')->assertSee('EMS/Hospital')->assertSee('Description of accident / injury');
+        $this->get(route('nurse.consultation', $appointment->id))->assertOk()->assertSee('Fell on the stairs');
+        $this->actingAs($this->studentUser)->get(route('student.history'))->assertOk()->assertSee('Fell on the stairs');
+    }
+
     public function test_two_appointments_on_one_day_keep_separate_records(): void
     {
         $this->complete($this->appointment(['status' => 'approved']), 'Migraine');

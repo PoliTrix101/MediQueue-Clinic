@@ -11,13 +11,28 @@
         <section class="card">
             <div class="card-head"><h2>Medical information</h2></div>
             <dl class="card-body details">
-                <x-detail label="Symptoms" :value="$record->symptoms" />
-                <x-detail label="Diagnosis" :value="$record->assessment" />
-                <x-detail label="Treatment" :value="$record->treatment" />
-                <x-detail label="Additional notes" :value="$record->notes" />
+                @if($record->visit_type)
+                    <x-detail label="Type of visit" :value="ucfirst($record->visit_type)" />
+                    <x-detail label="Time in" :value="$record->time_in ? \Carbon\Carbon::parse($record->time_in)->format('g:i A') : null" />
+                    <x-detail label="Time out" :value="$record->time_out ? \Carbon\Carbon::parse($record->time_out)->format('g:i A') : null" />
+                @endif
+                @foreach($record->noteDetails() as $label => $value)
+                    <x-detail :label="$label" :value="$value" />
+                @endforeach
                 <x-detail label="Recorded" :value="$record->created_at?->format('F j, Y g:i A')" />
             </dl>
         </section>
+
+        @if($record->visit_type)
+            <section class="card">
+                <div class="card-head"><h2>{{ $record->visit_type === 'injury' ? 'General observations' : 'Vital signs' }}</h2></div>
+                <dl class="card-body details">
+                    @foreach($record->visitDetails() as $label => $value)
+                        <x-detail :label="$label" :value="$value" />
+                    @endforeach
+                </dl>
+            </section>
+        @endif
 
         @if($record->appointment)
             <section class="card">

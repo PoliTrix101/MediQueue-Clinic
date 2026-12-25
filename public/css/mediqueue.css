@@ -299,6 +299,15 @@ textarea.input { min-height: 120px; resize: vertical; }
 
 .form-gap { margin-top: 18px; }
 
+/* A row of tick boxes: <x-checks> */
+.checks { display: flex; flex-wrap: wrap; gap: 4px 22px; }
+.checks .check { display: flex; align-items: center; gap: 9px; min-height: 36px; font-weight: 500; cursor: pointer; }
+
+/* The nurse's visit form shows only what fits the reason for the visit */
+.visit-form:has([name="visit_type"][value="injury"]:checked) .for-illness,
+.visit-form:not(:has([name="visit_type"][value="injury"]:checked)) .for-injury,
+.visit-form:not(:has([value="Sent home"]:checked)) .if-sent-home { display: none; }
+
 .toolbar { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 12px; }
 .toolbar .field { flex: 0 1 200px; }
 .toolbar form { display: contents; } /* its fields line up with the search box */

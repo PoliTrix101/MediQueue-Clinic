@@ -1,6 +1,10 @@
 @extends('layouts.app')
 
-@php($isDone = $appointment->status === 'completed')
+@php
+    $isDone = $appointment->status === 'completed';
+    $illnessLabels = \App\Models\ClinicRecord::NOTES['illness'];
+    $injuryLabels = \App\Models\ClinicRecord::NOTES['injury'];
+@endphp
 
 @section('title', 'Consultation')
 @section('subtitle', 'Record the visit for this student')
@@ -14,23 +18,79 @@
             <h2>Consultation notes</h2>
             <x-status :value="$appointment->status" />
         </div>
-        <form action="{{ route('nurse.consultation.complete', $appointment->id) }}" method="POST" class="card-body"
+        <form action="{{ route('nurse.consultation.complete', $appointment->id) }}" method="POST" class="card-body visit-form"
             data-confirm="{{ $isDone ? 'Save changes to this record?' : 'Complete this consultation?' }}"
             data-confirm-text="The notes will be saved to the student's clinic record."
             data-confirm-button="{{ $isDone ? 'Save changes' : 'Complete consultation' }}" data-confirm-safe>
             @csrf
+            {{-- mediqueue.css shows .for-illness or .for-injury to match the reason picked here. --}}
             <div class="form-grid">
+                <fieldset class="field span-all">
+                    <legend>Reason for visit</legend>
+                    <div class="choices">
+                        @foreach(['illness' => ['Illness', 'Feeling sick'], 'injury' => ['Injury', 'Accident or wound']] as $value => [$label, $note])
+                            <label class="choice"><input type="radio" name="visit_type" value="{{ $value }}" @checked(old('visit_type', $clinicRecord?->visit_type ?? 'illness') === $value)><strong>{{ $label }}</strong><small>{{ $note }}</small></label>
+                        @endforeach
+                    </div>
+                    @error('visit_type')<p class="field-error">{{ $message }}</p>@enderror
+                </fieldset>
+                <x-input name="time_in" label="Time in" type="time" :value="$timeIn" />
+                <x-input name="time_out" label="Time out" type="time" :value="$clinicRecord?->time_out ? substr($clinicRecord->time_out, 0, 5) : null" />
+
+                <h3 class="span-all form-heading"><span class="for-illness">Illness details</span><span class="for-injury">Injury details</span></h3>
+                {{-- The same boxes serve both reasons, so changing the reason never loses what was typed. --}}
                 @foreach([
-                    ['symptoms', 'Symptoms', 'symptoms', 'What the student is feeling'],
-                    ['diagnosis', 'Diagnosis', 'assessment', 'Your assessment'],
-                    ['treatment', 'Treatment', 'treatment', 'Treatment or medicine instructions'],
-                    ['notes', 'Additional notes', 'notes', 'Follow-up or reminders'],
-                ] as [$field, $label, $column, $placeholder])
-                    <div class="field">
-                        <label for="{{ $field }}">{{ $label }}</label>
-                        <textarea id="{{ $field }}" name="{{ $field }}" class="input" placeholder="{{ $placeholder }}">{{ old($field, $clinicRecord->$column ?? '') }}</textarea>
+                    ['symptoms', 'symptoms'],
+                    ['diagnosis', 'assessment'],
+                    ['treatment', 'treatment'],
+                    ['medicine_given', 'medicine_given'],
+                    ['notes', 'notes'],
+                ] as [$field, $column])
+                    <div @class(['field', 'for-illness' => $field === 'medicine_given'])>
+                        <label for="{{ $field }}">
+                            @if($illnessLabels[$column] === ($injuryLabels[$column] ?? $illnessLabels[$column]))
+                                {{ $illnessLabels[$column] }}
+                            @else
+                                <span class="for-illness">{{ $illnessLabels[$column] }}</span><span class="for-injury">{{ $injuryLabels[$column] }}</span>
+                            @endif
+                        </label>
+                        <textarea id="{{ $field }}" name="{{ $field }}" class="input">{{ old($field, $clinicRecord?->$column) }}</textarea>
+                        @error($field)<p class="field-error">{{ $message }}</p>@enderror
                     </div>
                 @endforeach
+
+                <h3 class="span-all form-heading"><span class="for-illness">Vital signs</span><span class="for-injury">General observations</span></h3>
+                <div class="field for-injury">
+                    <label for="conscious_state">Conscious state</label>
+                    <select id="conscious_state" name="conscious_state" class="input">
+                        <option value="">Select</option>
+                        @foreach(\App\Models\ClinicRecord::CONSCIOUS_STATES as $state)
+                            <option @selected(old('conscious_state', $clinicRecord?->conscious_state) === $state)>{{ $state }}</option>
+                        @endforeach
+                    </select>
+                    @error('conscious_state')<p class="field-error">{{ $message }}</p>@enderror
+                </div>
+                <div class="for-illness"><x-input name="temperature" label="Temperature (°C)" type="number" :value="$clinicRecord?->temperature" min="30" max="45" step="0.1" placeholder="36.5" /></div>
+                <x-input name="pulse_rate" label="Pulse rate (per minute)" type="number" :value="$clinicRecord?->pulse_rate" min="0" max="300" placeholder="80" />
+                <x-input name="respiration_rate" label="Respiration rate (per minute)" type="number" :value="$clinicRecord?->respiration_rate" min="0" max="100" placeholder="16" />
+                <div class="for-illness"><x-input name="blood_pressure" label="Blood pressure" :value="$clinicRecord?->blood_pressure" maxlength="7" pattern="\d{2,3}/\d{2,3}" title="Write it like 120/80" placeholder="120/80" autocomplete="off" /></div>
+                <div class="for-illness"><x-input name="spo2" label="SpO2 (%)" type="number" :value="$clinicRecord?->spo2" min="0" max="100" placeholder="98" /></div>
+                @foreach(['pulse_quality' => 'Pulse', 'respiration_quality' => 'Respiration', 'skin' => 'Skin'] as $field => $label)
+                    <x-checks class="span-all for-injury" :name="$field" :label="$label" :options="\App\Models\ClinicRecord::CHECKS[$field]" :selected="$clinicRecord?->$field" />
+                @endforeach
+
+                <h3 class="span-all form-heading">After the visit</h3>
+                <x-checks class="span-all for-illness" name="disposition" label="Disposition" :options="\App\Models\ClinicRecord::CHECKS['disposition']" :selected="$clinicRecord?->disposition" />
+                <div class="for-illness if-sent-home"><x-input name="accompanied_by" label="Accompanied home by" :value="$clinicRecord?->accompanied_by" maxlength="100" autocomplete="off" /></div>
+                <fieldset class="field span-all for-injury">
+                    <legend>Parents notified</legend>
+                    <div class="checks">
+                        @foreach(['1' => 'Yes', '0' => 'No'] as $value => $label)
+                            <label class="check"><input type="radio" name="parents_notified" value="{{ $value }}" @checked((string) old('parents_notified', $clinicRecord?->parents_notified === null ? '' : (int) $clinicRecord->parents_notified) === (string) $value)> {{ $label }}</label>
+                        @endforeach
+                    </div>
+                </fieldset>
+                <x-checks class="span-all for-injury" name="referred_to" label="Referred to" :options="\App\Models\ClinicRecord::CHECKS['referred_to']" :selected="$clinicRecord?->referred_to" />
             </div>
             <div class="form-actions">
                 <a href="{{ route('nurse.consultations') }}" class="btn btn-secondary">Back</a>

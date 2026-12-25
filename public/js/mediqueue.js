@@ -72,6 +72,15 @@
         });
     });
 
+    /* Visit form: a mistake in a box that is now hidden must not stop the form from saving */
+    document.querySelectorAll('.visit-form').forEach((form) => {
+        const update = () => form.querySelectorAll('.for-illness, .for-injury').forEach((part) => {
+            part.querySelectorAll('input, select, textarea').forEach((box) => { box.disabled = part.getClientRects().length === 0; });
+        });
+        form.addEventListener('change', update);
+        update();
+    });
+
     /* <form data-confirm="Question?" data-confirm-button="Yes, cancel it"> */
     const confirmDialog = document.getElementById('confirmDialog');
     let pending = null;

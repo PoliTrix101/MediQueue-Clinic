@@ -29,13 +29,14 @@
         <div class="table-wrap">
             <table class="table">
                 <thead>
-                    <tr><th>Student</th><th>Date</th><th>Symptoms</th><th>Diagnosis</th><th>Treatment</th><th>Action</th></tr>
+                    <tr><th>Student</th><th>Date</th><th>Type</th><th>Complaint</th><th>Assessment</th><th>Treatment</th><th>Action</th></tr>
                 </thead>
                 <tbody>
                     @foreach($records as $record)
                         <tr>
                             <td><x-person :name="$record->student->name ?? 'Unknown student'" :note="'ID: ' . ($record->student->student_id ?? '—')" :photo="$record->student?->profile_photo" /></td>
                             <td class="nowrap">{{ $record->created_at?->format('M d, Y') ?? '—' }}</td>
+                            <td>{{ $record->visit_type ? ucfirst($record->visit_type) : '—' }}</td>
                             <td class="cell-text">{{ Str::limit($record->symptoms ?: '—', 40) }}</td>
                             <td class="cell-text">{{ $record->assessment ?: '—' }}</td>
                             <td class="cell-text">{{ Str::limit($record->treatment ?: '—', 40) }}</td>
