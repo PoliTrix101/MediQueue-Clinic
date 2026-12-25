@@ -369,11 +369,11 @@ def calm(name, colour):
         mean = np.where(n[:, None] > 0, total / np.maximum(n, 1)[:, None], colour)
         amount = np.where(colour.sum(1) < mean.sum(1) * .4, 1, np.where(patterned, 0, share))[:, None]
         colour = colour * (1 - amount) + mean * amount
-    for one in np.unique(material):  # the windows of the school get at least the light of its walls
+    for one in np.unique(material):  # the dark windows of the school get the light of its walls, because their corners are inside the frame. Lit ones keep their own.
         if kinds[one]["name"] == "School window":
             white = np.array([m["name"] == "School white" for m in kinds])[material]
             wall = np.median((colour[white] / kinds[material[white][0]]["colour"]), 0)
-            colour[material == one] = np.maximum(colour[material == one], wall * kinds[one]["colour"])
+            colour[(material == one) & (colour.sum(1) < .8)] = wall * kinds[one]["colour"]
     return colour * plain
 
 
@@ -424,7 +424,7 @@ for sky in skies:
             (w, h), (x, y) = chart["size"], chart["at"]
             w, h = (h, w) if chart["turned"] else (w, h)
             part = picture[y:y + h, x:x + w]
-            if min(w, h) < 6:  # too narrow for that. Here every pixel gets the middle light of what is around it on the long side.
+            if min(w, h) < (9 if chart["corner"][1] < -26 else 6):  # too narrow for that, and at the school a little more is. Here every pixel gets the middle light of what is around it on the long side.
                 part = noisy[y:y + h, x:x + w]
                 axis = 0 if h > w else 1
                 line = np.sort(part, 1 - axis).mean(1 - axis) if min(w, h) < 3 else np.median(part, 1 - axis)

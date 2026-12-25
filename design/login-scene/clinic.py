@@ -104,7 +104,7 @@ def building(lights):
     wall.data.set_sharp_from_angle(angle=math.radians(50))
     box("Wall", (GLASS_END, BACK, 0), (RIGHT, BACK + .10, CEILING), blue, 0)
 
-    # Roof, with a lit blue edge like the one on the school
+    # Roof, with a lit blue edge
     box("Ceiling", (-.05, -.02, CEILING), (RIGHT, BACK + .1, CEILING + .02), mat("Ceiling", "#f3f5fb", .8), 0)
     box("Roof", (-.24, -.36, CEILING + .012), (RIGHT, BACK + .3, CEILING + .165), white, .012)
     box("Roof edge", (-.246, -.366, CEILING + .012), (RIGHT, -.355, CEILING + .052), emission("Edge light", "#2f6bff", 1.5 + 3 * lights), 0)

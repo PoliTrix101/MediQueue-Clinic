@@ -200,6 +200,8 @@ def gloss(material):
     rough, coat = value("Roughness") or .5, value("Coat Weight")
     if value("Metallic") > .5:
         return .55, rough
+    if material.name == "School window":
+        return .03, .75  # what the page mirrors is seen from the clinic. So far away it would be much too big, like a huge orange backpack.
     return .08 * value("Specular IOR Level") + .04 * coat, rough * (1 - coat * .8) if coat else rough
 
 

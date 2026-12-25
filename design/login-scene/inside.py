@@ -256,58 +256,112 @@ def bench(place, turn):
 
 
 def school(lights, night, front=-31.0):
-    """The school on the other side of the lawn: three floors with open corridors."""
-    wall, white, dark = mat("School wall", "#efe6d2", .8), mat("School white", "#f3f6fd", .7), mat("School inside", "#c8c3b4", .9)
-    blue, roof = mat("School blue", "#3c6de0", .5), mat("School roof", "#2f5fc4", .45)
-    pane = mat("School window", "#35506f", .12, coat=.6)
-    shine = emission("School lit", "#ffd89a", 2.6 * lights) if night else pane
+    """The school on the other side of the lawn, like the real one: three floors in warm cream, with a block of dark windows in the
+    middle, open corridors on both sides, and a flat roof with a wall around it."""
+    wall, white = mat("School wall", "#f8d8b0", .8), mat("School white", "#fff0d8", .7)
+    bar, door, metal = mat("School frame", "#3b2a22", .5), mat("School door", "#6f4a34", .55), mat("School metal", "#e8ebf0", .5)
+    pane = mat("School window", "#2a2f3a", .12, coat=.6)
+    shine = emission("School lit", "#ffcf8a", 1.5 * lights) if night else pane
     lit = emission("Corridor lamp", "#fff0d0", 14 * lights) if night else white
-    pick, left, right, bay, tall = random.Random(8), -26.0, 25.0, 4.25, 3.35
-    count = round((right - left) / bay)
-    back = front - 2.1
-    box("School", (left, back - 7, LAWN), (right, back, tall * 3 + .2), wall, 0)
+    pick, tall, wide = random.Random(8), 3.35, .21
+    roof = LAWN + tall * 3
+
+    def block(name, low, high, material):
+        """A box with hard edges."""
+        box(name, low, high, material, 0).data.shade_flat()
+
+    def window(x0, x1, z0, z1, y, parts, share=.6):
+        """Dark panes in a dark frame, with a sill below."""
+        on = shine if pick.random() < share else pane
+        block("School window", (x0, y, z0), (x1, y + .04, z1), on)
+        for x in np.linspace(x0, x1, parts + 1):
+            block("School bar", (x - .035, y + .02, z0), (x + .035, y + .09, z1), bar)
+        for z in (z0, z0 + (z1 - z0) * .70, z1):
+            block("School bar", (x0 - .035, y + .02, z - .03), (x1 + .035, y + .08, z + .03), bar)
+        block("School sill", (x0 - .12, y, z0 - .13), (x1 + .12, y + .16, z0 - .03), white)
+
+    def top(x0, x1, y0, y1, high=.95, over=.32):
+        """The edge of the flat roof: a slab that stands out, the low wall on it and its cover."""
+        block("School roof", (x0 - over, y0, roof - .12), (x1 + over, y1 + over, roof + .16), white)
+        block("School parapet", (x0, y0, roof + .16), (x1, y1, roof + high), wall)
+        block("School cover", (x0 - .10, y0, roof + high), (x1 + .10, y1 + .10, roof + high + .13), white)
+
+    def corridors(x0, x1, count, front):
+        """Three open floors in front of the classrooms."""
+        bay, back = (x1 - x0) / count, front - 2.1
+        block("School", (x0, back - 7, LAWN), (x1, back, roof), wall)
+        for floor in range(3):
+            z = LAWN + tall * floor
+            if floor < 2:
+                block("School floor", (x0, back, z + tall - .34), (x1, front + .16, z + tall), white)
+            if floor:
+                block("School rail", (x0, front - .06, z), (x1, front + .06, z + .62), wall)
+                for high in (.78, .98):
+                    block("School rail bar", (x0, front - .03, z + high - .03), (x1, front + .03, z + high + .03), white)
+            for i in range(count + 1):
+                x = min(max(x0 + i * bay, x0 + wide), x1 - wide)
+                block("School column", (x - wide, front - .30, z), (x + wide, front + .12, z + tall), wall)
+            for i in range(count):
+                x = x0 + i * bay
+                block("School door", (x + .45, back, z), (x + 1.40, back + .05, z + 2.15), door)
+                window(x + 1.80, x + bay - .45, z + .95, z + 2.35, back, 4, .55)
+                block("Corridor lamp", (x + 1.9, back + .95, z + tall - .38), (x + 2.6, back + 1.10, z + tall - .34), lit)
+            if night:
+                lamp("Corridor light", "AREA", ((x0 + x1) / 2, back + 1.0, z + tall - .42), "#ffe4b8", 10.5 * (x1 - x0) * lights, ((x0 + x1) / 2, back + 1.0, 0), x1 - x0, shape="RECTANGLE", size_y=.2)
+        top(x0, x1, back - 7, front)
+
+    def cooler(x, y, z):
+        """The outside part of an air conditioner."""
+        block("Cooler", (x - .45, y, z), (x + .45, y + .36, z + .66), metal)
+        lathe("Cooler fan", [(.004, 0), (.25, 0), (.25, .02), (.004, .02)], bar, (x - .10, y + .36, z + .33), 20, rotation=(-math.pi / 2, 0, 0))
+        for side in (-.32, .32):
+            block("Cooler foot", (x + side - .03, y, z - .10), (x + side + .03, y + .34, z), bar)
+
+    # Seen from the clinic, the short wing on the left comes forward and ends in a plain wall. The long one is on the right.
+    near = front + 2.4
+    corridors(16.4, 25.0, 2, near)
+    block("School end", (14.4, near - 9.1, LAWN), (16.4, near + .12, roof), wall)
+    top(14.4, 16.4, near - 9.1, near + .12, 1.25)
+    corridors(-22.4, 0, 5, front)
+    block("School stairs", (-26, front - 9.1, LAWN), (-22.4, front + .5, roof), wall)
+    top(-26, -22.4, front - 9.1, front + .5, 1.55)
+    for floor in range(3):
+        window(-25.1, -23.3, LAWN + tall * floor + 1.0, LAWN + tall * floor + 2.4, front + .5, 2)
+
+    # The part that lies back, next to the middle, with the air conditioners
+    block("School", (11, front - 9.1, LAWN), (14.4, front, roof), wall)
+    top(11, 14.4, front - 9.1, front)
+    # The block in the middle: two wide windows on each floor, and a ledge above and below them
+    a, b, face = 0.0, 11.0, front + 1.3
+    block("School middle", (a, front - 9.1, LAWN), (b, face, roof), wall)
+    top(a, b, front - 9.1, face, 1.25, .42)
     for floor in range(3):
         z = LAWN + tall * floor
-        box("School floor", (left - .2, back, z + tall - .32), (right + .2, front + .15, z + tall), white, 0)
-        box("School floor band", (left - .2, front + .15, z + tall - .26), (right + .2, front + .19, z + tall - .06), blue, 0)
+        window(11.7, 13.7, z + 1.05, z + 2.45, front, 2)
         if floor:
-            box("School rail", (left, front - .02, z), (right, front + .08, z + .92), wall, 0)
-            box("School rail top", (left, front - .06, z + .92), (right, front + .12, z + .99), white, 0)
-        for i in range(count + 1):
-            x = left + i * bay
-            box("School column", (x - .20, front - .30, z), (x + .20, front + .10, z + tall), white, 0)
-        for i in range(count):
-            x = left + i * bay
-            on = shine if night and pick.random() < .55 else pane
-            box("School door", (x + .45, back, z), (x + 1.40, back + .05, z + 2.15), blue, 0)
-            box("School window", (x + 1.75, back, z + .95), (x + 3.90, back + .04, z + 2.35), on, 0)
-            for part in np.linspace(1.75, 3.90, 5):
-                box("School bar", (x + part - .03, back + .03, z + .92), (x + part + .03, back + .08, z + 2.38), white, 0)
-            box("School sill", (x + 1.68, back, z + .87), (x + 3.97, back + .12, z + .95), white, 0)
-            box("Corridor lamp", (x + 1.9, back + .95, z + tall - .36), (x + 2.6, back + 1.10, z + tall - .32), lit, 0)
-        if night:
-            lamp("Corridor light", "AREA", ((left + right) / 2, back + 1.0, z + tall - .40), "#ffe4b8", 520 * lights, ((left + right) / 2, back + 1.0, 0), right - left, shape="RECTANGLE", size_y=.2)
-    # The stairs in the middle stand out, with the entrance below
-    a, b, high = 2.0, 9.0, tall * 3 + 1.5
-    box("School middle", (a, back, LAWN), (b, front + 1.3, high), wall, 0)
-    box("School middle top", (a - .15, back, high - .10), (b + .15, front + 1.45, high + .15), white, 0)
-    box("School glass", (a + 2.0, front + 1.28, 3.6), (b - 2.0, front + 1.34, high - 1.0), shine, 0)
-    for z in np.arange(3.6, high - .9, .82):
-        box("School bar", (a + 1.95, front + 1.30, z - .04), (b - 1.95, front + 1.38, z + .04), white, 0)
-    for x in np.linspace(a + 2.0, b - 2.0, 4):
-        box("School bar", (x - .04, front + 1.30, 3.6), (x + .04, front + 1.38, high - 1.0), white, 0)
-    box("School gate", (a + 1.6, front + 1.28, LAWN), (b - 1.6, front + 1.33, 2.45), shine, 0)
-    for x in np.linspace(a + 1.6, b - 1.6, 5):  # glass doors
-        box("School bar", (x - .05, front + 1.30, LAWN), (x + .05, front + 1.39, 2.45), white, 0)
-    for x in (a + 2.75, (a + b) / 2 - .22, (a + b) / 2 + .14, b - 2.83):
-        box("School bar", (x, front + 1.33, .85), (x + .08, front + 1.42, 1.35), blue, 0)
-    box("School canopy", (a + .7, front + 1.2, 2.65), (b - .7, front + 3.3, 2.88), blue, 0)
-    for x in (a + 1.0, b - 1.0):
-        rod("School pole", (x, front + 3.0, LAWN), (x, front + 3.0, 2.7), .09, white)
-    top, deep = tall * 3 + .1, back - 7.4
-    ridge = (front + .5 + deep) / 2
-    mesh("School roof", [(left - .7, front + .5, top), (right + .7, front + .5, top), (right + .7, deep, top), (left - .7, deep, top), (left + 4, ridge, top + 2.3), (right - 4, ridge, top + 2.3)],
-         [(0, 1, 5, 4), (1, 2, 5), (2, 3, 4, 5), (3, 0, 4)], roof, smooth=False)
+            cooler(12.7, front, z + .22)
+            block("School ledge", (a - .30, front, z - .16), (b + .30, face + .42, z + .10), white)
+            block("School ledge", (b + .30, front, z - .16), (14.4, front + .22, z + .10), white)
+            for x in (.95, 6.25):
+                window(x, x + 3.8, z + .95, z + 2.55, face, 4)
+    for x in (a, b - .5):  # both corners stand out a little
+        block("School corner", (x, face, LAWN), (x + .5, face + .14, roof - .12), wall)
+    for x in (.95, 8.15):
+        window(x, x + 1.9, 1.0, 2.45, face, 2)
+    # The entrance, where the walk ends
+    block("School gate", (3.95, face, LAWN), (7.05, face + .04, 2.55), shine)
+    for x in np.linspace(3.95, 7.05, 5):
+        block("School bar", (x - .05, face + .02, LAWN), (x + .05, face + .10, 2.55), bar)
+    for z in (2.05, 2.55):
+        block("School bar", (3.90, face + .02, z - .05), (7.10, face + .09, z + .05), bar)
+    for x in (5.28, 5.64):
+        block("School handle", (x, face + .08, .85), (x + .08, face + .16, 1.35), metal)
+    block("School canopy", (2.9, face, tall + LAWN - .34), (8.1, face + 2.1, tall + LAWN + .10), white)
+    for x in (3.25, 7.75):
+        block("School porch", (x - .20, face + 1.55, LAWN), (x + .20, face + 1.95, tall + LAWN - .34), wall)
+    if night:  # soft light from the ground, so that you see its colour in the dark
+        for x, power in ((5.5, 420), (-12, 300), (20, 200)):
+            lamp("School flood", "AREA", (x, face + 7.5, LAWN + .3), "#ffe8cc", power * lights, (x, front, 6.5), 5)
 
 
 def lawn():
