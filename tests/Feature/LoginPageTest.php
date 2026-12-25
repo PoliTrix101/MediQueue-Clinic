@@ -39,6 +39,23 @@ class LoginPageTest extends TestCase
         }
     }
 
+    public function test_every_sky_has_all_the_pictures_of_the_clinic(): void
+    {
+        $skies = ['12:00' => 'day', '17:30' => 'dusk', '21:00' => 'night'];
+
+        foreach ($skies as $time => $sky) {
+            $this->travelTo(today()->setTimeFromTimeString($time));
+            preg_match_all('~images/clinic/([\w-]+)\.webp~', $this->get(route('login'))->getContent(), $pictures);
+
+            // login.js shows another sky by changing these names, so each picture must exist for all of them.
+            $this->assertContains("clinic-{$sky}", $pictures[1]);
+            foreach (array_unique($pictures[1]) as $picture) {
+                $this->assertStringContainsString("-{$sky}", $picture);
+                $this->assertFileExists(public_path("images/clinic/{$picture}.webp"));
+            }
+        }
+    }
+
     public function test_the_intro_shows_both_logos_but_never_hides_an_error(): void
     {
         // The college first, then the clinic, and its script before the page itself.

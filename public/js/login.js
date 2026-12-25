@@ -1,13 +1,12 @@
-/* Login page: depth of the clinic scene, nurse's eyes, wall clock, sky, Caps Lock warning,
+/* Login page: depth of the clinic scene, the nurse, wall clock, sky, Caps Lock warning,
    the login itself and Doctor Bear, who answers to a right or wrong password. */
 (() => {
     const side = document.querySelector('.auth-side');
-    const pupils = side.querySelector('.pupils');
-    const nurse = side.querySelector('.nurse');
+    const nurse = side.querySelector('.nurse-head');
     const calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
 
-    /* Depth and eyes: each frame moves part of the way to the target, and stops when it arrives */
-    const now = { x: 0, y: 0, eyeX: 0, eyeY: 0 };
+    /* Depth and the nurse's head: each frame moves part of the way to the target, and stops when it arrives */
+    const now = { x: 0, y: 0, headX: 0, headY: 0 };
     const rest = { ...now };
     let target = { ...rest };
     let frame = 0;
@@ -23,24 +22,23 @@
             side.style.setProperty('--look-x', now.x);
             side.style.setProperty('--look-y', now.y);
         }
-        pupils.setAttribute('transform', `translate(${now.eyeX * 2.4} ${now.eyeY * 2.4})`);
+        turnHead();
         frame = moving && !calm ? requestAnimationFrame(step) : 0;
     }
 
     function aim(next) {
         target = { ...target, ...next };
+        if (away) target.headX = -0.6;
         frame ||= requestAnimationFrame(step);
     }
 
     addEventListener('pointermove', (event) => {
         const face = nurse.getBoundingClientRect();
-        const dx = event.clientX - (face.left + face.width * 0.4);
-        const dy = event.clientY - (face.top + face.height * 0.3);
-        const length = Math.hypot(dx, dy) || 1;
+        const reach = (far) => Math.max(-1, Math.min(1, far / (face.width * 11 || 1)));
 
         aim({
-            eyeX: dx / length,
-            eyeY: dy / length,
+            headX: reach(event.clientX - (face.left + face.width / 2)),
+            headY: reach(event.clientY - (face.top + face.height / 2)),
             x: event.clientX / innerWidth * 2 - 1,
             y: event.clientY / innerHeight * 2 - 1,
         });
@@ -48,11 +46,26 @@
 
     document.documentElement.addEventListener('pointerleave', () => aim(rest));
 
-    /* The nurse looks away while you type your password */
+    /* The nurse: 9 pictures from left to right, first looking up, then straight, down, and with closed eyes.
+       She blinks, and she looks away while you type your password. */
     const password = document.getElementById('password');
-    password.addEventListener('focus', () => nurse.classList.add('not-looking'));
-    password.addEventListener('blur', () => nurse.classList.remove('not-looking'));
-    if (document.activeElement === password) nurse.classList.add('not-looking'); // after a wrong password
+    let away = document.activeElement === password; // after a wrong password the cursor is already in the box
+    let blinking = false;
+
+    function turnHead() {
+        const row = away || blinking ? 3 : now.headY < -0.35 ? 0 : now.headY > 0.35 ? 2 : 1;
+        nurse.style.setProperty('--pose', row * 9 + Math.round(4 + now.headX * 4));
+    }
+    password.addEventListener('focus', () => { away = true; aim({}); });
+    password.addEventListener('blur', () => { away = false; aim({ headX: 0, headY: 0 }); });
+    if (away) aim({});
+
+    function blink() {
+        blinking = !blinking;
+        turnHead();
+        setTimeout(blink, blinking ? 140 : 2400 + Math.random() * 3600);
+    }
+    if (!calm) setTimeout(blink, 2000);
 
     /* Caps Lock warning. Autofill also sends key events, but without getModifierState. */
     const capsLock = document.querySelector('.caps-lock');
@@ -65,18 +78,38 @@
     function tick() {
         const time = new Date();
         const minutes = time.getMinutes();
-        side.querySelector('.hand-minute').setAttribute('transform', `rotate(${minutes * 6} 366 114)`);
-        side.querySelector('.hand-hour').setAttribute('transform', `rotate(${(time.getHours() % 12) * 30 + minutes / 2} 366 114)`);
+        side.querySelector('.hand-minute').setAttribute('transform', `rotate(${minutes * 6})`);
+        side.querySelector('.hand-hour').setAttribute('transform', `rotate(${(time.getHours() % 12) * 30 + minutes / 2})`);
     }
     tick();
     setInterval(tick, 15000);
 
     /* The sky starts at the real time (login.blade.php). A click on the sun or the moon shows the next one. */
     const skies = ['day', 'dusk', 'night'];
-    side.querySelector('.orb').addEventListener('click', () => {
-        const change = () => { side.dataset.sky = skies[(skies.indexOf(side.dataset.sky) + 1) % skies.length]; };
-        if (document.startViewTransition) document.startViewTransition(change); // fades from one to the other
-        else change();
+    const orb = side.querySelector('.orb');
+    let changing = false;
+
+    orb.addEventListener('click', async () => {
+        if (changing) return;
+        changing = true;
+        const sky = skies[(skies.indexOf(side.dataset.sky) + 1) % skies.length];
+        const inSky = (names) => names.replace(/-(day|dusk|night)(?=[-.])/g, `-${sky}`);
+        const shown = [...side.querySelectorAll('.orb img, .stage img')].filter((picture) => picture.currentSrc);
+        const loaded = (pictures) => Promise.allSettled(pictures.map((picture) => picture.decode()));
+
+        // First load the pictures of the next sky, so that all of them change at the same moment.
+        await loaded(shown.map((picture) => Object.assign(new Image(), { src: inSky(picture.currentSrc) })));
+        const change = () => {
+            side.dataset.sky = sky;
+            for (const picture of side.querySelectorAll('.orb img, .stage :is(img, source)')) {
+                for (const name of ['src', 'srcset']) {
+                    if (picture.hasAttribute(name)) picture.setAttribute(name, inSky(picture.getAttribute(name)));
+                }
+            }
+            return loaded(shown);
+        };
+        await (document.startViewTransition ? document.startViewTransition(change).updateCallbackDone : change()); // fades from one to the other
+        changing = false;
     });
 
     /* Lights on and a waiting button while the server or Google answers */
