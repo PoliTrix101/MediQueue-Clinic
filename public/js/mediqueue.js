@@ -119,6 +119,63 @@
         });
     });
 
+    /* Notification bell of students and staff */
+    const bell = document.querySelector('.bell');
+    if (bell) {
+        const button = bell.querySelector('.bell-button');
+        const count = bell.querySelector('.bell-count');
+        const panel = bell.querySelector('.bell-panel');
+        const body = bell.querySelector('.bell-body');
+        let latest = 0;
+
+        const setCount = (unread) => {
+            count.hidden = unread === 0;
+            count.textContent = unread > 9 ? '9+' : unread;
+            button.setAttribute('aria-label', 'Notifications' + (unread ? `, ${unread} new` : ''));
+        };
+
+        // Only the newest request may change the list, so a slow old one never brings back read items.
+        const load = async (url, method) => {
+            const turn = ++latest;
+            try {
+                const response = await fetch(url, { method, headers: { Accept: 'application/json', 'X-Requested-With': 'XMLHttpRequest', 'X-CSRF-TOKEN': bell.dataset.token } });
+                if (!response.ok || response.redirected) return;
+                const list = await response.text();
+                if (turn !== latest) return;
+                body.innerHTML = list;
+                setCount(method === 'POST' ? 0 : Number(body.firstElementChild.dataset.unread));
+            } catch { /* offline: the next check tries again */ }
+        };
+        const check = () => {
+            if (!document.hidden && panel.hidden) load(bell.dataset.url, 'GET');
+        };
+
+        const setBell = (open) => {
+            panel.hidden = !open;
+            button.setAttribute('aria-expanded', String(open));
+            if (open) load(bell.dataset.readUrl, 'POST');
+        };
+        button.addEventListener('click', () => setBell(panel.hidden));
+        document.addEventListener('click', (event) => {
+            if (!panel.hidden && !event.composedPath().includes(bell)) setBell(false);
+        });
+        document.addEventListener('keydown', (event) => {
+            if (event.key === 'Escape' && !panel.hidden) {
+                setBell(false);
+                button.focus();
+            }
+        });
+
+        // Look for news every minute, but only for an hour: each check keeps the login alive,
+        // and a page left open on a shared computer must still log out by itself.
+        let checks = 60;
+        const timer = setInterval(() => {
+            check();
+            if (--checks === 0) clearInterval(timer);
+        }, 60000);
+        document.addEventListener('visibilitychange', check);
+    }
+
     /* The page change effect is only for logging in and out */
     addEventListener('pageswap', (event) => {
         const next = event.activation?.entry?.url;

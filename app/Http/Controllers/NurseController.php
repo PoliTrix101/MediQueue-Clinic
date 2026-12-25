@@ -403,6 +403,8 @@ class NurseController extends Controller
                 ->update(['status' => 'in_consultation', 'called_at' => now()]);
 
             $appointment->status = 'in_consultation';
+
+            Appointment::find($id)->notifyStudent('called');
         }
 
 
@@ -548,6 +550,11 @@ class NurseController extends Controller
                 ->whereNull('completed_at')
                 ->update(['status' => 'completed', 'completed_at' => now()]);
 
+            // Correcting the record of a finished visit is not news.
+            if ($appointment->status !== 'completed') {
+                Appointment::find($id)->notifyStudent('completed');
+            }
+
             return 'saved';
         });
 
@@ -607,11 +614,15 @@ class NurseController extends Controller
 
             $appointment->update(['status' => 'approved']);
 
-            return QueueTicket::create([
+            $ticket = QueueTicket::create([
                 'appointment_id' => $appointment->id,
                 'queue_number' => $appointment->queueNumber(),
                 'status' => 'waiting',
-            ])->queue_number;
+            ]);
+
+            $appointment->notifyStudent('approved');
+
+            return $ticket->queue_number;
         });
 
         if (is_string($result)) {
@@ -691,6 +702,8 @@ class NurseController extends Controller
                     'called_at' => null,
                 ]);
             }
+
+            $appointment->notifyStudent('moved');
 
             return $appointment->setRelation('queueTicket', $ticket);
         }));
@@ -800,6 +813,8 @@ class NurseController extends Controller
 
             // Either way, nobody waits with this queue number any more.
             $appointment->queueTicket()->update(['status' => 'cancelled']);
+
+            $appointment->notifyStudent($values['status']);
 
             return true;
         });

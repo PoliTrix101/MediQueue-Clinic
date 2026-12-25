@@ -21,6 +21,7 @@ use App\Http\Controllers\PasswordController;
 */
 
 use App\Http\Controllers\ChatbotController;
+use App\Http\Controllers\NotificationController;
 use App\Http\Controllers\StudentController;
 use App\Http\Controllers\StudentDashboardController;
 use App\Http\Controllers\StudentDetailsController;
@@ -545,6 +546,7 @@ Route::middleware(['auth', 'role:user'])->group(function () {
 | - My Profile
 | - View Nurse Schedule
 | - Ask the chatbot
+| - Read their notifications (the bell)
 |
 | Student does NOT manage:
 |
@@ -680,6 +682,23 @@ Route::middleware(['auth', 'role:user,staff', 'password.changed', 'student.detai
     Route::post('/student/chatbot', ChatbotController::class)
         ->middleware('throttle:30,1')
         ->name('student.chatbot');
+
+
+    /*
+    |--------------------------------------------------------------------------
+    | NOTIFICATION BELL
+    |--------------------------------------------------------------------------
+    */
+
+    Route::get('/student/notifications', [
+        NotificationController::class,
+        'index'
+    ])->name('student.notifications');
+
+    Route::post('/student/notifications/read', [
+        NotificationController::class,
+        'read'
+    ])->name('student.notifications.read');
 
 });
 

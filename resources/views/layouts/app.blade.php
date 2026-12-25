@@ -8,6 +8,8 @@
     $user = auth()->user();
     $photo = in_array($user->role, ['admin', 'nurse'], true) ? $user->profile_photo : $user->student?->profile_photo;
     $roleName = ['admin' => 'Administrator', 'nurse' => $user->nurse_position ?: 'Nurse', 'staff' => $user->student?->position ?: 'Staff'][$user->role] ?? 'Student';
+    // Students and staff have the bell and the chatbot, but not before they changed a temporary password.
+    $isPatient = in_array($user->role, ['user', 'staff'], true) && $user->student && ! $user->must_change_password;
     $profileRoute = ['admin' => 'admin.dashboard', 'nurse' => 'nurse.profile'][$user->role] ?? 'student.profile';
 @endphp
 
@@ -29,6 +31,10 @@
                     <p>@yield('subtitle')</p>
                 @endif
             </div>
+
+            @if($isPatient)
+                <x-bell :user="$user" />
+            @endif
 
             <a href="{{ route($profileRoute) }}" class="user-chip">
                 <x-avatar :name="$user->name" :photo="$photo" />
@@ -66,7 +72,7 @@
         </div>
     </main>
 
-    @if(in_array($user->role, ['user', 'staff'], true) && $user->student && ! $user->must_change_password)
+    @if($isPatient)
         <x-chatbot :student="$user->student" />
     @endif
 @endsection

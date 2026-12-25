@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Notifications\VisitUpdated;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
@@ -75,6 +76,13 @@ class Appointment extends Model
         $time = substr($this->appointment_time, 0, 5);
 
         return max(1, count(array_filter(self::SLOTS, fn ($slot) => $slot <= $time)));
+    }
+
+    // Puts news about this visit in the bell of its student or staff member.
+    // $event is one of the kinds in VisitUpdated::LOOKS.
+    public function notifyStudent(string $event): void
+    {
+        $this->student?->user?->notify(new VisitUpdated($this, $event));
     }
 
     public function student(): BelongsTo
