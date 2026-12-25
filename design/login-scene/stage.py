@@ -9,6 +9,10 @@ from lib import Nodes, lamp, link
 FOCUS, HORIZON, SCALE = 320, 247, 1350  # where the lines meet, and units for each metre at 1 m distance
 EYE = Vector((2.637, -10, 1.43))
 
+# A 360° picture is rendered in parts: from and to which height in degrees, and how many times smaller. The middle, where people
+# look, is the sharpest. pov.py renders these parts and pov_finish.py joins them.
+PARTS = {"": (-52, 44, 1), "_top": (42, 90, 3), "_low": (-90, -50, 2), "far": (-25, 20, 1)}
+
 SKIES = {
     "day": dict(lights=.5, exposure=-.05, view="Khronos PBR Neutral", look="None", sky=[(0, "#dff1ff"), (.12, "#b4d9ff"), (.45, "#7fb3f6"), (1, "#4a86ea")], ground="#a9bcd8", strength=1.0,
                 sun=("#fff0d2", 4.6, (-3.4, -5.0, 4.4), .9), fill=("#fff3e4", 560)),
@@ -61,3 +65,18 @@ def light(scene, sky, far=False):
         view.view_transform = look.get("view", "AgX")
         view.look, view.exposure = look["look"], look["exposure"]
     return look["lights"]
+
+
+def only_glow(scene, path):
+    """Renders once more with nothing but the things that shine by themselves. The soft glow around lamps is made from it."""
+    for obj in bpy.data.objects:
+        if obj.type == "LIGHT" or obj.name == "Canopy end":
+            obj.hide_render = True
+    for node in scene.world.node_tree.nodes:
+        if node.type == "BACKGROUND":
+            node.inputs["Strength"].default_value = 0
+    engine, render = scene.cycles, scene.render
+    engine.samples, engine.use_denoising, engine.max_bounces, engine.use_adaptive_sampling = 12, False, 0, False
+    render.image_settings.file_format, render.image_settings.color_mode, render.image_settings.color_depth = "OPEN_EXR", "RGBA", "16"
+    render.filepath = path
+    bpy.ops.render.render(write_still=True)

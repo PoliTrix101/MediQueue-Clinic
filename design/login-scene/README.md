@@ -1,15 +1,16 @@
 # The 3D clinic on the login page
 
-The pictures in `public/images/clinic` are rendered from the scripts in this folder with [Blender](https://www.blender.org). MediQueue itself does not need this folder. You only need it to change the picture.
+The pictures in `public/images/clinic` are rendered from the scripts in this folder with [Blender](https://www.blender.org): the picture behind the login text, the 360° pictures that open when somebody presses the nurse, and the clinic that you can walk through. MediQueue itself does not need this folder. You only need it to change the pictures.
 
 ## Change something and render it again
 
 1. Install Blender from the Microsoft Store. These scripts were made with version 5.3 on Windows. Windows (Smart App Control) can block the zip file from blender.org.
 2. Change a script. For example, the colours of the people are in `people.py`. The colours of the school uniform are `CREAM` and `BROWN` at the top of that file, and its lace and card are made in `lanyard`.
 3. If you changed a person, delete `out/cast_nurse.blend` (or `student`, `waiting`, `doctor`), so that they are sculpted again.
-4. In Git Bash, in this folder, run `./render.sh night`. Use `day`, `dusk` or `night`, or no word for all three.
+4. In Git Bash, in this folder, run `./render.sh night` for the login page, and `./render.sh inside night` for the inside. Use `day`, `dusk` or `night`, or none of them for all three.
+5. Run `./render.sh walk` for the clinic that you can walk through. It always makes all three skies, because they share their shapes.
 
-One sky takes about 15 minutes. The new pictures replace the old ones in `public/images/clinic`. If something goes wrong, the reason is in `out/*.log`.
+One sky takes about 15 minutes for the login page, about 30 minutes for the inside, and about 10 minutes for walking. Make the login page first and the inside second: each uses pictures of the one before. The new pictures replace the old ones in `public/images/clinic`. If something goes wrong, the reason is in `out/*.log`. If a picture is grainy, the computer had too little free memory to smooth it. Close other programs and render it again.
 
 ## Files
 
@@ -24,8 +25,26 @@ One sky takes about 15 minutes. The new pictures replace the old ones in `public
 | `frames.py` | Renders the moving people: the head and hand of the nurse, and the doctor's walk |
 | `sprites.py` | Renders the small things: moon, boat, plane and clouds |
 | `finish.py` | Adds the glow around lamps and saves the WebP files |
-| `lib.py`, `start.py` | Building blocks for all of them |
+| `inside.py` | What you only see from inside: the back of the desk, the queue on the screens, the school, the beach |
+| `pov.py` | Renders the 360° pictures, and the people in them who wave and blink |
+| `pov_finish.py`, `dome.py` | Join the 360° pictures with the sky, and save them with `pov.json` |
+| `simple.py`, `walk_scene.py`, `folk.py` | The same clinic with fewer and simpler shapes, for walking |
+| `walk.py` | Exports these shapes, and calculates the light on all of them |
+| `walk_finish.py` | Packs shapes and light into `walk*.bin` and `walk-*.webp`, and finds out where the walls are |
+| `lib.py`, `paint.py`, `start.py` | Building blocks for all of them |
 
 ## Places on the page
 
 The camera sees a stage that is 640 wide and 500 high, and more at both sides. `AREAS` in `pictures.py` and `frames.py` says which part of the stage a picture shows. The page puts the pictures back in the same places with `--x`, `--y` and `--w` in `public/css/mediqueue.css`. If you change one, change the other too.
+
+## Inside the clinic
+
+There are three places to look from: at the desk, on the chair, and through the eyes of the nurse. `EYES` in `pov.py` says where they are, in metres. `public/js/pov.js` shows the pictures. Its `PLACES` has the same places, where the people stand for each of them, and what they say. If you move somebody in `pov.py`, move them there too.
+
+The hands of the clock are not in the pictures. `pov.js` draws them, so that they show the real time.
+
+## Walking
+
+`public/js/walk.js` draws the clinic live in the browser, without a library. Nothing is lit there: the light in `walk-<sky>.bin` and `walk-<sky>-map.webp` comes from Blender, so it looks almost like the pictures, and works on a weak computer too. Only the doctor moves around, so he gets the light of the place where he is.
+
+You cannot walk through anything that is between 16 cm and 1.55 m high. `walk_finish.py` makes that map from the shapes, so new furniture gets its walls by itself. Where the doctor walks is `ROUND` in `walk.js`. What people say while you walk is `PLACES.walk` in `pov.js`.

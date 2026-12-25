@@ -7,63 +7,9 @@ sky, names = start.ARGS[0], start.ARGS[1:]
 start.begin("finish_" + sky)
 import glob
 import numpy as np
-import OpenImageIO as oiio
+from paint import FOLDER, GLOW, blur, brighter, read, resize, write
 
-FOLDER = os.path.join(start.HERE, "..", "..", "public", "images", "clinic")
-GLOW = {"day": .10, "dusk": .55, "night": .8}
 LIFT = {"day": (1, 1, 1), "dusk": (1.55, 1.46, 1.10), "night": (1.75, 1.55, 1.28)}  # the doctor walks outside the light of the clinic: red, green and blue brighter
-
-
-def read(path):
-    """Colours are multiplied by alpha, as OpenImageIO likes them."""
-    picture = oiio.ImageBuf(path)
-    assert not picture.has_error, picture.geterror()
-    pixels = picture.get_pixels(oiio.FLOAT)
-    return pixels if pixels.shape[2] == 4 else np.concatenate([pixels, np.ones_like(pixels[..., :1])], 2)
-
-
-def buffer(pixels):
-    high, wide, channels = pixels.shape
-    picture = oiio.ImageBuf(oiio.ImageSpec(wide, high, channels, oiio.FLOAT))
-    picture.set_pixels(oiio.ROI(0, wide, 0, high, 0, 1, 0, channels), np.ascontiguousarray(pixels.astype(np.float32)))
-    return picture
-
-
-def write(name, pixels, quality=82, width=None):
-    pixels = np.clip(pixels, 0, 1)
-    if width:
-        high = round(pixels.shape[0] * width / pixels.shape[1])
-        pixels = np.clip(oiio.ImageBufAlgo.resize(buffer(pixels), filtername="lanczos3", roi=oiio.ROI(0, width, 0, high, 0, 1, 0, 4)).get_pixels(oiio.FLOAT), 0, 1)
-    # A WebP file holds plain colours, so they are divided by alpha here. OpenImageIO would make see-through edges too dark.
-    alpha = pixels.max(2, keepdims=True)
-    near = blur(pixels, 4)  # invisible pixels get the colour next to them, or else dark rims appear when the file is made small
-    pixels = np.where(alpha > .004, pixels[..., :3] / np.maximum(alpha, .004), near[..., :3] / np.maximum(near.max(2, keepdims=True), 1e-4))
-    picture = buffer(np.concatenate([np.clip(pixels, 0, 1), alpha], 2))
-    spec = picture.specmod()
-    spec.channelnames = ("R", "G", "B", "A")
-    spec.alpha_channel = 3
-    spec.attribute("oiio:UnassociatedAlpha", 1)
-    spec.attribute("Compression", f"webp:{quality}")
-    spec.attribute("webp:method", 6)
-    path = os.path.join(FOLDER, f"{name}.webp")
-    assert picture.write(path, oiio.UINT8), picture.geterror()
-    start.say(name, f"{picture.spec().width}x{picture.spec().height}", os.path.getsize(path) // 1024, "KB")
-
-
-def blur(pixels, size):
-    """A soft Gaussian blur. The edges are treated as dark."""
-    high, wide = pixels.shape[:2]
-    full = [-(-(n + int(size * 3)) // 64) * 64 for n in (high, wide)]  # multiples of 64 are fast
-    y, x = np.fft.fftfreq(full[0])[:, None], np.fft.rfftfreq(full[1])[None]
-    kernel = np.exp(-2 * (np.pi * size) ** 2 * (x * x + y * y))
-    out = [np.fft.irfft2(np.fft.rfft2(pixels[..., c], s=full) * kernel, s=full)[:high, :wide] for c in range(pixels.shape[2])]
-    return np.stack(out, 2)
-
-
-def brighter(pixels, power):
-    """The plain colours, not multiplied by alpha, and closer to white when power is more than 1."""
-    plain = np.clip(pixels[..., :3] / np.maximum(pixels[..., 3:4], .004), 0, 1)
-    return 1 - (1 - plain) ** np.array(power)
 
 
 def big(what):
@@ -83,9 +29,7 @@ def big(what):
 
 def under(pixels, unit):
     """Puts the sea behind the low picture for phones. It is half as large there, so that the bridge stays below the name of the page."""
-    sea = read(os.path.join(start.OUT, f"far_{sky}.png"))
-    wide, high = round(480 * unit), round(190 * unit)
-    sea = oiio.ImageBufAlgo.resize(buffer(sea), filtername="lanczos3", roi=oiio.ROI(0, wide, 0, high, 0, 1, 0, 4)).get_pixels(oiio.FLOAT)
+    sea = resize(read(os.path.join(start.OUT, f"far_{sky}.png")), round(480 * unit), round(190 * unit))
     sea = np.concatenate([sea[:, ::-1], sea, sea[:, ::-1]], 1)  # mirrored on both sides, for the widest screens
     back = np.zeros_like(pixels)
     left, top = round((320 - (214 + 500) * .5 - 480 + 240) * unit), round((247 - (247 - 40) * .5 - 92) * unit)

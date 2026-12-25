@@ -81,9 +81,10 @@ def building(lights):
         box("Post", (-.045, y - .045, 0), (.045, y + .045, CEILING), white, .008)
     for x in (1.141, 2.328, GLASS_END):
         box("Post", (x - .032, BACK - .033, 0), (x + .032, BACK + .033, top + .02), white, .006)  # ends inside the rail
-    box("Rail", (-.04, 0, top), (.04, BACK, CEILING), white, .006)
+    # The pieces on the left are 1 mm lower and higher, so that no two surfaces share one place in the corner
+    box("Rail", (-.04, 0, top + .001), (.04, BACK, CEILING), white, .006)
     box("Rail", (0, BACK - .035, top), (GLASS_END, BACK + .035, CEILING), white, .006)
-    box("Sill", (-.05, 0, sill - .02), (.075, BACK, sill + .022), white, .008)
+    box("Sill", (-.05, 0, sill - .019), (.075, BACK, sill + .021), white, .008)
     box("Sill", (0, BACK - .085, sill - .02), (GLASS_END, BACK + .04, sill + .022), white, .008)
     box("Low wall", (-.025, .06, .07), (.018, BACK, sill), blue, .003)
     box("Low wall", (0, BACK - .018, .07), (GLASS_END, BACK + .02, sill), blue, .003)
@@ -211,7 +212,7 @@ def shelves(lights):
         box("Board", (x0 - .02, front, z - .016), (x1 + .02, BACK - .035, z + .016), white, .004)
     for i in range(4):
         x = x0 + (x1 - x0) * i / 3
-        box("Board", (x - .016, front, z0 - .016), (x + .016, BACK - .035, z1 + .016), white, .004)
+        box("Board", (x - .016, front + .003, z0 - .012), (x + .016, BACK - .037, z1 + .012), white, .004)  # a little smaller, so that no two surfaces share one place
     if lights:
         strip = emission("Shelf light", "#fff0d6", 9 * lights)
         for z in heights[1:]:

@@ -56,6 +56,64 @@ class LoginPageTest extends TestCase
         }
     }
 
+    public function test_the_nurse_opens_the_view_inside_the_clinic(): void
+    {
+        // Her button stays hidden until login.js knows that the browser can draw the inside.
+        $this->get(route('login'))->assertOk()
+            ->assertSeeInOrder(['class="enter" aria-haspopup="dialog" hidden', 'Look inside', 'id="inside"', 'Back to log in'], false)
+            // Nothing of it loads before somebody presses her, so logging in stays fast.
+            ->assertDontSee('<script src="' . asset('js/pov.js'), false)
+            ->assertDontSee('<script src="' . asset('js/walk.js'), false)
+            ->assertDontSee('clinic/pov-', false);
+    }
+
+    public function test_every_place_inside_the_clinic_has_its_pictures(): void
+    {
+        preg_match_all('/data-place="(\w+)"/', $this->get(route('login'))->getContent(), $buttons);
+        $this->assertSame(['desk', 'chair', 'nurse', 'walk'], $buttons[1]);
+
+        $map = json_decode(file_get_contents(public_path('images/clinic/pov.json')), true);
+        $size = fn (string $picture) => array_slice(getimagesize(public_path("images/clinic/pov-{$picture}.webp")), 0, 2);
+
+        foreach (array_slice($buttons[1], 0, 3) as $place) {
+            foreach (['day', 'dusk', 'night'] as $sky) {
+                // The map says where the people who wave and blink belong, so it must fit these pictures.
+                $this->assertSame($map['size'], $size("{$place}-{$sky}"));
+                $this->assertSame($map[$place]['life'], $size("{$place}-{$sky}-life"));
+                [$width, $height] = $size("{$place}-{$sky}-small");
+                $this->assertSame($width, $height * 2);
+            }
+        }
+    }
+
+    public function test_you_can_walk_through_the_clinic_under_every_sky(): void
+    {
+        // Both kinds of files start with a list of what is in them: bytes for each number, numbers for each point, and points.
+        $read = function (string $name): array {
+            $bytes = gzdecode(file_get_contents(public_path("images/clinic/{$name}.bin")));
+
+            return json_decode(substr($bytes, 4, unpack('V', $bytes)[1]), true);
+        };
+        $clinic = $read('walk');
+        $this->assertSame($clinic['grid'][3] * $clinic['grid'][4], $clinic['lists']['walls'][2]);
+
+        foreach (['day', 'dusk', 'night'] as $sky) {
+            // Every point of the clinic and of each plant needs its light, or the colours end up in the wrong places.
+            $light = $read("walk-{$sky}")['lists'];
+            $this->assertSame($clinic['lists']['points'][2], $light['solid'][2]);
+            foreach ($clinic['plants'] as $i => $plant) {
+                $each = array_sum(array_column($plant['leaves'], 0)) + $plant['wood'];
+                $this->assertSame(count($plant['moves']) * $each, $light["plant{$i}"][2]);
+            }
+
+            $size = fn (string $picture) => array_slice(getimagesize(public_path("images/clinic/walk-{$sky}-{$picture}")), 0, 2);
+            $this->assertSame($clinic['map'], $size('map.webp'));
+            $this->assertSame([1024, 32], $size('tone.png'));
+            $this->assertSame([512, 512], $size('mirror.webp'));
+            $this->assertSame($size('far.webp')[0], 2 * $size('far-small.webp')[0]);
+        }
+    }
+
     public function test_the_intro_shows_both_logos_but_never_hides_an_error(): void
     {
         // The college first, then the clinic, and its script before the page itself.

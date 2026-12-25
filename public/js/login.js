@@ -1,8 +1,9 @@
-/* Login page: depth of the clinic scene, the nurse, wall clock, sky, Caps Lock warning,
+/* Login page: depth of the clinic scene, the nurse, wall clock, sky, the way inside (pov.js), Caps Lock warning,
    the login itself and Doctor Bear, who answers to a right or wrong password. */
 (() => {
     const side = document.querySelector('.auth-side');
     const nurse = side.querySelector('.nurse-head');
+    const inside = document.getElementById('inside');
     const calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
 
     /* Depth and the nurse's head: each frame moves part of the way to the target, and stops when it arrives */
@@ -33,6 +34,7 @@
     }
 
     addEventListener('pointermove', (event) => {
+        if (inside.open) return; // nobody sees this page now
         const face = nurse.getBoundingClientRect();
         const reach = (far) => Math.max(-1, Math.min(1, far / (face.width * 11 || 1)));
 
@@ -87,12 +89,10 @@
     /* The sky starts at the real time (login.blade.php). A click on the sun or the moon shows the next one. */
     const skies = ['day', 'dusk', 'night'];
     const orb = side.querySelector('.orb');
+    let wanted = side.dataset.sky;
     let changing = false;
 
-    orb.addEventListener('click', async () => {
-        if (changing) return;
-        changing = true;
-        const sky = skies[(skies.indexOf(side.dataset.sky) + 1) % skies.length];
+    async function showSky(sky, fade) {
         const inSky = (names) => names.replace(/-(day|dusk|night)(?=[-.])/g, `-${sky}`);
         const shown = [...side.querySelectorAll('.orb img, .stage img')].filter((picture) => picture.currentSrc);
         const loaded = (pictures) => Promise.allSettled(pictures.map((picture) => picture.decode()));
@@ -108,8 +108,43 @@
             }
             return loaded(shown);
         };
-        await (document.startViewTransition ? document.startViewTransition(change).updateCallbackDone : change()); // fades from one to the other
+        await (fade && document.startViewTransition ? document.startViewTransition(change).updateCallbackDone : change());
+    }
+
+    async function pickSky(sky, fade = false) {
+        wanted = sky;
+        if (changing) return;
+        changing = true;
+        while (side.dataset.sky !== wanted) await showSky(wanted, fade); // it can change again while the pictures load
         changing = false;
+    }
+
+    orb.addEventListener('click', () => {
+        if (!changing) pickSky(skies[(skies.indexOf(side.dataset.sky) + 1) % skies.length], true);
+    });
+
+    /* The nurse takes you inside the clinic. What that needs loads only when somebody points at her. */
+    const enter = side.querySelector('.enter');
+    const label = enter.querySelector('b');
+    let script = inside.dataset.script;
+    const load = () => import(script).catch((error) => {
+        script = `${inside.dataset.script}&again=${Date.now()}`; // a browser never asks twice for a script that did not load
+        throw error;
+    });
+
+    enter.hidden = !window.WebGL2RenderingContext;
+    for (const name of ['pointerenter', 'focus']) enter.addEventListener(name, () => load().catch(() => {}), { once: true });
+    enter.addEventListener('click', async () => {
+        if (side.classList.contains('is-entering')) return;
+        side.classList.add('is-entering'); // comes closer to her while it loads
+        label.textContent = 'Look inside';
+        try {
+            const { open } = await load();
+            await open(side, pickSky);
+        } catch {
+            side.classList.remove('is-entering');
+            label.textContent = 'It did not open';
+        }
     });
 
     /* Lights on and a waiting button while the server or Google answers */

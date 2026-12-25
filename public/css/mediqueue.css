@@ -568,6 +568,20 @@ a.tile:hover { border-color: var(--brand); background: var(--brand-soft); }
 .far { position: absolute; inset: 0; will-change: translate; }
 .orb, .far, .cloud-high { translate: calc(var(--look-x, 0) * 14px) calc(var(--look-y, 0) * 5px); }
 
+/* The nurse is a button that takes you inside (login.js). The stage first zooms in on her face. Its label stands at her desk. */
+.stage { transform-origin: 76% 37%; transition: scale .7s cubic-bezier(.2, .8, .2, 1); }
+.enter { position: absolute; left: calc(424 * var(--unit)); top: calc(140 * var(--unit)); display: grid; place-items: end center; width: calc(132 * var(--unit)); height: calc(214 * var(--unit)); padding: 0; border: 0; border-radius: 24px; background: none; pointer-events: auto; cursor: pointer; }
+.stage .enter :is(span, svg) { position: relative; top: 0; left: 0; }
+.stage .enter span { display: flex; align-items: center; gap: 6px; width: max-content; min-height: 36px; padding: 0 14px 0 11px; border-radius: 99px; background: #fff; color: var(--brand-dark); font-size: 14px; box-shadow: 0 6px 18px rgb(9 20 60 / 32%); transition: translate .2s, opacity .2s; }
+.stage .enter .icon { width: 19px; height: 19px; }
+.enter span::after { content: ""; position: absolute; inset: 0; border-radius: inherit; box-shadow: 0 0 0 2px #fff; animation: ring 3s 2s ease-out infinite backwards; }
+.enter b { font-weight: 650; }
+.enter:hover span { translate: 0 -3px; }
+.enter:focus-visible { outline-color: #fff; }
+.auth-side > :is(.brand, .auth-text) { transition: opacity .3s; }
+.is-entering > :is(.brand, .auth-text), .stage:is(.is-entering *) .enter span { opacity: 0; }
+.is-entering .stage { scale: 2.7; transition: scale .9s cubic-bezier(.6, 0, .9, .4); }
+
 /* Outside: clouds, traffic on the bridge, a boat and a plane that takes off behind the roof. translate is where they are without motion. */
 .cloud { --x: 0; animation: drift 170s linear infinite; }
 .cloud-a { --y: 84; --w: 120; translate: calc(66 * var(--unit)); animation-delay: -62s; }
@@ -589,6 +603,7 @@ a.tile:hover { border-color: var(--brand); background: var(--brand-soft); }
 /* The doctor takes 11 times two steps, and is back 20 seconds later. Each of his 220 moves goes with one picture, so his feet do not slide. */
 .stage .doctor { --x: 260; --y: 180; --w: 170; aspect-ratio: 170 / 320; object-position: 0 0; translate: calc(-390 * var(--unit)); animation: walk 33s -3.6s steps(220) infinite, legs 1.2s -3.6s steps(20, jump-none) infinite; }
 
+@keyframes ring { from { opacity: .9; transform: none; } 45%, to { opacity: 0; transform: scale(1.22, 1.6); } }
 @keyframes float { from { transform: translateX(-3%); } to { transform: translateX(5%); } }
 @keyframes drift { from { translate: calc(-620 * var(--unit)); } to { translate: calc(460 * var(--unit)); } }
 @keyframes cars { to { transform: translateX(var(--gap)); } }
@@ -765,6 +780,97 @@ body:has(> .is-leaving) .auth { animation: intro-arrive 1s cubic-bezier(.3, 0, .
 @keyframes intro-zoom { 15% { transform: scale(.94); } 60% { opacity: 1; } to { opacity: 0; transform: scale(7); } }
 @keyframes intro-open { 25% { --intro-hole: -20%; } to { --intro-hole: 100%; } }
 @keyframes intro-arrive { from { transform: scale(.88); } }
+
+/* Inside the clinic: the 360° view that opens behind the nurse (pov.js) --- */
+
+.pov { --glass: rgb(10 22 66 / 78%); --rim: inset 0 0 0 1px rgb(255 255 255 / 16%); width: 100%; height: 100%; max-width: none; max-height: none; margin: 0; padding: 0; border: 0; overflow: hidden; background: none; color: #fff; }
+.pov::backdrop { background: none; }
+html:has(.pov[open]) { overflow: hidden; } /* the page behind it does not scroll */
+.pov button { padding: 0; border: 0; background: none; font-weight: 600; cursor: pointer; }
+.pov :focus-visible { outline: 3px solid #fff; outline-offset: 3px; box-shadow: 0 0 0 3px var(--brand-deep); }
+
+/* It grows out of the picture on the login page. pov.js measures where that is. */
+.pov-world { position: absolute; inset: 0; overflow: hidden; background: #0d1b4c; opacity: 0; clip-path: inset(var(--from) round 24px); transition: opacity .45s, clip-path .75s cubic-bezier(.3, 0, .1, 1); cursor: grab; touch-action: none; user-select: none; -webkit-user-select: none; }
+.pov-world:active { cursor: grabbing; }
+.pov .pov-world:focus-visible { outline: 0; box-shadow: none; }
+.pov canvas { display: block; width: 100%; height: 100%; transition: opacity .22s; }
+.is-in .pov-world { opacity: 1; clip-path: inset(0 round 0px); }
+body:has(> .is-in) .scene { visibility: hidden; transition: visibility 0s .8s; } /* no work for a picture that nobody sees */
+body:has(> .is-in) .scene * { animation-play-state: paused; }
+
+/* The bars. While it loads there is only the way back. */
+.pov-top, .pov-places { position: absolute; display: flex; opacity: 0; visibility: hidden; transition: opacity .3s, visibility .3s; }
+.is-in :is(.pov-top, .pov-places), .is-waiting .pov-top { opacity: 1; visibility: visible; }
+.pov:not(.is-in) .pov-sky { visibility: hidden; }
+.pov-top { inset: 16px 16px auto; justify-content: space-between; pointer-events: none; }
+.pov-top button { pointer-events: auto; }
+.pov .pov-leave { display: flex; align-items: center; gap: 8px; min-height: 48px; padding: 0 20px 0 15px; border-radius: 99px; background: var(--glass); box-shadow: var(--rim); }
+.pov .pov-sky { width: 48px; height: 48px; padding: 8px; border-radius: 50%; background: var(--glass); box-shadow: var(--rim); }
+.pov-sky img { display: block; width: 100%; height: 100%; }
+.pov-top button:hover { background: rgb(10 22 66 / 92%); }
+.pov-places { bottom: 22px; left: 50%; gap: 4px; padding: 5px; border-radius: 99px; background: var(--glass); box-shadow: var(--rim); translate: -50%; }
+.pov .pov-places button { display: flex; align-items: center; gap: 8px; min-height: 44px; padding: 0 18px 0 14px; border-radius: 99px; white-space: nowrap; transition: background .2s, color .2s; }
+.pov .pov-places button:not([aria-pressed="true"]):hover { background: rgb(255 255 255 / 14%); }
+.pov .pov-places [aria-pressed="true"] { background: #fff; color: var(--brand-deep); }
+
+.pov-note { position: absolute; top: var(--middle-y); left: var(--middle-x); display: flex; align-items: center; gap: 8px; width: max-content; max-width: calc(100% - 32px); padding: 10px 18px; border-radius: 22px; background: var(--glass); font-weight: 600; translate: -50% -50%; opacity: 0; visibility: hidden; transition: opacity .3s, visibility .3s; pointer-events: none; }
+.pov-hint { top: 16px; left: 50%; min-height: 48px; translate: -50%; }
+.pov-hint .icon { width: 16px; height: 16px; }
+.pov-wait::before { content: ""; width: 18px; height: 18px; border: 3px solid rgb(255 255 255 / 35%); border-top-color: #fff; border-radius: 50%; animation: turn .8s linear infinite; }
+.is-in:not(.has-looked) .pov-hint, .is-waiting .pov-wait, .is-lost .pov-lost { opacity: 1; visibility: visible; }
+.is-in .pov-hint { transition-delay: 1.4s; }
+.has-looked .pov-hint { transition-delay: 0s; }
+
+/* In the picture: pov.js moves these along with what they belong to */
+.pov-person, .pov-way, .pov-says { position: absolute; top: 0; left: 0; }
+.pov-person { border-radius: 32px; }
+.pov-person::before { content: attr(aria-label); position: absolute; top: -40px; left: 50%; width: max-content; padding: 4px 12px; border-radius: 99px; background: var(--glass); font-size: 13px; translate: -50%; opacity: 0; transition: opacity .15s; }
+.pov-person:focus-visible::before { opacity: 1; }
+@media (hover: hover) { .pov-person:hover::before { opacity: 1; } } /* on a touch screen it would stay after a tap */
+.pov-way { display: grid; justify-items: center; gap: 7px; font-size: 13px; transform: translate(-50%, -26px); }
+.pov-way .icon { box-sizing: content-box; width: 24px; height: 24px; padding: 14px; border-radius: 50%; background: #fff; color: var(--brand); box-shadow: 0 8px 20px rgb(9 20 60 / 38%); transition: transform .2s; }
+.pov-way:hover .icon { transform: scale(1.1); }
+.pov-way::before { content: ""; position: absolute; top: 0; left: calc(50% - 26px); width: 52px; height: 52px; border-radius: 50%; box-shadow: 0 0 0 2px #fff; animation: ring 2.6s ease-out infinite; }
+.pov-way span { padding: 2px 11px; border-radius: 99px; background: var(--glass); white-space: nowrap; }
+.pov-says { z-index: 1; width: max-content; max-width: min(300px, 100vw - 24px); padding: 12px 16px; border-radius: 16px; background: #fff; color: var(--ink); font-weight: 600; line-height: 1.45; box-shadow: 0 10px 28px rgb(9 20 60 / 34%); pointer-events: none; opacity: 0; scale: .85; transform-origin: var(--tail, 50%) calc(100% + 10px); transition: opacity .2s, scale .3s cubic-bezier(.3, 1.5, .5, 1); }
+.pov-says::after { content: ""; position: absolute; top: calc(100% - 1px); left: var(--tail, 50%); border: solid transparent; border-width: 10px 9px 0; border-top-color: #fff; translate: -50%; }
+.pov-says.is-on { opacity: 1; scale: 1; }
+
+/* Walking: the ring on the ground where you go, how it works, and a round stick for your thumb on touch screens */
+.pov-ring { position: absolute; top: -13px; left: -30px; width: 60px; height: 26px; border: 4px solid #fff; border-radius: 50%; box-shadow: 0 0 12px rgb(9 20 60 / 45%); opacity: 0; transition: opacity .2s; pointer-events: none; }
+.pov-ring.is-on { opacity: .9; }
+.pov-how { top: auto; bottom: 88px; left: 50%; translate: -50%; }
+.pov-how kbd { padding: 1px 7px; border-radius: 6px; background: rgb(255 255 255 / 18%); font: inherit; }
+.is-in.is-walking:not(.has-walked) .pov-how { opacity: 1; visibility: visible; }
+.pov.is-walking .pov-hint { opacity: 0; visibility: hidden; transition-delay: 0s; }
+.pov-stick { display: none; position: absolute; bottom: 92px; left: 22px; width: 116px; height: 116px; border-radius: 50%; background: rgb(10 22 66 / 46%); box-shadow: var(--rim); touch-action: none; user-select: none; -webkit-user-select: none; }
+.pov-stick i { position: absolute; inset: 31px; border-radius: 50%; background: rgb(255 255 255 / 88%); box-shadow: 0 4px 12px rgb(9 20 60 / 40%); }
+.pov-how span:last-child { display: none; }
+@media (any-pointer: coarse) {
+    .is-in.is-walking .pov-stick { display: block; }
+    .pov-how span:first-child { display: none; }
+    .pov-how span:last-child { display: inline; }
+}
+
+/* Phones have no room for the hint at the top. Held sideways, the bar goes to the corner, because the round buttons need the middle. */
+@media (max-width: 680px) {
+    .pov-hint { top: auto; bottom: 134px; }
+    .pov-places { display: grid; grid-template-columns: repeat(3, auto); border-radius: 28px; }
+    .pov .pov-places [data-place="walk"] { grid-column: 1 / -1; justify-content: center; background: rgb(255 255 255 / 14%); }
+    .pov .pov-places [data-place="walk"][aria-pressed="true"] { background: #fff; }
+    .pov-stick { bottom: 142px; }
+    .pov-how { top: 76px; bottom: auto; }
+}
+@media (max-width: 680px), (max-height: 480px) {
+    .pov .pov-places button { padding: 0 12px; font-size: 14px; }
+    .pov-places .icon { display: none; }
+}
+@media (max-height: 480px) {
+    .pov-places { bottom: 12px; left: 12px; translate: none; }
+    .pov-hint { top: auto; right: 12px; bottom: 15px; left: auto; translate: none; }
+    .pov-stick { bottom: 78px; }
+    .pov-how { top: 16px; bottom: auto; }
+}
 
 /* Excuse letter: a sheet of paper on screen, one A4 page when printed ----- */
 
@@ -967,6 +1073,8 @@ body:has(.chatbot) .content { padding-bottom: 116px; } /* the button never cover
     .stage { --unit: calc(var(--banner) / 248); top: calc(-92 * var(--unit)); right: min(-40 * var(--unit), 100vw - 360px); bottom: auto; left: auto; translate: none; }
     .clinic { --x: -240; --y: 92; --w: 880; } /* the low picture for phones */
     .haze { --y: 142; min-height: calc(106 * var(--unit)); } /* lower than the moon */
+    .enter { height: calc(193 * var(--unit)); }
+    .stage .enter span { gap: 5px; min-height: 30px; padding: 0 11px 0 8px; font-size: 13px; }
     .orb { top: 9%; right: auto; left: max(194px, 54%); width: 26px; }
     .orb-cloud { display: none; }
     .auth-form { place-items: start center; padding: 24px 20px 40px; }

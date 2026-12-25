@@ -13,21 +13,6 @@ from cast import clinic_scene
 AREAS = {"clinic": (-460, 1100, -60, 500), "banner": (-240, 640, 92, 340), "far": (-500, 460, 40, 420)}
 
 
-def only_glow(path):
-    """Renders once more with nothing but the things that shine by themselves. finish.py makes the soft glow around lamps from it."""
-    for obj in bpy.data.objects:
-        if obj.type == "LIGHT" or obj.name == "Canopy end":
-            obj.hide_render = True
-    for node in scene.world.node_tree.nodes:
-        if node.type == "BACKGROUND":
-            node.inputs["Strength"].default_value = 0
-    engine, render = scene.cycles, scene.render
-    engine.samples, engine.use_denoising, engine.max_bounces, engine.use_adaptive_sampling = 12, False, 0, False
-    render.image_settings.file_format, render.image_settings.color_mode, render.image_settings.color_depth = "OPEN_EXR", "RGBA", "16"
-    render.filepath = path
-    bpy.ops.render.render(write_still=True)
-
-
 if what == "far":
     import far
     stage.light(scene, sky, far=True)
@@ -56,5 +41,5 @@ start.cycles(scene, round((area[1] - area[0]) * scale), round((area[3] - area[2]
 scene.render.filepath = os.path.join(start.OUT, name + ".png")
 bpy.ops.render.render(write_still=True)
 start.say("rendered")
-only_glow(os.path.join(start.OUT, name + "_glow.exr"))
+stage.only_glow(scene, os.path.join(start.OUT, name + "_glow.exr"))
 start.say("glow rendered")

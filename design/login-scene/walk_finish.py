@@ -1,0 +1,453 @@
+"""Makes the files for the clinic that you can walk through, from what walk.py left in out/: walk_finish.py sky...
+walk.bin has the shapes and where the walls are, and walk-<sky>.bin the light of every point. Both are packed with gzip.
+Pictures: walk-<sky>-map.webp is the light on flat faces, -far.webp the sky and the sea, -mirror.webp what shiny things reflect, and -tone.png the colours of light."""
+import os, sys
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import start
+skies = start.ARGS
+start.begin("walk_finish_" + "_".join(skies))
+import gzip
+import json
+import shutil
+import bpy
+import numpy as np
+from dome import backdrop
+from lib import rgb
+from people import CREAM
+from paint import FOLDER, buffer, read, resize, save
+
+shapes = np.load(os.path.join(start.OUT, "walk_shapes.npz"))
+facts = json.load(open(os.path.join(start.OUT, "walk_shapes.json")))
+kinds = facts["materials"]
+WIDE, HIGH = facts["map"]
+
+
+# Packing: every column is saved as steps from one value to the next, and the low and the high bytes apart. gzip likes that. -----------
+
+class Pack:
+    def __init__(self):
+        self.lists, self.data = {}, []
+
+    def add(self, name, values):
+        values = np.asarray(values)
+        values = values.reshape(len(values), -1)
+        size = values.dtype.itemsize
+        self.lists[name] = [size, values.shape[1], len(values)]
+        for column in values.T:
+            steps = np.diff(column.astype(np.int64), prepend=0)
+            if size == 4:
+                steps = np.where(steps < 0, -2 * steps - 1, 2 * steps)
+            steps = steps.astype(np.uint64)
+            for byte in range(size):
+                self.data.append(((steps >> np.uint64(8 * byte)) & np.uint64(255)).astype(np.uint8).tobytes())
+
+    def save(self, name, **more):
+        head = json.dumps({"lists": self.lists, **more}, separators=(",", ":"), default=float).encode()
+        path = os.path.join(FOLDER, name + ".bin")
+        with open(path, "wb") as file:
+            file.write(gzip.compress(len(head).to_bytes(4, "little") + head + b"".join(self.data), 9, mtime=0))
+        start.say(name, os.path.getsize(path) // 1024, "KB")
+
+
+def octa(n):
+    """A direction in two bytes."""
+    n = n / np.maximum(np.abs(n).sum(1, keepdims=True), 1e-9)
+    x, y = n[:, 0], n[:, 1]
+    low = n[:, 2] < 0
+    x, y = np.where(low, (1 - np.abs(y)) * np.where(x >= 0, 1, -1), x), np.where(low, (1 - np.abs(x)) * np.where(y >= 0, 1, -1), y)
+    return np.round(np.stack([x, y], 1) * 127 + 128).astype(np.uint8)
+
+
+def shine(gloss):
+    return np.clip(np.round(np.asarray(gloss) * (400, 255)), 0, 255).astype(np.uint8)
+
+
+def boxed(points):
+    """Points as whole numbers in a box."""
+    low, size = points.min(0), np.maximum(np.ptp(points, 0), 1e-4)
+    return np.round((points - low) / size * 65535).astype(np.uint16), [*low.tolist(), *size.tolist()]
+
+
+def sort_near(points, triangles, group):
+    """Triangles that are close together follow each other, and the points come in the order in which they are used."""
+    middle = points[triangles].mean(1)
+    cell = ((middle - middle.min(0)) / max(np.ptp(middle, 0).max(), 1e-6) * 1023).astype(np.int64)
+    code = sum(((cell[:, axis] >> bit) & 1) << (3 * bit + axis) for bit in range(10) for axis in range(3))
+    triangles = triangles[np.lexsort((code, group[triangles[:, 0]]))]
+    used, first = np.unique(triangles.ravel(), return_index=True)
+    order = used[np.argsort(first)]
+    place = np.zeros(len(points), np.int64)
+    place[order] = np.arange(len(order))
+    return order, place[triangles]
+
+
+pack, orders = Pack(), []
+gloss = shine([m["gloss"] for m in kinds])
+points, faces, parts, count, corners = [], [], [], 0, 0
+
+
+TONES = np.array([rgb(c)[:3] for c in ("#3f9355", "#e8b923", "#db7f42", "#7a69b8")])
+
+
+def cloth(name):
+    """What is woven into the uniform, like in people.py: its colour in every point, and the same without the trim, which the page draws."""
+    material, notes = np.array([m["name"].split(".")[0] == "Uniform" for m in kinds])[shapes[name + ".material"]], shapes[name + ".notes"]
+    _, trim, along, seam, _ = notes.T
+    plain = np.where(material[:, None], np.array(rgb(CREAM)[:3]) * (1 - seam[:, None] * (1 - np.array((.50, .44, .38)))), 1)
+    part = along / .019
+    on = material & (trim > np.abs((part - np.floor(part)) * 2 - 1) * .55 + .03)
+    return np.where(on[:, None], TONES[np.floor(part).astype(int) % 4], plain), plain, np.stack([np.where(material, trim, 0), np.where(material, along + 1, 0) / 2], 1)
+
+
+def round_eyes(name, pivots, p, n, material, extra, triangles, woven):
+    """Smooth eyeballs instead of the simple ones. Their light comes from the old points, and is the same all over."""
+    eye = np.array([m["name"] == "Eye" for m in kinds])[material]
+    source, triangles = np.arange(len(p)), triangles[~eye[triangles].any(1)]
+    for i in range(2):
+        old = np.flatnonzero(eye & (extra[:, 0] == 2 + i))
+        middle = np.array(pivots[f"eye {i}"])
+        size = np.linalg.norm(p[old] - middle, axis=1).max()
+        away, around = (a.ravel() for a in np.meshgrid(np.radians(np.linspace(0, 105, 13)), np.linspace(0, 2 * np.pi, 25), indexing="ij"))
+        way = np.stack([np.sin(away) * np.cos(around), -np.cos(away), np.sin(away) * np.sin(around)], 1)
+        a = (np.arange(12)[:, None] * 25 + np.arange(24)).ravel()
+        triangles = np.concatenate([triangles, np.concatenate([np.stack([a, a + 1, a + 25], 1), np.stack([a + 1, a + 26, a + 25], 1)]) + len(p)])
+        same = np.full(len(way), old[0])
+        p, n, source = np.concatenate([p, middle + way * size]), np.concatenate([n, way]), np.concatenate([source, source[same]])
+        both = extra[same].copy()
+        both[:, 1:] = 255, 0
+        material, extra, woven, eye = np.concatenate([material, material[same]]), np.concatenate([extra, both]), np.concatenate([woven, woven[same]]), np.concatenate([eye, eye[same]])
+    return p, n, material, extra, triangles, woven, source
+
+
+def solid(name, first, **more):
+    """One group of shapes in the big list. The page draws it with one call."""
+    global count, corners
+    p, n, material, extra, triangles = (shapes[f"{name}.{k}"] for k in ("points", "normals", "material", "extra", "triangles"))
+    woven, source = cloth(name)[2], np.arange(len(p))
+    if "pivots" in more:
+        p, n, material, extra, triangles, woven, source = round_eyes(name, more["pivots"], p, n, material, extra, triangles, woven)
+    order, triangles = sort_near(p, triangles, extra[:, 2])
+    group = extra[order, 2][triangles[:, 0]]
+    whole, box = boxed(p[order])
+    points.append((whole, octa(n[order]), gloss[material[order]], extra[order, :2].astype(np.uint8), np.round(np.clip(woven[order], 0, 1) * 65535).astype(np.uint16)))
+    faces.append(triangles + count)
+    parts.append(dict(name=name.split(" ", 1)[1], box=box, first=corners, counts=[int((group == g).sum()) * 3 for g in range(3)], **more))
+    orders.append(first + source[order])
+    count += len(order)
+    corners += triangles.size
+
+
+for pile in facts["piles"]:
+    solid(pile["name"], pile["first"])
+for who, person in facts["people"].items():
+    solid("person " + who, person["first"], place=person["place"], turn=person["turn"], pivots=person["pivots"], scale=person["scale"], person=who)
+for i, name in enumerate(("points", "normals", "shine", "bones", "cloth")):
+    pack.add(name, np.concatenate([p[i] for p in points]))
+pack.add("faces", np.concatenate(faces).astype(np.uint32).reshape(-1))
+
+plants = []
+for n, (label, plant) in enumerate(facts["plants"].items()):
+    name = "plant " + label
+    leaf_points = [shapes[f"{name}.leaf{i}"].reshape(-1, 3) for i in range(len(plant["leaves"]))]
+    leaf_normals = [np.repeat(shapes[f"{name}.leafnormal{i}"], leaf["each"], 0) for i, leaf in enumerate(plant["leaves"])]
+    leaf_shine = [np.repeat(gloss[[leaf["material"]]], leaf["count"] * leaf["each"], 0) for leaf in plant["leaves"]]
+    leaves, at = [], 0
+    for leaf in plant["leaves"]:
+        fan = np.array([(0, 1, 2), (0, 2, 3)] if leaf["each"] == 4 else [(0, 1, 3), (0, 3, 2), (2, 3, 4)])
+        leaves.append((np.arange(leaf["count"])[:, None, None] * leaf["each"] + fan + at).reshape(-1, 3))
+        at += leaf["count"] * leaf["each"]
+    order, triangles = sort_near(shapes[name + ".points"], shapes[name + ".triangles"], shapes[name + ".extra"][:, 2])
+    whole, box = boxed(np.concatenate([*leaf_points, shapes[name + ".points"][order]]))
+    pack.add(f"plant{n}.points", whole)
+    pack.add(f"plant{n}.normals", octa(np.concatenate([*leaf_normals, shapes[name + ".normals"][order]])))
+    pack.add(f"plant{n}.shine", np.concatenate([*leaf_shine, gloss[shapes[name + ".material"][order]]]))
+    pack.add(f"plant{n}.faces", np.concatenate([triangles + at, *leaves]).astype(np.uint32).reshape(-1))  # the wood first, so that a tree far away can leave out leaves
+    plants.append(dict(box=box, leaves=[[leaf["count"], leaf["each"]] for leaf in plant["leaves"]], wood=len(order), woodCorners=int(triangles.size), moves=np.array(plant["moves"]).transpose(0, 2, 1).reshape(-1, 16).round(4).tolist(), order=order, first=plant["first"]))
+
+
+# Flat faces ------------------------------------------------------------------------------------------
+
+lights = {sky: np.load(os.path.join(start.OUT, f"walk_light_{sky}.npz")) for sky in skies}
+first_light = np.maximum.reduce([lights[sky]["map"] for sky in skies])
+for sky in skies:
+    assert np.allclose(lights[sky]["check"], lights[skies[0]]["check"], atol=1e-3), "the skies have different shapes"
+
+
+def inside_of(chart):
+    """The pixels of a chart that lie on its face."""
+    w, h = chart["size"]
+    if "polygon" not in chart:
+        return np.ones((h, w), bool)
+    x, y = np.meshgrid((np.arange(w) + .5) / w * chart["wide"], (np.arange(h) + .5) / h * chart["high"])
+    ring, on = np.array(chart["polygon"]), np.ones((h, w), bool)
+    if np.sum(ring[:, 0] * np.roll(ring[:, 1], -1) - ring[:, 1] * np.roll(ring[:, 0], -1)) < 0:
+        ring = ring[::-1]
+    for a, b in zip(ring, np.roll(ring, -1, 0)):
+        on &= (b[0] - a[0]) * (y - a[1]) - (b[1] - a[1]) * (x - a[0]) > -1e-4
+    return on
+
+
+def cut(picture, chart):
+    (w, h), (x, y) = chart["size"], chart["at"]
+    return picture[y:y + w, x:x + h].transpose(1, 0, 2) if chart["turned"] else picture[y:y + h, x:x + w]
+
+
+flats = {True: [], False: []}
+for i, chart in enumerate(facts["charts"]):
+    chart["on"] = inside_of(chart)
+    chart["seen"] = bool(chart["on"].any()) and float(cut(first_light, chart)[chart["on"]].max()) > .004  # the others lie against something
+    if not chart["seen"]:
+        continue
+    u, v, corner = (np.array(chart[k]) for k in ("u", "v", "corner"))
+    if "polygon" in chart:
+        ring = np.array(chart["polygon"])
+        p = corner + ring[:, :1] * u + ring[:, 1:] * v
+        n = np.repeat(np.cross(u, v)[None], len(ring), 0)
+        tris = np.array([(0, k, k + 1) for k in range(1, len(ring) - 1)])
+        a, b = ring.T
+    else:
+        p, n, quads = (shapes[f"chart {i}.{k}"] for k in ("points", "normals", "faces"))
+        tris = quads[:, [0, 1, 2, 0, 2, 3]].reshape(-1, 3)
+        a, b = p[:, 0] - corner[0], p[:, 1]
+    (w, h), (x, y) = chart["size"], chart["at"]
+    a, b = a / chart["wide"] * w, b / chart["high"] * h
+    uv = np.stack([x + b, y + a] if chart["turned"] else [x + a, y + b], 1)
+    tint = np.clip(np.array(chart["tint"]), 0, 1) ** (1 / 2.2) * 255
+    close = p[:, 0].min() > -1 and p[:, 0].max() < 13.2 and p[:, 1].min() > -1 and p[:, 1].max() < 4
+    flats[close].append((p, n, uv, np.repeat([[*tint, chart["kind"]]], len(p), 0), np.repeat(shine(chart["shine"])[None], len(p), 0), tris))
+flat_parts, columns, tris_all, at, corner_at = [], [], [], 0, 0
+for close, items in flats.items():
+    p = np.concatenate([i[0] for i in items])
+    whole, box = boxed(p)
+    columns.append((whole, octa(np.concatenate([i[1] for i in items])), np.round(np.concatenate([i[2] for i in items]) * 16).astype(np.uint16), np.round(np.concatenate([i[3] for i in items])).astype(np.uint8), np.concatenate([i[4] for i in items])))
+    tris = []
+    for item in items:
+        tris.append(item[5] + at)
+        at += len(item[0])
+    tris = np.concatenate(tris)
+    tris_all.append(tris)
+    flat_parts.append(dict(box=box, first=corner_at, count=int(tris.size)))
+    corner_at += tris.size
+for i, name in enumerate(("points", "normals", "uv", "tint", "shine")):
+    pack.add("flat." + name, np.concatenate([c[i] for c in columns]))
+pack.add("flat.faces", np.concatenate(tris_all).astype(np.uint32).reshape(-1))
+start.say("flat faces", sum(c["seen"] for c in facts["charts"]), "of", len(facts["charts"]), "all points", count, "corners", corners)
+
+
+# Where you can walk: how far every spot is from the next wall, in steps of 2 cm -------------------------------------------
+
+X0, Y0, CELL, NX, NY = -30.0, -31.0, .1, 560, 438
+blocked = np.zeros((NY, NX), bool)
+
+
+def block(p, triangles, low=.16, high=1.55):
+    """Marks what stands in the way between the knees and the head."""
+    a, b, c = (p[triangles[:, i]] for i in range(3))
+    keep = (np.minimum(np.minimum(a, b), c)[:, 2] < high) & (np.maximum(np.maximum(a, b), c)[:, 2] > low)
+    a, b, c = a[keep], b[keep], c[keep]
+    longest = np.max([np.linalg.norm(b - a, axis=1), np.linalg.norm(c - b, axis=1), np.linalg.norm(a - c, axis=1)], 0)
+    for steps in (1, 2, 4, 8, 16, 32, 64, 128, 256, 512, 1024):
+        few = (np.ceil(longest / .07) <= steps) & (np.ceil(longest / .07) > steps // 2 if steps > 1 else True)
+        for k in np.flatnonzero(few) if steps > 32 else [few] if few.any() else []:
+            s, t = np.meshgrid(np.linspace(0, 1, steps + 1), np.linspace(0, 1, steps + 1))
+            on = s + t <= 1.0001
+            s, t = s[on][:, None, None], t[on][:, None, None]
+            q = (np.atleast_2d(a[k]) * (1 - s - t) + np.atleast_2d(b[k]) * s + np.atleast_2d(c[k]) * t).reshape(-1, 3)
+            q = q[(q[:, 2] > low) & (q[:, 2] < high)]
+            x, y = ((q[:, 0] - X0) / CELL).astype(int), ((q[:, 1] - Y0) / CELL).astype(int)
+            fits = (x >= 0) & (y >= 0) & (x < NX) & (y < NY)
+            blocked[y[fits], x[fits]] = True
+
+
+for pile in facts["piles"]:
+    block(shapes[pile["name"] + ".points"], shapes[pile["name"] + ".triangles"])
+for close, items in flats.items():
+    for p, n, _, tint, _, tris in items:
+        if tint[0, 3] not in (1, 2, 3, 4):
+            block(p, tris)
+for label, plant in facts["plants"].items():
+    for move in np.array(plant["moves"]):
+        p = shapes[f"plant {label}.points"]
+        block(p @ move[:3, :3].T + move[:3, 3], shapes[f"plant {label}.triangles"])
+for who in ("nurse", "student", "waiting"):
+    person = facts["people"][who]
+    turn = np.radians(person["turn"])
+    p = shapes[f"person {who}.points"] @ np.array(((np.cos(turn), -np.sin(turn), 0), (np.sin(turn), np.cos(turn), 0), (0, 0, 1))).T + person["place"]
+    block(p, shapes[f"person {who}.triangles"])
+ys, xs = np.mgrid[0:NY, 0:NX]
+wx, wy = X0 + (xs + .5) * CELL, Y0 + (ys + .5) * CELL
+shore = 10.1 + .55 * np.sin(wx * .31 + .6) + .28 * np.sin(wx * .83) + .10 * np.sin(wx * 2.1)
+blocked |= (wy > shore + .45) | (wx > 12.4) & (wx < 12.6) & (wy > 0) & (wy < 3.1) | (wx > 9.4) & (wx < 12.5) & (wy > 0) & (wy < 3.1)
+blocked[[0, -1]] = blocked[:, [0, -1]] = True
+near_x, near_y = np.where(blocked, xs, -9999), np.where(blocked, ys, -9999)
+for step in (256, 128, 64, 32, 16, 8, 4, 2, 1, 1):
+    for dx, dy in ((-1, -1), (0, -1), (1, -1), (-1, 0), (1, 0), (-1, 1), (0, 1), (1, 1)):
+        sx, sy = np.clip(xs + dx * step, 0, NX - 1), np.clip(ys + dy * step, 0, NY - 1)
+        tx, ty = near_x[sy, sx], near_y[sy, sx]
+        better = (tx - xs) ** 2 + (ty - ys) ** 2 < (near_x - xs) ** 2 + (near_y - ys) ** 2
+        near_x, near_y = np.where(better, tx, near_x), np.where(better, ty, near_y)
+far = np.hypot(near_x - xs, near_y - ys) * CELL
+pack.add("walls", np.clip(np.round(far / .02), 0, 255).astype(np.uint8).reshape(-1))
+start.say("walls", round(float((far > .28).mean()), 2), "free")
+
+lamps = [[x, y, 2.66, .30] for x in (.95, 2.05, 3.15, 4.25, 5.35, 6.45, 7.55, 8.65) for y in (.75, 2.05)] + [[x, y, 3.155, .9] for x, y in ((-10.0, -6.55), (-1.6, -6.55), (12.6, -6.55), (-20, -6.55), (-31, -6.55), (24, -6.55), (3.45, -14.5), (7.55, -21.5))]
+pack.save("walk", parts=parts, flats=flat_parts, plants=[{k: v for k, v in p.items() if k not in ("order", "first")} for p in plants], map=[WIDE, HIGH], grid=[X0, Y0, CELL, NX, NY], air=[facts["air"][0], len(facts["air"])], lamps=lamps)
+
+
+# The light of every sky -----------------------------------------------------------------------------------
+
+def shared(colour):
+    """Light in four bytes: red, green and blue, and how bright all three are."""
+    colour = np.maximum(np.nan_to_num(colour), 0)
+    power = np.clip(np.ceil(np.log2(np.maximum(colour.max(1), 1e-3))), -9, 6)
+    return np.concatenate([np.round(np.minimum(colour / 2 ** power[:, None], 1) * 255), power[:, None] + 128], 1).astype(np.uint8)
+
+
+def clean(picture):
+    """Takes the grain out of the light map. Blender can do that for a render, so this renders a picture of it."""
+    high, wide = picture.shape[:2]
+    scene = bpy.context.scene
+    start.cycles(scene, wide, high, 1)
+    scene.cycles.denoising_input_passes, scene.cycles.pixel_filter_type = "RGB", "BOX"
+    scene.view_settings.view_transform = "Raw"
+    settings = scene.render.image_settings
+    settings.file_format, settings.color_mode, settings.color_depth = "OPEN_EXR", "RGB", "32"
+    image = bpy.data.images.new("map", wide, high, float_buffer=True, is_data=True)
+    image.pixels.foreach_set(np.concatenate([picture, np.ones((high, wide, 1), np.float32)], 2).astype(np.float32).ravel())
+    material = bpy.data.materials.new("map")
+    tree = material.node_tree
+    tree.nodes.clear()
+    paint, light, out = (tree.nodes.new("ShaderNode" + kind) for kind in ("TexImage", "Emission", "OutputMaterial"))
+    paint.image, paint.interpolation = image, "Closest"
+    tree.links.new(paint.outputs[0], light.inputs[0])
+    tree.links.new(light.outputs[0], out.inputs[0])
+    data = bpy.data.meshes.new("map")
+    data.from_pydata([(0, 0, 0), (1, 0, 0), (1, high / wide, 0), (0, high / wide, 0)], [], [(0, 1, 2, 3)])
+    data.uv_layers.new(name="uv").data.foreach_set("uv", [0, 0, 1, 0, 1, 1, 0, 1])
+    data.materials.append(material)
+    camera = bpy.data.cameras.new("map")
+    camera.type, camera.ortho_scale = "ORTHO", 1
+    objects = [bpy.data.objects.new("map", thing) for thing in (data, camera)]
+    for obj in objects:
+        scene.collection.objects.link(obj)
+    objects[1].location, scene.camera = (.5, high / wide / 2, 1), objects[1]
+    scene.render.filepath = os.path.join(start.OUT, "walk_clean.exr")
+    bpy.ops.render.render(write_still=True)
+    for obj in objects:
+        bpy.data.objects.remove(obj)
+    return read(scene.render.filepath)[::-1, :, :3].copy()  # Blender starts at the bottom
+
+
+def calm(name, colour):
+    """Takes the grain out: every point gets a little from its neighbours in the same colour, and dark specks get all of it."""
+    triangles, material = shapes[name + ".triangles"], shapes[name + ".material"]
+    woven, plain, _ = cloth(name)
+    colour = colour / woven
+    normals = shapes[name + ".normals"]
+    pairs = np.concatenate([triangles[:, [0, 1]], triangles[:, [1, 2]], triangles[:, [2, 0]]])
+    pairs = np.concatenate([pairs, pairs[:, ::-1]])
+    pairs = pairs[(material[pairs[:, 0]] == material[pairs[:, 1]]) & ((normals[pairs[:, 0]] * normals[pairs[:, 1]]).sum(1) > .6)]
+    paint = np.where(plain[:, 0] < 1, 3, np.maximum(np.array([m["colour"] for m in kinds])[material].sum(1), .05))
+    lit = colour.sum(1) / paint
+    dark = lit < .03 * np.median(lit[lit > 1e-4])  # inside something else: the light comes from the next point that you can see
+    for _ in range(14):
+        new = dark[pairs[:, 0]] & ~dark[pairs[:, 1]]
+        total, n = np.zeros_like(colour), np.zeros(len(colour))
+        np.add.at(total, pairs[new, 0], colour[pairs[new, 1]])
+        np.add.at(n, pairs[new, 0], 1)
+        colour = np.where(n[:, None] > 0, total / np.maximum(n, 1)[:, None], colour)
+        dark &= n == 0
+    for one in np.unique(material):  # an eye is the same white all over
+        if kinds[one]["name"] == "Eye":
+            on = (material == one) & ~dark
+            colour[material == one] = colour[on][colour[on].sum(1) >= np.median(colour[on].sum(1))].mean(0)
+    patterned = np.array([m["name"].split(".")[0] == "Lace" for m in kinds])[material]
+    for share in (.6, .6, .5, .5, .35):
+        total, n = np.zeros_like(colour), np.zeros(len(colour))
+        np.add.at(total, pairs[:, 0], colour[pairs[:, 1]])
+        np.add.at(n, pairs[:, 0], 1)
+        mean = np.where(n[:, None] > 0, total / np.maximum(n, 1)[:, None], colour)
+        amount = np.where(colour.sum(1) < mean.sum(1) * .4, 1, np.where(patterned, 0, share))[:, None]
+        colour = colour * (1 - amount) + mean * amount
+    for one in np.unique(material):  # the windows of the school get at least the light of its walls
+        if kinds[one]["name"] == "School window":
+            white = np.array([m["name"] == "School white" for m in kinds])[material]
+            wall = np.median((colour[white] / kinds[material[white][0]]["colour"]), 0)
+            colour[material == one] = np.maximum(colour[material == one], wall * kinds[one]["colour"])
+    return colour * plain
+
+
+K = 32
+for sky in skies:
+    samples, picture = lights[sky]["samples"].reshape(-1, 3), lights[sky]["map"].copy()
+    light = Pack()
+    done = samples.copy()
+    for name, first in [(p["name"], p["first"]) for p in facts["piles"]] + [("person " + who, p["first"]) for who, p in facts["people"].items()]:
+        n = len(shapes[name + ".points"])
+        done[first:first + n] = calm(name, samples[first:first + n])
+    light.add("solid", shared(done[np.concatenate(orders)]))
+    for n, (plant, fact) in enumerate(zip(plants, facts["plants"].items())):
+        few = sum(c for c, _ in plant["leaves"])
+        middles = np.concatenate([shapes[f"plant {fact[0]}.leaf{i}"].reshape(c, each, 3).mean(1) for i, (c, each) in enumerate(plant["leaves"])])
+        _, spot = np.unique(np.floor(middles / .22).astype(int), axis=0, return_inverse=True)
+        spot = spot.reshape(-1)
+        for first in plant["first"]:  # leaves that are close together share some of their light
+            own = samples[first:first + few]
+            mean = np.stack([np.bincount(spot, own[:, i]) for i in range(3)], 1) / np.bincount(spot)[:, None]
+            samples[first:first + few] = own * .5 + mean[spot] * .5
+        light.add(f"plant{n}", shared(np.concatenate([samples[np.concatenate([np.arange(first, first + few), first + few + plant["order"]])] for first in plant["first"]])))
+    air = samples[facts["air_first"]:facts["air_first"] + len(facts["air"]) * 6]
+    light.add("air", shared(air))
+
+    top = float(np.clip(np.percentile(picture, 99.9), 1.5, 24))
+    for chart in facts["charts"]:
+        if not chart["seen"]:
+            continue
+        part, on = cut(picture, chart).copy(), chart["on"].copy()
+        while not on.all():  # pixels beside the face get the light of the next one on it
+            total, n = np.zeros_like(part), np.zeros(on.shape)
+            for dy, dx in ((0, 1), (0, -1), (1, 0), (-1, 0)):
+                moved, there = np.roll(part, (dy, dx), (0, 1)), np.roll(on, (dy, dx), (0, 1))
+                total += moved * there[..., None]
+                n += there
+            new = ~on & (n > 0)
+            part[new] = (total / np.maximum(n, 1)[..., None])[new]
+            on |= new
+        part = np.pad(part, ((1, 1), (1, 1), (0, 0)), "edge")
+        if chart["turned"]:
+            part = part.transpose(1, 0, 2)
+        x, y = chart["at"]
+        picture[y - 1:y - 1 + part.shape[0], x - 1:x - 1 + part.shape[1]] = part
+    noisy, picture = picture, clean(np.clip(picture, 0, top * 2))
+    for chart in facts["charts"]:  # the edges again, because the cleaning mixes them with their neighbours
+        if chart["seen"]:
+            (w, h), (x, y) = chart["size"], chart["at"]
+            w, h = (h, w) if chart["turned"] else (w, h)
+            part = picture[y:y + h, x:x + w]
+            if min(w, h) < 6:  # too narrow for that. Here every pixel gets the middle light of what is around it on the long side.
+                part = noisy[y:y + h, x:x + w]
+                axis = 0 if h > w else 1
+                line = np.sort(part, 1 - axis).mean(1 - axis) if min(w, h) < 3 else np.median(part, 1 - axis)
+                reach = min(6, len(line) // 2)
+                wide = np.pad(line, ((reach, reach), (0, 0)), "edge")
+                line = np.median(np.stack([wide[k:k + len(line)] for k in range(2 * reach + 1)]), 0)
+                wide = np.pad(line, ((3, 3), (0, 0)), "edge")
+                line = np.mean([wide[k:k + len(line)] for k in range(7)], 0)
+                part = np.broadcast_to(line[:, None] if axis == 0 else line[None], part.shape)
+            picture[y - 1:y + h + 1, x - 1:x + w + 1] = np.pad(part, ((1, 1), (1, 1), (0, 0)), "edge")
+    save(f"walk-{sky}-map", buffer(np.log2(1 + np.clip(picture, 0, top) * K) / np.log2(1 + top * K)), 90)
+
+    back = backdrop(sky)
+    rows = round(back.shape[0] * 118 / 180)  # below that is only the beach
+    save(f"walk-{sky}-far", buffer(np.clip(back[:rows], 0, 1)), 82)
+    small = resize(back, 2560, 1280)
+    save(f"walk-{sky}-far-small", buffer(np.clip(small[:round(1280 * 118 / 180)], 0, 1)), 80)
+    behind = np.maximum(resize(back, 512, 256), 0) ** 2.2 * {"day": 1.1, "dusk": .9, "night": .8}[sky]
+    both = []
+    for where in ("in", "out"):
+        mirror = read(os.path.join(start.OUT, f"walk_mirror_{sky}_{where}.exr"))
+        both.append(mirror[..., :3] + np.maximum(behind, 0) * (1 - mirror[..., 3:4]))
+    save(f"walk-{sky}-mirror", buffer(np.log2(1 + np.clip(np.concatenate(both), 0, 16) * K) / np.log2(1 + 16 * K)), 88)
+    shutil.copyfile(os.path.join(start.OUT, f"walk_tone_{sky}.png"), os.path.join(FOLDER, f"walk-{sky}-tone.png"))
+    light.save(f"walk-{sky}", top=top)
+start.say("done")

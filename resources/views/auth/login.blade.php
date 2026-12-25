@@ -14,6 +14,7 @@
         $time >= '05:00' && $time < '18:30' => 'dusk',
         default => 'night',
     };
+    $version = max(array_map('filemtime', glob(public_path('images/clinic/*.webp')))); // of the pictures of the clinic
 @endphp
 
 @section('body')
@@ -81,6 +82,8 @@
         </div>
     </main>
 </div>
+
+@include('partials.clinic-inside')
 
 <dialog class="dialog" id="passwordHelp" aria-labelledby="passwordHelpTitle">
     <h2 id="passwordHelpTitle">Forgot your password?</h2>
