@@ -122,6 +122,13 @@ const SHADERS = {
             colour = vec4(tone(shiny(paint * light, at, normalize(normal), gloss, dot(light, vec3(.8)) + .1)), 1);
         }`],
 
+    /* The screen of the monitor at the desk: white, with an opening for the login page that lies behind the canvas (pov.js) */
+    monitor: [`#version 300 es
+        layout(location = 0) in vec2 point; uniform mat4 clip; uniform vec3 middle, right, up; uniform vec2 half_; out vec2 spot;
+        void main() { spot = point * half_; gl_Position = clip * vec4(middle + right * spot.x + up * spot.y, 1); }`, `#version 300 es
+        precision highp float; in vec2 spot; out vec4 colour; uniform vec2 page; uniform float lit;
+        void main() { colour = vec4(all(lessThanEqual(abs(spot), page)) ? 1. - lit : 1.); }`],
+
     /* The hands of the clock on the wall */
     clock: [`#version 300 es
         layout(location = 0) in vec2 point; uniform mat4 clip; out vec2 wall;
@@ -593,7 +600,8 @@ export async function load(gl, get, small) {
     const FAR = 420;
     const IDENTITY = new Float32Array([1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1]);
 
-    function draw(view, time, hidden) {
+    /* hidden: who you are, because you do not see yourself. monitor: its place, and how much it shows of the login page. */
+    function draw(view, time, hidden, monitor) {
         const { eye, ahead, right, up, wide, high } = view;
         const dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
         const [z, w] = [(FAR + NEAR) / (FAR - NEAR), (-2 * FAR * NEAR) / (FAR - NEAR)];
@@ -627,7 +635,9 @@ export async function load(gl, get, small) {
         gl.enable(gl.DEPTH_TEST);
         gl.depthFunc(gl.LEQUAL);
         gl.depthMask(true);
-        gl.clear(gl.DEPTH_BUFFER_BIT);
+        gl.clearColor(0, 0, 0, 1);
+        gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
+        gl.colorMask(true, true, true, false); // only the monitor makes an opening
 
         let at = use('solid');
         gl.bindVertexArray(solids);
@@ -682,6 +692,16 @@ export async function load(gl, get, small) {
             gl.drawElements(gl.TRIANGLES, part.count, gl.UNSIGNED_INT, part.first * 4);
         }
 
+        at = use('monitor');
+        gl.bindVertexArray(square);
+        for (const name of ['middle', 'right', 'up']) gl.uniform3fv(at[name], monitor[name]);
+        gl.uniform2fv(at.half_, monitor.half);
+        gl.uniform2fv(at.page, monitor.page);
+        gl.uniform1f(at.lit, monitor.lit);
+        gl.colorMask(true, true, true, true);
+        gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+        gl.colorMask(true, true, true, false);
+
         at = use('sky');
         gl.bindVertexArray(screen);
         gl.uniform3fv(at.ahead, ahead);
@@ -713,7 +733,7 @@ export async function load(gl, get, small) {
         gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, lamps.length);
 
         // Everything back to how pov.js likes it
-        gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
+        gl.colorMask(true, true, true, true);
         gl.depthMask(true);
         gl.disable(gl.DEPTH_TEST);
         gl.bindVertexArray(null);

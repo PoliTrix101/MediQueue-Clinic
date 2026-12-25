@@ -67,6 +67,13 @@ class LoginPageTest extends TestCase
             ->assertDontSee('clinic/pov-', false);
     }
 
+    public function test_the_monitor_inside_the_clinic_leads_to_the_login_form(): void
+    {
+        // pov.js shows .auth on the monitor, puts the button on it, and then moves to this heading in the form.
+        $this->get(route('login'))->assertOk()
+            ->assertSeeInOrder(['class="auth"', 'class="auth-form login"', '<h1 tabindex="-1">Log in</h1>', 'id="inside"', 'class="pov-monitor"', 'Log in</span>', 'class="pov-says"'], false);
+    }
+
     public function test_every_place_inside_the_clinic_has_its_pictures(): void
     {
         preg_match_all('/data-place="(\w+)"/', $this->get(route('login'))->getContent(), $buttons);

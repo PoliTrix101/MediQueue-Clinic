@@ -790,13 +790,16 @@ html:has(.pov[open]) { overflow: hidden; } /* the page behind it does not scroll
 .pov :focus-visible { outline: 3px solid #fff; outline-offset: 3px; box-shadow: 0 0 0 3px var(--brand-deep); }
 
 /* It grows out of the picture on the login page. pov.js measures where that is. */
-.pov-world { position: absolute; inset: 0; overflow: hidden; background: #0d1b4c; opacity: 0; clip-path: inset(var(--from) round 24px); transition: opacity .45s, clip-path .75s cubic-bezier(.3, 0, .1, 1); cursor: grab; touch-action: none; user-select: none; -webkit-user-select: none; }
+.pov-world { position: absolute; inset: 0; overflow: hidden; opacity: 0; clip-path: inset(var(--from) round 24px); transition: opacity .45s, clip-path .75s cubic-bezier(.3, 0, .1, 1); cursor: grab; touch-action: none; user-select: none; -webkit-user-select: none; }
 .pov-world:active { cursor: grabbing; }
 .pov .pov-world:focus-visible { outline: 0; box-shadow: none; }
 .pov canvas { display: block; width: 100%; height: 100%; transition: opacity .22s; }
 .is-in .pov-world { opacity: 1; clip-path: inset(0 round 0px); }
-body:has(> .is-in) .scene { visibility: hidden; transition: visibility 0s .8s; } /* no work for a picture that nobody sees */
+/* Behind it lies the login page, which the monitor at the desk shows. pov.js moves it there. */
+body:has(> .is-in) { background: #0d1b4c; }
 body:has(> .is-in) .scene * { animation-play-state: paused; }
+body:has(> .is-in) .auth { box-shadow: 0 0 0 16px var(--surface); } /* so that nothing dark shows at the edge of the screen */
+.auth { transform-origin: 0 0; }
 
 /* The bars. While it loads there is only the way back. */
 .pov-top, .pov-places { position: absolute; display: flex; opacity: 0; visibility: hidden; transition: opacity .3s, visibility .3s; }
@@ -827,14 +830,29 @@ body:has(> .is-in) .scene * { animation-play-state: paused; }
 .pov-person::before { content: attr(aria-label); position: absolute; top: -40px; left: 50%; width: max-content; padding: 4px 12px; border-radius: 99px; background: var(--glass); font-size: 13px; translate: -50%; opacity: 0; transition: opacity .15s; }
 .pov-person:focus-visible::before { opacity: 1; }
 @media (hover: hover) { .pov-person:hover::before { opacity: 1; } } /* on a touch screen it would stay after a tap */
-.pov-way { display: grid; justify-items: center; gap: 7px; font-size: 13px; transform: translate(-50%, -26px); }
+.pov-way { z-index: 1000; display: grid; justify-items: center; gap: 7px; font-size: 13px; transform: translate(-50%, -26px); }
 .pov-way .icon { box-sizing: content-box; width: 24px; height: 24px; padding: 14px; border-radius: 50%; background: #fff; color: var(--brand); box-shadow: 0 8px 20px rgb(9 20 60 / 38%); transition: transform .2s; }
 .pov-way:hover .icon { transform: scale(1.1); }
 .pov-way::before { content: ""; position: absolute; top: 0; left: calc(50% - 26px); width: 52px; height: 52px; border-radius: 50%; box-shadow: 0 0 0 2px #fff; animation: ring 2.6s ease-out infinite; }
 .pov-way span { padding: 2px 11px; border-radius: 99px; background: var(--glass); white-space: nowrap; }
-.pov-says { z-index: 1; width: max-content; max-width: min(300px, 100vw - 24px); padding: 12px 16px; border-radius: 16px; background: #fff; color: var(--ink); font-weight: 600; line-height: 1.45; box-shadow: 0 10px 28px rgb(9 20 60 / 34%); pointer-events: none; opacity: 0; scale: .85; transform-origin: var(--tail, 50%) calc(100% + 10px); transition: opacity .2s, scale .3s cubic-bezier(.3, 1.5, .5, 1); }
+.pov-says { z-index: 1001; width: max-content; max-width: min(300px, 100vw - 24px); padding: 12px 16px; border-radius: 16px; background: #fff; color: var(--ink); font-weight: 600; line-height: 1.45; box-shadow: 0 10px 28px rgb(9 20 60 / 34%); pointer-events: none; opacity: 0; scale: .85; transform-origin: var(--tail, 50%) calc(100% + 10px); transition: opacity .2s, scale .3s cubic-bezier(.3, 1.5, .5, 1); }
 .pov-says::after { content: ""; position: absolute; top: calc(100% - 1px); left: var(--tail, 50%); border: solid transparent; border-width: 10px 9px 0; border-top-color: #fff; translate: -50%; }
 .pov-says.is-on { opacity: 1; scale: 1; }
+
+/* The monitor at the desk: it lights up in its own shape, which pov.js counts, and the label hangs on its lower edge */
+.pov-monitor { position: absolute; top: 0; left: 0; visibility: hidden; }
+.pov-monitor::before { content: ""; position: absolute; inset: 0; clip-path: var(--shape); background: #fff; opacity: 0; transition: opacity .2s; }
+.pov-monitor:is(:hover, :focus-visible)::before { opacity: .14; }
+.pov-monitor span { position: absolute; top: 100%; left: 50%; display: flex; align-items: center; gap: 6px; width: max-content; min-height: 36px; padding: 0 15px 0 11px; border-radius: 99px; background: #fff; color: var(--brand-dark); font-size: 14px; font-weight: 650; box-shadow: 0 6px 18px rgb(9 20 60 / 32%); translate: -50% -50%; transition: scale .2s; }
+.pov-monitor span::after { content: ""; position: absolute; inset: 0; border-radius: inherit; box-shadow: 0 0 0 2px #fff; animation: ring 3s ease-out infinite; }
+.pov-monitor .icon { width: 19px; height: 19px; }
+.pov-monitor:hover span { scale: 1.08; }
+
+/* On the way into the monitor all buttons go away */
+.is-through .pov-world { pointer-events: none; }
+.pov.is-through canvas { transition: none; }
+.is-through :is(.pov-person, .pov-way, .pov-monitor, .pov-ring) { opacity: 0; }
+.pov.is-through :is(.pov-top, .pov-places, .pov-stick) { opacity: 0; visibility: hidden; }
 
 /* Walking: the ring on the ground where you go, how it works, and a round stick for your thumb on touch screens */
 .pov-ring { position: absolute; top: -13px; left: -30px; width: 60px; height: 26px; border: 4px solid #fff; border-radius: 50%; box-shadow: 0 0 12px rgb(9 20 60 / 45%); opacity: 0; transition: opacity .2s; pointer-events: none; }

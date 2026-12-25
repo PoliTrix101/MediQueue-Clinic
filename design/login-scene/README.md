@@ -41,6 +41,8 @@ The camera sees a stage that is 640 wide and 500 high, and more at both sides. `
 
 There are three places to look from: at the desk, on the chair, and through the eyes of the nurse. `EYES` in `pov.py` says where they are, in metres. `public/js/pov.js` shows the pictures. Its `PLACES` has the same places, where the people stand for each of them, and what they say. If you move somebody in `pov.py`, move them there too.
 
+The monitor at the desk shows the real login page, so it never gets old. `pov.js` leaves an opening in the clinic where the screen is, and puts the page behind it, as small and as slanted as the screen. A press on it flies you there until the page fills the window. The queue that `inside.py` puts on this screen is hidden behind it. `MONITOR` and `LID` in `pov.js` say where the screen is, and the lid of the laptop that covers a corner of it. If you move one of them in `clinic.py` or `inside.py`, move it there too.
+
 The hands of the clock are not in the pictures. `pov.js` draws them, so that they show the real time.
 
 ## Walking

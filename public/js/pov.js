@@ -10,6 +10,9 @@ const bar = dialog.querySelector('.pov-places');
 const skyButton = dialog.querySelector('.pov-sky');
 const stick = dialog.querySelector('.pov-stick');
 const ring = world.querySelector('.pov-ring');
+const monitor = world.querySelector('.pov-monitor');
+const page = document.querySelector('.auth'); // the login page behind the clinic. The monitor at the desk shows it.
+const form = page.querySelector('.login');
 const calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
 const SKIES = ['day', 'dusk', 'night'];
 const RAD = Math.PI / 180;
@@ -63,10 +66,26 @@ PLACES.walk = {
 };
 const CLOCK = [3.83, 2.952, 2.335]; // on the wall behind the nurse. Its hands are drawn here, because they show the real time.
 
+/* The monitor at the desk shows the real login page: the clinic has an opening there, and the page lies behind it, as small and as
+   slanted as the screen. The numbers come from clinic.py and inside.py. The lid of the laptop stands in front of a corner of it. */
+const MONITOR = slanted([4.829, 0.829, 1.206], -4, -5, [0.303, 0.186]);
+const LID = slanted([4.359, 0.842, 1.071], 176, -22, [0.17, 0.113]);
+const FRAME = [[-0.32, 0.2], [0.32, 0.2], [0.32, -0.2], [-0.32, -0.2]].map(([x, y]) => onMonitor(x, y)); // its corners
+
+/* A flat thing that is turned and then leans back, in degrees. half: half as wide and half as high as it is. */
+function slanted(middle, turn, lean, half) {
+    const [s, c, S, C] = [Math.sin(turn * RAD), Math.cos(turn * RAD), Math.sin(lean * RAD), Math.cos(lean * RAD)];
+    return { middle, half, right: [c, s, 0], up: [s * S, -c * S, C], faces: [s * C, -c * C, -S] };
+}
+
+function onMonitor(x, y) {
+    return MONITOR.middle.map((value, i) => value + MONITOR.right[i] * x + MONITOR.up[i] * y);
+}
+
 
 /* Drawing --------------------------------------------------------------------------------------------- */
 
-const gl = canvas.getContext('webgl2', { alpha: false });
+const gl = canvas.getContext('webgl2'); // where it stays empty, you see the login page behind it
 let program;
 let at; // where each value of the shader goes
 
@@ -80,8 +99,21 @@ const FRAGMENT = `#version 300 es
     uniform sampler2D picture, life;
     uniform vec3 ahead, right, up, clock;
     uniform vec4 spots[4], frames[4], hands;
-    uniform float seen, pixel;
+    uniform vec3 screen[3], lid[3]; // the middle from your eyes, half the width and half the height
+    uniform vec2 sheet; // which part of the screen the login page needs
+    uniform float pixel, fine, lit;
     in vec2 here; out vec4 colour;
+
+    // How much of a pixel a flat thing covers. spot: where on it, from -1 to 1
+    float covers(vec3 ray, vec3 thing[3], float corner, out vec2 spot) {
+        vec3 faces = cross(thing[1], thing[2]);
+        float far = dot(thing[0], faces) / dot(ray, faces);
+        vec3 on = ray * far - thing[0];
+        vec2 half_ = vec2(length(thing[1]), length(thing[2]));
+        spot = vec2(dot(on, thing[1]), dot(on, thing[2])) / (half_ * half_);
+        vec2 over = (abs(spot) - 1.) * half_ + corner;
+        return far > 0. ? 1. - smoothstep(-fine * far, fine * far, length(max(over, 0.)) + min(max(over.x, over.y), 0.) - corner) : 0.;
+    }
 
     float hand(vec2 spot, vec2 way, float from, float to, float half_) {
         return 1. - smoothstep(-pixel, pixel, distance(spot, way * clamp(dot(spot, way), from, to)) - half_);
@@ -99,7 +131,14 @@ const FRAGMENT = `#version 300 es
             paint = mix(paint, vec3(.133, .192, .373), max(hand(wall, hands.xy, -.016, .07, .0085), hand(wall, hands.zw, -.016, .115, .0055)));
             paint = mix(paint, vec3(.898, .22, .29), hand(wall, vec2(1, 0), 0., 0., .013));
         }
-        colour = vec4(paint, seen);
+        float glass = 0., open = 0.;
+        if (lit >= 0.) {
+            vec2 on, other;
+            glass = covers(ray, screen, .008, on);
+            if (glass > 0.) glass *= 1. - covers(ray, lid, .01, other);
+            open = all(lessThanEqual(abs(on), sheet)) ? glass * lit : 0.;
+        }
+        colour = vec4(paint * (1. - glass) + glass - open, 1. - open); // next to the page, and before it is there, the screen is white
     }`;
 
 function setUp() {
@@ -121,7 +160,6 @@ function setUp() {
     gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 0, 0);
     gl.uniform1i(at.picture, 0);
     gl.uniform1i(at.life, 1);
-    gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
     gl.viewport(0, 0, canvas.width, canvas.height);
 }
 if (gl) setUp();
@@ -197,17 +235,23 @@ function makeView(place, pictures) {
     return { place, pictures, eye: PLACES[place].eye, seen: 1, now, goal: { ...now }, born: performance.now(), blinks: {} };
 }
 
+/* How much of the world fits between the middle and the top of the screen, one metre in front of you */
+function lens() {
+    const shape = canvas.width / canvas.height;
+    return Math.min(Math.max(0.98 / shape, 0.47), 0.6 + 0.33 * Math.max(0, 1.25 - shape));
+}
+
 /* The directions of a view: ahead, right and up, and how much of the world fits on the screen */
 function aim(view, time) {
-    const turn = view.now.turn + (calm ? 0 : 0.0045 * Math.sin(time / 2900)); // nobody stands completely still
-    const height = view.now.height + (calm ? 0 : 0.003 * Math.sin(time / 2100));
+    const sway = calm ? 0 : 1 - (flight?.share ?? 0); // nobody stands completely still
+    const turn = view.now.turn + sway * 0.0045 * Math.sin(time / 2900);
+    const height = view.now.height + sway * 0.003 * Math.sin(time / 2100);
     const [s, c, S, C] = [Math.sin(turn), Math.cos(turn), Math.sin(height), Math.cos(height)];
-    const shape = canvas.width / canvas.height;
     view.ahead = [s * C, c * C, S];
     view.right = [c, -s, 0];
     view.up = [-s * S, -c * S, C];
-    view.high = Math.min(Math.max(0.98 / shape, 0.47), 0.6 + 0.33 * Math.max(0, 1.25 - shape)) * view.now.zoom;
-    view.wide = view.high * shape;
+    view.high = lens() * view.now.zoom;
+    view.wide = view.high * canvas.width / canvas.height;
 }
 
 const dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
@@ -264,8 +308,81 @@ function draw(view, time, seen) {
     gl.uniform3fv(at.clock, clock);
     gl.uniform4f(at.hands, Math.sin(hour), Math.cos(hour), Math.sin(minute), Math.cos(minute));
     gl.uniform1f(at.pixel, 1.4 * Math.hypot(...clock) * view.high / canvas.height); // the size of a pixel on the clock
-    gl.uniform1f(at.seen, seen);
+    const flat = ({ middle, right, up, half }) => [...from(view, middle), ...right.map((value) => value * half[0]), ...up.map((value) => value * half[1])];
+    gl.uniform3fv(at.screen, flat(MONITOR));
+    gl.uniform3fv(at.lid, flat(LID));
+    gl.uniform2fv(at.sheet, pageSize().map((value, i) => value / MONITOR.half[i]));
+    gl.uniform1f(at.fine, view.high / canvas.height);
+    gl.uniform1f(at.lit, facing(view) > 0 ? lit : -1);
+    gl.blendColor(0, 0, 0, seen);
+    gl.blendFunc(gl.CONSTANT_ALPHA, gl.ONE_MINUS_CONSTANT_ALPHA);
     gl.drawArrays(gl.TRIANGLES, 0, 3);
+}
+
+
+/* The login page on the monitor ------------------------------------------------------------------------- */
+
+let lit = 0; // the screen starts white, and then the page comes
+let opened = 0; // since when you are inside
+
+/* How straight you look at the screen: 1 is from the front, and below 0 you are behind it */
+function facing(view) {
+    const way = from(view, MONITOR.middle);
+    return -dot(way, MONITOR.faces) / Math.hypot(...way);
+}
+
+/* Half as wide and half as high as the page is on the monitor, in metres. It has the shape of your window, and is as large as fits. */
+function pageSize() {
+    const shape = canvas.width / canvas.height;
+    const wide = Math.min(MONITOR.half[0], MONITOR.half[1] * shape);
+    return [wide, wide / shape];
+}
+
+/* Where the page is scrolled to when you arrive: on phones the form is below the picture */
+const landing = () => Math.max(0, Math.min(form.offsetTop, page.offsetHeight - canvas.clientHeight));
+
+/* Puts the page behind the opening. Without a monitor in view the browser does not need to draw it. */
+function showPage(time, ms) {
+    if (!dialog.classList.contains('is-in') || time < opened + 800) return; // the clinic is still opening over the page
+    panel.classList.remove('is-entering');
+    const view = views.findLast((one) => facing(one) > 0);
+    const corners = view ? FRAME.map((corner) => project(view, corner)) : [];
+    const outside = (side) => corners.every(side);
+    const hidden = !view || corners.some(({ deep }) => deep < 0.05) || outside(({ x }) => x > 1) || outside(({ x }) => x < -1) || outside(({ y }) => y > 1) || outside(({ y }) => y < -1);
+    const matrix = hidden ? '' : pageOn(view);
+    page.style.visibility = hidden ? 'hidden' : '';
+    if (hidden) return;
+    page.style.transform = matrix;
+    // Browsers skip pixels when they make something this small. A little blur first keeps the words and lines whole.
+    const small = Math.abs(corners[0].y - corners[3].y) * pageSize()[1] / 0.4;
+    const blur = Math.min(Math.max(0.33 * (1 / small - 1), 0), 6);
+    page.style.filter = blur > 0.05 ? `blur(${blur.toFixed(1)}px)` : '';
+    lit = calm ? 1 : Math.min(1, lit + ms / 600);
+}
+
+/* The matrix that makes the page as small and as slanted as the monitor. In a flight it ends as the page itself. */
+function pageOn(view) {
+    const [w, h] = [canvas.clientWidth, canvas.clientHeight];
+    const [wide, high] = pageSize();
+    const each = 2 * wide / w; // a pixel of the page in metres
+    const ways = [from(view, onMonitor(-wide, high)), MONITOR.right.map((value) => value * each), MONITOR.up.map((value) => value * -each)];
+    const rows = ways.map((way) => {
+        const deep = dot(way, view.ahead);
+        return [(deep + dot(way, view.right) / view.wide) * w / 2, (deep - dot(way, view.up) / view.high) * h / 2, deep];
+    });
+    const middle = rows[0][2] + rows[1][2] * w / 2 + rows[2][2] * h / 2;
+    const itself = [[0, 0, 1], [1, 0, 0], [0, 1, 0]];
+    const blend = flight?.blend ?? 0;
+    const [start, across, down] = rows.map((row, i) => row.map((value, j) => value / middle * (1 - blend) + itself[i][j] * blend));
+    const top = start.map((value, i) => value - down[i] * landing());
+    const [a, b, c] = [across, down, top].map(([x, y, deep]) => [x, y + scrollY * deep, 0, deep]);
+    return `matrix3d(${[...a, ...b, 0, 0, 1, 0, ...c]})`;
+}
+
+/* The page is a normal page again */
+function freePage() {
+    lit = 0;
+    page.style.transform = page.style.visibility = page.style.filter = page.style.willChange = '';
 }
 
 
@@ -278,6 +395,7 @@ let slowness = 0;
 
 function step(time) {
     frame = requestAnimationFrame(step);
+    if (!dialog.open) return;
     const live = views.find((view) => view.live);
     const ms = Math.min(time - last, 150); // slow computers walk just as fast
     if (live && views.length === 1 && document.visibilityState === 'visible') {
@@ -293,17 +411,22 @@ function step(time) {
     }
     const share = calm ? 1 : 1 - Math.exp(-ms / 85);
     last = time;
-    if (live) move(live, ms);
+    if (flight) fly(ms);
+    else if (live) move(live, ms);
     for (const view of views) {
         for (const key in view.now) view.now[key] += (view.goal[key] - view.now[key]) * share;
         aim(view, time);
     }
+    showPage(time, ms);
     if (live) {
         clinic.live(ms, time, live.eye, calm);
-        clinic.draw(live, time, you.who);
+        clinic.draw(live, time, you.who, { ...MONITOR, page: pageSize(), lit });
+    } else {
+        gl.clearColor(0, 0, 0, 0);
+        gl.clear(gl.COLOR_BUFFER_BIT);
     }
-    views.filter((view) => !view.live).forEach((view, i) => {
-        gl[live || i ? 'enable' : 'disable'](gl.BLEND);
+    gl.enable(gl.BLEND);
+    views.filter((view) => !view.live).forEach((view) => {
         draw(view, time, live && view !== views.at(-1) ? 1 - live.seen : view.seen); // a picture that you walk away from fades out
     });
     moveButtons();
@@ -350,6 +473,7 @@ function moveButtons() {
     const [halfWide, halfHigh] = [canvas.clientWidth / 2, canvas.clientHeight / 2];
     const place = ({ x, y }) => [(1 + x) * halfWide, (1 - y) * halfHigh];
     const seen = ({ x, y, deep }, high) => deep > 0.15 && Math.abs(x) < 1.2 && Math.abs(y) < high;
+    const layer = ({ deep }) => Math.round(500 - deep * 10); // whoever is nearer gets the press
 
     for (const one of buttons) {
         if (view.live && one.who === 'doctor') { // he walks around
@@ -368,9 +492,26 @@ function moveButtons() {
             const wide = Math.max(44, (0.56 / top.deep / view.wide) * halfWide);
             button.style.width = `${wide}px`;
             button.style.height = `${Math.max(44, place(project(view, low))[1] - y)}px`;
+            button.style.zIndex = layer(top);
             x -= wide / 2;
         }
         button.style.translate = `${x}px ${y}px`;
+    }
+
+    // The monitor: only from the side of its screen, and while you walk only when it is near
+    const corners = FRAME.map((corner) => project(view, corner));
+    const near = !view.live || Math.hypot(...from(view, MONITOR.middle)) < PLACES.walk.near;
+    const shown = near && facing(view) > 0.2 && corners.every(({ deep }) => deep > 0.15) && corners.some((corner) => seen(corner, 1));
+    monitor.style.visibility = shown ? 'visible' : 'hidden';
+    if (shown) {
+        const spots = corners.map(place);
+        const [left, top] = [0, 1].map((i) => Math.min(...spots.map((spot) => spot[i])));
+        const [right, bottom] = [0, 1].map((i) => Math.max(...spots.map((spot) => spot[i])));
+        monitor.style.width = `${right - left}px`;
+        monitor.style.height = `${bottom - top}px`;
+        monitor.style.translate = `${left}px ${top}px`;
+        monitor.style.zIndex = layer(project(view, MONITOR.middle));
+        monitor.style.setProperty('--shape', `polygon(${spots.map(([x, y]) => `${x - left}px ${y - top}px`)})`);
     }
     if (goal) {
         const { x, y, deep } = project(view, [...goal, clinic.ground(...goal)]);
@@ -430,6 +571,12 @@ async function prepareClinic(next) {
     const made = await coming;
     const put = made.sky === next ? () => {} : await made.prepare(next);
     return () => { put(); clinic = made; };
+}
+
+/* Does that while you look around, so that you can start to walk at once, and fly into the monitor */
+function getReady() {
+    const [mine, now] = [visit, sky];
+    return prepareClinic(now).then((put) => { if (mine === visit && now === sky && !views[0]?.live) put(); }).catch(() => {}); // it tries again when you want to walk
 }
 
 function rest() {
@@ -614,6 +761,67 @@ function go(to) {
     });
 }
 
+/* Into the monitor: you fly to the login page on it until it fills the window, and then it is the page itself */
+let flight;
+const FLIGHT = 1400; // ms
+
+async function logIn() {
+    if (busy || !views.length) return;
+    busy = true; // until the clinic is closed
+    const mine = visit;
+    speak();
+    rest();
+    world.focus({ preventScroll: true });
+    dialog.classList.add('is-through', 'has-looked', 'has-walked'); // no more tips on how to move
+    await pause(Math.max(0, opened + 900 - performance.now())); // the page is not on the monitor before that
+    if (mine !== visit) return;
+
+    let [view] = views;
+    if (!view.live && clinic && clinic.sky === sky) { // you cannot fly through a picture, so the live clinic takes over
+        you.who = '';
+        view = { place: 'walk', live: true, eye: view.eye, seen: 0, now: view.now, goal: view.goal };
+        views.push(view);
+    }
+    page.style.willChange = 'transform'; // drawn once in full size, so that every step of the flight is quick
+    await new Promise((arrive) => { flight = { view, eye: view.eye, from: { ...view.now }, time: 0, share: 0, blend: 0, arrive }; });
+
+    const top = landing();
+    dialog.close();
+    freePage();
+    scrollTo(0, top);
+    form.querySelector('h1').focus({ preventScroll: true }); // the next Tab is the first way to log in
+}
+
+function fly(ms) {
+    const smooth = (from, to) => { const t = Math.min(Math.max((flight.time - from) / (to - from), 0), 1); return t * t * t * (t * (t * 6 - 15) + 10); };
+    flight.time = calm ? 1 : Math.min(1, flight.time + Math.min(ms, 50) / FLIGHT); // a slow moment does not make you jump
+    const { view, eye, from: begin } = flight;
+    const share = flight.share = smooth(0, 1);
+    const close = pageSize()[1] / lens(); // from here the page is exactly as large as the window
+    const far = Math.max(Math.hypot(...from({ eye }, MONITOR.middle)), close * 1.01);
+
+    // It grows evenly: every moment by the same factor, and not by the same distance
+    if (view.live) {
+        const left = (far * (close / far) ** share - close) / (far - close);
+        view.eye = eye.map((value, i) => { const end = MONITOR.middle[i] + MONITOR.faces[i] * close; return end + (value - end) * left; });
+        view.now.zoom = begin.zoom ** (1 - share);
+        view.seen = calm ? 1 : Math.min(1, flight.time / 0.28);
+        if (view.seen === 1) views = [view];
+        flight.blend = smooth(0.7, 1);
+        canvas.style.opacity = 1 - smooth(0.88, 1); // the laptop would still cover a few pixels at the edge
+    } else { // the live clinic did not load: the picture gets bigger, and goes away while the page takes its own shape
+        view.now.zoom = begin.zoom * (close / far / begin.zoom) ** share;
+        flight.blend = smooth(0.5, 1);
+        view.seen = 1 - smooth(0.4, 0.9);
+    }
+    const [x, y, z] = from(view, MONITOR.middle);
+    const turned = smooth(0, 0.65);
+    view.now.turn = begin.turn + nearer(begin.turn, Math.atan2(x, y)) * turned;
+    view.now.height = begin.height + (Math.atan2(z, Math.hypot(x, y)) - begin.height) * turned;
+    Object.assign(view.goal, view.now);
+    if (flight.time === 1) flight.arrive();
+}
+
 function nextSky() {
     return change(async (inside) => {
         const next = SKIES[(SKIES.indexOf(sky) + 1) % SKIES.length];
@@ -634,6 +842,7 @@ function nextSky() {
         showSky(next);
         tellPage(next); // so that the login page has the same sky when you come back
         await fadeIn({ ...view, pictures }, 700, inside); // it shares its direction with the old view
+        if (clinic) getReady();
     });
 }
 
@@ -789,6 +998,7 @@ export async function open(side, changeSky) {
         makeButtons('desk');
         frame ||= requestAnimationFrame(step);
         dialog.classList.add('is-in');
+        opened = performance.now();
     });
     if (mine !== visit) return;
     if (!views.length) { // it did not load: time to read that, and back to the page
@@ -801,15 +1011,15 @@ export async function open(side, changeSky) {
     if (views[0].place === 'desk') speak('nurse');
     // Get the other places while you look around, but not on a connection that should save data
     if (navigator.connection?.saveData) return;
-    if (canWalk) {
-        await prepareClinic(sky).then((put) => { if (mine === visit && !views[0]?.live) put(); }).catch(() => {}); // it tries again when you want to walk
-    }
+    if (canWalk) await getReady();
     ['chair', 'nurse'].flatMap((place) => filesOf(place, sky)).forEach((file) => get(file).catch(() => {}));
 }
 
 async function leave() {
+    if (dialog.classList.contains('is-through')) return; // on your way to the page already
     const mine = visit;
     if (dialog.classList.contains('is-in')) {
+        freePage();
         measure();
         speak();
         views.at(-1).goal.zoom = 0.6;
@@ -828,10 +1038,13 @@ dialog.addEventListener('cancel', (event) => {
 dialog.addEventListener('close', () => {
     visit++;
     busy = false;
+    flight = null;
     stop();
+    freePage();
     speak();
-    dialog.classList.remove('is-in', 'is-waiting', 'is-lost', 'is-walking');
+    dialog.classList.remove('is-in', 'is-waiting', 'is-lost', 'is-walking', 'is-through');
     canvas.style.opacity = '';
+    monitor.style.visibility = '';
     rest();
     panel.classList.remove('is-entering');
     views = [];
@@ -850,6 +1063,7 @@ canvas.addEventListener('webglcontextrestored', setUp);
 
 dialog.querySelector('.pov-leave').addEventListener('click', leave);
 skyButton.addEventListener('click', nextSky);
+monitor.addEventListener('click', logIn);
 bar.addEventListener('click', (event) => {
     const button = event.target.closest('button');
     if (button) go(button.dataset.place);

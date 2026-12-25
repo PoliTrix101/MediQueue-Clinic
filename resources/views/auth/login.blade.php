@@ -37,7 +37,7 @@
             @foreach(['cross', 'heart', 'pill', 'cross', 'heart', 'pill'] as $shape)<x-icon :name="$shape" />@endforeach
         </span>
         <div>
-            <h1>Log in</h1>
+            <h1 tabindex="-1">Log in</h1>
             <p class="muted"><strong>Students:</strong> use your {{ '@' . config('services.google.student_domain') }} account. New here? This also creates your account.</p>
 
             @if($googleFailed)

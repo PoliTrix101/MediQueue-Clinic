@@ -4,6 +4,8 @@
     <div class="pov-world" tabindex="-1" role="group" aria-label="The clinic around you. Walk with the up and down arrow keys, and turn with left and right.">
         <canvas></canvas>
         <i class="pov-ring" aria-hidden="true"></i>
+        {{-- Lies on the monitor at the desk, which shows the login page behind this dialog. It takes you into that page. --}}
+        <button type="button" class="pov-monitor"><span><x-icon name="user" /> Log in</span></button>
         <p class="pov-says" role="status"></p>
     </div>
 
