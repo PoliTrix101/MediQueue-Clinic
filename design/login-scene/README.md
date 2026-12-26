@@ -25,11 +25,11 @@ One sky takes about 15 minutes for the login page, about 30 minutes for the insi
 | `frames.py` | Renders the moving people: the head and hand of the nurse, and the doctor's walk |
 | `sprites.py` | Renders the small things: moon, boat, plane and clouds |
 | `finish.py` | Adds the glow around lamps and saves the WebP files |
-| `inside.py` | What you only see from inside: the back of the desk, the queue on the screens, the school, the beach |
+| `inside.py` | What you only see from inside: the back of the desk, the queue on the screens, the school, the beach, the storage room |
 | `pov.py` | Renders the 360° pictures, and the people in them who wave and blink |
 | `pov_finish.py`, `dome.py` | Join the 360° pictures with the sky, and save them with `pov.json` |
 | `simple.py`, `walk_scene.py`, `folk.py` | The same clinic with fewer and simpler shapes, for walking |
-| `walk.py` | Exports these shapes, and calculates the light on all of them |
+| `walk.py` | Exports these shapes, and calculates the light on all of them. With `store` it does this for the storage room and its door |
 | `walk_finish.py` | Packs shapes and light into `walk*.bin` and `walk-*.webp`, and finds out where the walls are |
 | `lib.py`, `paint.py`, `start.py` | Building blocks for all of them |
 
@@ -45,8 +45,20 @@ The monitor at the desk shows the real login page, so it never gets old. `pov.js
 
 The hands of the clock are not in the pictures. `pov.js` draws them, so that they show the real time.
 
+The photo of the team behind the nurse and the round sign with the college logo outside are not in the pictures either, so you can change them without Blender. The photo is `public/images/clinic/photo.webp` (three wide and four high, 960 × 1280 pixels), and the logo is `public/images/llcc.webp`. `WALL` in `pov.js` says where they hang. From the desk the nurse stands before the photo, so there it is only drawn where the wall is blue. If you change the colour of that wall, change `isWall` in `pov.js` too. The picture on the login page itself does not have the photo.
+
 ## Walking
 
 `public/js/walk.js` draws the clinic live in the browser, without a library. Nothing is lit there: the light in `walk-<sky>.bin` and `walk-<sky>-map.webp` comes from Blender, so it looks almost like the pictures, and works on a weak computer too. Only the doctor moves around, so he gets the light of the place where he is.
 
-You cannot walk through anything that is between 16 cm and 1.55 m high. `walk_finish.py` makes that map from the shapes, so new furniture gets its walls by itself. Where the doctor walks is `ROUND` in `walk.js`. What people say while you walk is `PLACES.walk` in `pov.js`.
+You cannot walk through anything that is between 16 cm and 1.55 m high. `walk_finish.py` makes that map from the shapes, so new furniture gets its walls by itself. Between the desk and the nurse's chair it is so narrow that `body` in `walk.js` makes you thinner there. If you move one of them, look at that line too. Where the doctor walks is `ROUND` in `walk.js`. What people say while you walk is `PLACES.walk` in `pov.js`.
+
+## The storage room
+
+Only the clinic that you can walk through has this room, because in the pictures its door is shut. `storage` in `inside.py` builds it with empty shelves. The browser puts the medicines on them: `public/js/store.js` makes a box with its label for every medicine that the nurse has in Storage, so new medicines show up by themselves. There are 27 places. When there are more medicines, some share a place.
+
+The login page is open to everybody, so `MedicineRoomController` only sends what a medicine is and whether the clinic has it. It never sends how many there are, where they are, when they expire, or the notes of the nurse.
+
+## Sounds
+
+There are no recordings. `public/js/sound.js` makes the sea, the wind, the air conditioner, the plane, the steps, the door and the singing robot voices in the browser. `VOICES` says how high and how fast each person sings, `TUNE` which notes, and `PLACES` how loud the sea and the wind are outside, in the clinic and in the storage room.

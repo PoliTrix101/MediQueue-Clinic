@@ -45,8 +45,10 @@ inside() {
 
 walk() {
     rm -f out/walk_*
+    rm -f out/store_*
     for sky in day dusk night; do
         run walk.py $sky 32
+        run walk.py $sky 48 store
     done
     run walk_finish.py day dusk night
     grep "KB" out/walk_finish_day_dusk_night.log

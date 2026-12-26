@@ -12,6 +12,7 @@ use App\Http\Controllers\NurseClinicRecordController;
 use App\Http\Controllers\AuthController;
 use App\Http\Controllers\ExcuseLetterController;
 use App\Http\Controllers\GoogleController;
+use App\Http\Controllers\MedicineRoomController;
 use App\Http\Controllers\PasswordController;
 
 /*
@@ -68,6 +69,10 @@ Route::post('/login', [
     AuthController::class,
     'login'
 ]);
+
+// The 3D storage room on the login page. A whole school can share one address, so the limit is high.
+Route::get('/clinic/medicines', MedicineRoomController::class)
+    ->middleware('throttle:240,1')->name('clinic.medicines');
 
 Route::post('/logout', [
     AuthController::class,

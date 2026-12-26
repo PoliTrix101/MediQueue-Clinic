@@ -1,6 +1,6 @@
 /* The clinic as a place to walk through. pov.js loads this file after the first picture is there.
    Blender made the shapes and calculated their light (design/login-scene/walk.py), and WebGL draws them live.
-   Metres: x goes right, y goes into the clinic and z goes up. */
+   The medicines in the storage room come from store.js. Metres: x goes right, y goes into the clinic and z goes up. */
 
 const SEEN = 118; // the picture of the sky goes from the top to this many degrees below it
 const RAD = Math.PI / 180;
@@ -9,7 +9,7 @@ const RAD = Math.PI / 180;
 const HEAD = `#version 300 es
     precision highp float; precision highp sampler3D;
     uniform sampler2D far, map, mirrors, grain; uniform sampler3D tones;
-    uniform vec3 eye; uniform float time, top;
+    uniform vec3 eye, inner; uniform float time, top;
     out vec4 colour;
 
     vec2 around(vec3 way) { return vec2(atan(way.x, way.y) / 6.28318531 + .5, acos(clamp(way.z, -1., 1.)) / 3.14159265); }
@@ -19,7 +19,16 @@ const HEAD = `#version 300 es
         return texture(tones, at * (31. / 32.) + .5 / 32.).rgb + (texelFetch(grain, ivec2(gl_FragCoord.xy) & 255, 0).a - .5) / 255.;
     }
     bool within(vec3 at) { return at.x > -.1 && at.x < 12.6 && at.y > -.2 && at.y < 3.1; }
+    vec3 stored(vec3 at, vec3 way, float rough) { // the storage room is small and simple: two lamps, the ceiling, the shelves and the floor
+        vec3 wall = (mix(vec3(9.5, .06, 0), vec3(12.44, 3.02, 2.7), step(0., way)) - at) / way;
+        float far_ = max(min(min(wall.x, wall.y), wall.z), 0.), soft = .02 + rough * (.1 + far_ * .4);
+        vec3 hit = at + way * far_;
+        vec3 seen = inner * mix(vec3(.62, .70, .92), vec3(.80, .86, 1.), smoothstep(.0, 2.6, hit.z));
+        float lamp = max(min(abs(hit.x - 10.45), abs(hit.x - 11.5)) - .15, abs(hit.y - 1.55) - .6);
+        return seen + inner * vec3(6.4, 6., 5.3) * smoothstep(soft, -soft, lamp) * smoothstep(2.6, 2.69, hit.z);
+    }
     vec3 mirror(vec3 at, vec3 way, float rough) {
+        if (at.x > 9.46 && within(at)) return stored(at, way, rough);
         bool room = within(at);
         if (room && way.y > -.2) { // the walls are near, so the place counts too
             vec3 wall = (mix(vec3(0, -3, 0), vec3(9.4, 3.03, 2.7), step(0., way)) - at) / way;
@@ -189,6 +198,54 @@ const SHADERS = {
 };
 
 
+/* What hangs on the walls: a photo in its frame, and a round sign with the logo. They are pictures already, so they do not get the colours of the renders.
+   kind: 0 the shadow of the photo, 1 the shadow of the sign, 2 the sides of the frame, 3 the edge of the sign, 4 the photo, 5 the logo */
+const ROUND_SIGN = 0.98;
+const hanging = (framed) => [`#version 300 es
+    layout(location = 0) in vec3 point; layout(location = 1) in vec2 spot; layout(location = 2) in vec2 look; uniform mat4 clip; out vec2 p; out float bright; flat out int kind;
+    void main() { p = spot; kind = int(look.x + .5); bright = look.y; gl_Position = clip * vec4(point, 1); }`, `#version 300 es
+    precision highp float; in vec2 p; in float bright; flat in int kind; out vec4 colour;
+    uniform sampler2D photo, logo; uniform vec3 shades[2]; uniform float halo;
+    ${framed}
+    void main() {
+        vec2 wide = fwidth(p); float size = max(wide.x, wide.y) * .75 + 1e-5, r = length(p), R = float(${ROUND_SIGN});
+        if (kind == 0) colour = vec4(0, 0, 0, shadow(p));
+        else if (kind == 1) {
+            float dark = .4 * (1. - smoothstep(R - .03, R + .1, length(p + vec2(0, .04)))), far = max(r - R, 0.);
+            colour = vec4(vec3(.45, .68, 1.) * halo * exp(-far * 9.) * (1. - smoothstep(.2, .32, far)), dark * (1. - halo));
+        }
+        else if (kind == 2) colour = vec4(vec3(.42, .235, .12) * bright * shades[0], 1);
+        else if (kind == 3) colour = vec4(vec3(.05, .11, .27) * bright * shades[1], 1);
+        else if (kind == 4) colour = framed(photo, p, size, shades[0]);
+        else {
+            vec4 seen = texture(logo, vec2(p.x, -p.y) / R * .494 + .5);
+            float cover = 1. - smoothstep(R - size, R + size, r), edge = smoothstep(.955, .985, r / R);
+            colour = vec4(mix(vec3(.02, .05, .13), seen.rgb, seen.a) * (1. + edge * .9 * p.y / R) * shades[1] * cover, cover);
+        }
+    }`];
+
+function hangingShapes(wall) {
+    const [points, spots, looks] = [[], [], []];
+    const corner = ([x, y, z], [px, py], kind, bright = 1) => { points.push(x, y, z); spots.push(px, py); looks.push(kind, bright); };
+    const face = (a, b, c, d) => [a, b, c, a, c, d].forEach((one) => corner(...one));
+    const flat = ([mx, , mz], y, w, h, kind) => face(...[[-w, -h], [w, -h], [w, h], [-w, h]].map(([px, py]) => [[mx + px, y, mz + py], [px, py], kind]));
+    const { photo: { middle: a }, logo: { middle: b } } = wall;
+    const [w, h, r] = [0.457, 0.582, ROUND_SIGN];
+    flat(a, 2.993, w + 0.09, h + 0.1, 0);
+    flat(b, -0.033, r + 0.33, r + 0.33, 1);
+    [[-w, -h, w, -h, 0.6], [w, -h, w, h, 0.75], [w, h, -w, h, 1.3], [-w, h, -w, -h, 1.05]].forEach(([x, z, x2, z2, bright]) => {
+        face(...[[x, a[1], z], [x2, a[1], z2], [x2, 3.0, z2], [x, 3.0, z]].map(([px, y, pz]) => [[a[0] + px, y, a[2] + pz], [px, pz], 2, bright]));
+    });
+    for (let i = 0; i < 72; i++) {
+        const [s, t] = [i, i + 1].map((k) => (k / 72) * 2 * Math.PI);
+        face(...[[s, b[1]], [t, b[1]], [t, -0.03], [s, -0.03]].map(([angle, y]) => [[b[0] + r * Math.cos(angle), y, b[2] + r * Math.sin(angle)], [0, 0], 3, 1.1 + 0.8 * Math.sin(angle)]));
+    }
+    flat(a, a[1], w, h, 4);
+    flat(b, b[1], r, r, 5);
+    return { columns: [[new Float32Array(points), 3], [new Float32Array(spots), 2], [new Float32Array(looks), 2]], count: points.length / 3 };
+}
+
+
 /* Loading ------------------------------------------------------------------------------------------------ */
 
 /* Undoes what Pack in walk_finish.py did */
@@ -212,24 +269,30 @@ async function unpack(blob) {
     return head;
 }
 
-export async function load(gl, get, small) {
+/* wall: what hangs on the walls, and framed: how the photo looks, both from pov.js */
+export async function load(gl, get, small, wall, framed) {
     const shapes = await get('walk.bin').then(unpack);
     const { lists, parts, flats, plants, grid, lamps } = shapes;
 
-    const programs = Object.fromEntries(Object.entries(SHADERS).map(([name, codes]) => {
-        const program = gl.createProgram();
-        codes.forEach((code, i) => {
-            const shader = gl.createShader(i ? gl.FRAGMENT_SHADER : gl.VERTEX_SHADER);
-            gl.shaderSource(shader, code);
-            gl.compileShader(shader);
-            gl.attachShader(program, shader);
-        });
-        gl.linkProgram(program);
-        return [name, { program, at: new Proxy({}, { get: (known, key) => (known[key] ??= gl.getUniformLocation(program, key)) }) }];
-    }));
-    for (const [name, { program }] of Object.entries(programs)) {
-        if (!gl.getProgramParameter(program, gl.LINK_STATUS)) throw new Error(`${name}: ${gl.getProgramInfoLog(program)} ${gl.getAttachedShaders(program).map((shader) => gl.getShaderInfoLog(shader)).join(' ')}`);
+    const programs = {};
+    function compile(shaders) {
+        for (const [name, codes] of Object.entries(shaders)) {
+            const program = gl.createProgram();
+            codes.forEach((code, i) => {
+                const shader = gl.createShader(i ? gl.FRAGMENT_SHADER : gl.VERTEX_SHADER);
+                gl.shaderSource(shader, code);
+                gl.compileShader(shader);
+                gl.attachShader(program, shader);
+            });
+            gl.linkProgram(program);
+            programs[name] = { program, at: new Proxy({}, { get: (known, key) => (known[key] ??= gl.getUniformLocation(program, key)) }) };
+        }
+        for (const name of Object.keys(shaders)) { // only now, because asking for the first one would wait for it
+            const { program } = programs[name];
+            if (!gl.getProgramParameter(program, gl.LINK_STATUS)) throw new Error(`${name}: ${gl.getProgramInfoLog(program)} ${gl.getAttachedShaders(program).map((shader) => gl.getShaderInfoLog(shader)).join(' ')}`);
+        }
     }
+    compile({ ...SHADERS, wall: hanging(framed) });
 
     function buffer(values, kind = gl.ARRAY_BUFFER) {
         const made = gl.createBuffer();
@@ -271,6 +334,8 @@ export async function load(gl, get, small) {
     const screen = bundle([[new Float32Array([-1, -1, 3, -1, -1, 3]), 2]]);
     const square = bundle([[new Float32Array([-1, -1, 1, -1, -1, 1, 1, 1]), 2]]);
     const panes = bundle([[new Float32Array([[0, 0.07, 0.92], [0, 2.99, 0.92], [0, 2.99, 2.63], [0, 0.07, 0.92], [0, 2.99, 2.63], [0, 0.07, 2.63], [0.04, 3.03, 0.92], [3.48, 3.03, 0.92], [3.48, 3.03, 2.63], [0.04, 3.03, 0.92], [3.48, 3.03, 2.63], [0.04, 3.03, 2.63]].flat()), 3]]);
+    const hangs = hangingShapes(wall);
+    hangs.vao = bundle(hangs.columns);
     const glows = bundle([[new Float32Array([-1, -1, 1, -1, -1, 1, 1, 1]), 2], [new Float32Array(lamps.flat()), 4]]);
     gl.bindVertexArray(glows);
     gl.vertexAttribDivisor(1, 1);
@@ -341,7 +406,10 @@ export async function load(gl, get, small) {
                 }
                 return buffer(out);
             });
-            made.air = Array.from({ length: points.lists.air.length / 4 }, (_, i) => { const [r, g, b, e] = points.lists.air.subarray(i * 4, i * 4 + 4); return [r, g, b].map((v) => (v / 255) * 2 ** (e - 128)); });
+            const colours = (list) => Array.from({ length: list.length / 4 }, (_, i) => { const [r, g, b, e] = list.subarray(i * 4, i * 4 + 4); return [r, g, b].map((v) => (v / 255) * 2 ** (e - 128)); });
+            made.air = colours(points.lists.air);
+            made.store = colours(points.lists.store); // six for every place on the shelves, and at the end six for the middle of the room
+            made.inner = [0, 1, 2].map((i) => made.store.slice(-6).reduce((sum, side) => sum + side[i] / 6, 0));
             const old = light;
             light = made;
             old?.textures.forEach((one) => gl.deleteTexture(one));
@@ -354,6 +422,13 @@ export async function load(gl, get, small) {
 
     const [X0, Y0, CELL, WIDE, HIGH] = grid;
     function room(x, y) {
+        const wall = fixed(x, y);
+        if (x < END - 1 || x > END + 1.5) return wall;
+        const [[ax, ay], [bx, by]] = leaf; // the door of the storage room is a wall that moves
+        const part = Math.min(Math.max(((x - ax) * (bx - ax) + (y - ay) * (by - ay)) / (4 * HALF * HALF), 0), 1);
+        return Math.min(wall, Math.max(0, Math.hypot(x - ax - part * (bx - ax), y - ay - part * (by - ay)) - 0.03));
+    }
+    function fixed(x, y) {
         const [u, v] = [Math.min(Math.max((x - X0) / CELL - 0.5, 0), WIDE - 1.001), Math.min(Math.max((y - Y0) / CELL - 0.5, 0), HIGH - 1.001)];
         const [i, j] = [Math.floor(u), Math.floor(v)];
         const value = (a, b) => lists.walls[(j + b) * WIDE + i + a];
@@ -361,6 +436,36 @@ export async function load(gl, get, small) {
         return ((value(0, 0) * (1 - s) + value(1, 0) * s) * (1 - t) + (value(0, 1) * (1 - s) + value(1, 1) * s) * t) * 0.02;
     }
     const BODY = 0.27; // half as wide as you
+    const body = (x, y) => (x > 4.3 && x < 5.8 && y > 1.2 && y < 2 ? 0.17 : BODY); // between the desk and the chair of the nurse you go sideways
+
+
+    /* The storage room: its door turns into it, until it rests against the wall */
+    const [END, DOOR, HALF] = shapes.store.door;
+    const [WEST, SOUTH, EAST, NORTH] = shapes.store.room;
+    const door = { open: false, share: 0, home: new Float32Array(16) };
+    const stores = (x, y) => x > WEST - 0.05 && x < EAST && y > SOUTH && y < NORTH; // is that in the storage room?
+    let leaf; // from the hinge to the handle
+
+    function swing(ms) {
+        door.share = Math.min(Math.max(door.share + (door.open ? ms / 1000 : -ms / 720), 0), 1);
+        const angle = -168 * RAD * (door.open ? 1 - (1 - door.share) ** 2.6 : door.share ** 1.5);
+        const [[hx, hy], c, s] = [shapes.store.hinge, Math.cos(angle), Math.sin(angle)];
+        const [mx, my] = [hx - c * hx + s * hy, hy - s * hx - c * hy];
+        door.home.set([c, s, 0, 0, -s, c, 0, 0, 0, 0, 1, 0, mx, my, 0, 1]);
+        leaf = [[END, DOOR - HALF], [END, DOOR + HALF]].map(([x, y]) => [c * x - s * y + mx, s * x + c * y + my]);
+    }
+    Object.assign(door, { open: true, share: 1 });
+    swing(0);
+    const OPEN = leaf;
+    Object.assign(door, { open: false, share: 0 });
+    swing(0);
+
+    /* You see the ground on the other side of that wall only through the open door */
+    function through(eye, [x, y]) {
+        if (stores(...eye) === stores(x, y)) return true;
+        const part = (END - eye[0]) / (x - eye[0]);
+        return door.share > 0.6 && part > 0 && part < 1 && Math.abs(eye[1] + (y - eye[1]) * part - DOOR) < HALF && eye[2] * (1 - part) < 2.05;
+    }
 
     /* Where you are after a step. Along a wall you slide. */
     function walk([x, y], [dx, dy]) {
@@ -369,7 +474,7 @@ export async function load(gl, get, small) {
         for (let i = 0; i < pieces; i++) {
             [x, y] = [x + dx / pieces, y + dy / pieces];
             for (let again = 0; again < 4; again++) {
-                const away = BODY - room(x, y);
+                const away = body(x, y) - room(x, y);
                 if (away <= 0) break;
                 const [gx, gy] = [room(x + 0.06, y) - room(x - 0.06, y), room(x, y + 0.06) - room(x, y - 0.06)];
                 const long = Math.hypot(gx, gy) || 1;
@@ -379,7 +484,7 @@ export async function load(gl, get, small) {
             const near = Math.hypot(ax, ay);
             if (near < 0.6) [x, y] = [x + (ax / (near || 1)) * (0.6 - near), y + (ay / (near || 1)) * (0.6 - near)];
         }
-        return room(x, y) > BODY * 0.6 ? [x, y] : start;
+        return room(x, y) > body(x, y) * 0.6 ? [x, y] : start;
     }
 
     /* How high the ground is */
@@ -388,12 +493,21 @@ export async function load(gl, get, small) {
         return y < 0 ? -0.105 : -0.045 - (Math.min(Math.max((y - 3.4) / 5.5, 0), 1) ** 1.4) * 0.75;
     }
 
-    /* The way from one spot to another around everything that stands there, as a list of corners */
+    /* The way from one spot to another around everything that stands there, as a list of corners. It may go through the door, which opens for you. */
     function route(from, to) {
+        const now = leaf;
+        leaf = OPEN;
+        const found = search(from, to);
+        leaf = now;
+        return found;
+    }
+
+    function search(from, to) {
         const step = 0.2;
+        const [x0, y0] = [X0 + 0.1, Y0 + 0.1]; // so that the middle of the door and of the narrow gap are on the way
         const wide = Math.floor((WIDE * CELL) / step);
-        const cell = ([x, y]) => Math.round((y - Y0) / step) * wide + Math.round((x - X0) / step);
-        const spot = (c) => [X0 + (c % wide) * step, Y0 + Math.floor(c / wide) * step];
+        const cell = ([x, y]) => Math.round((y - y0) / step) * wide + Math.round((x - x0) / step);
+        const spot = (c) => [x0 + (c % wide) * step, y0 + Math.floor(c / wide) * step];
         const [begin, goal] = [cell(from), cell(to)];
         const [gx, gy] = spot(goal);
         const came = new Map([[begin, -1]]);
@@ -407,7 +521,7 @@ export async function load(gl, get, small) {
                     const all = [to];
                     for (let at_ = came.get(goal); at_ !== -1; at_ = came.get(at_)) all.unshift(spot(at_));
                     const short = [from]; // leaves out corners that are not needed
-                    const free = (a, b) => { const n = Math.ceil(Math.hypot(b[0] - a[0], b[1] - a[1]) / 0.1); for (let i = 1; i < n; i++) if (room(a[0] + ((b[0] - a[0]) * i) / n, a[1] + ((b[1] - a[1]) * i) / n) < BODY + 0.02) return false; return true; };
+                    const free = (a, b) => { const n = Math.ceil(Math.hypot(b[0] - a[0], b[1] - a[1]) / 0.1); for (let i = 1; i < n; i++) { const p = [a[0] + ((b[0] - a[0]) * i) / n, a[1] + ((b[1] - a[1]) * i) / n]; if (room(...p) < body(...p) + 0.02) return false; } return true; };
                     for (let i = 1; i < all.length; i++) if (i === all.length - 1 || !free(short.at(-1), all[i + 1])) short.push(all[i]);
                     return short.slice(1);
                 }
@@ -416,7 +530,7 @@ export async function load(gl, get, small) {
                     const next = c + dy * wide + dx;
                     const [nx, ny] = [x + dx * step, y + dy * step];
                     const space = room(nx, ny);
-                    if (space < BODY + 0.03) continue;
+                    if (space < body(nx, ny) + 0.03) continue;
                     const total = cost.get(c) + Math.hypot(dx, dy) * step * (space < 0.5 ? 1.4 : 1);
                     if (total >= (cost.get(next) ?? Infinity)) continue;
                     cost.set(next, total);
@@ -438,6 +552,7 @@ export async function load(gl, get, small) {
             spot = [eye[0] + way[0] * long, eye[1] + way[1] * long];
             height = ground(...spot);
         }
+        if (!through(eye, spot)) return null;
         for (let i = 0; i < 6 && room(...spot) < BODY + 0.05; i++) {
             const [gx, gy] = [room(spot[0] + 0.1, spot[1]) - room(spot[0] - 0.1, spot[1]), room(spot[0], spot[1] + 0.1) - room(spot[0], spot[1] - 0.1)];
             const size = Math.hypot(gx, gy);
@@ -539,6 +654,7 @@ export async function load(gl, get, small) {
 
     function live(ms, time, eye, calm) {
         if (!calm) round(ms, eye);
+        swing(calm ? 2000 : ms);
         for (const [who, person] of Object.entries(people)) {
             const { pivots, scale } = person.part;
             const [x, y, z] = person.place;
@@ -599,9 +715,10 @@ export async function load(gl, get, small) {
     const NEAR = 0.07;
     const FAR = 420;
     const IDENTITY = new Float32Array([1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1]);
+    let shelves; // the medicines, from store.js
 
     /* hidden: who you are, because you do not see yourself. monitor: its place, and how much it shows of the login page. */
-    function draw(view, time, hidden, monitor) {
+    function draw(view, time, hidden, monitor, pictures) {
         const { eye, ahead, right, up, wide, high } = view;
         const dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
         const [z, w] = [(FAR + NEAR) / (FAR - NEAR), (-2 * FAR * NEAR) / (FAR - NEAR)];
@@ -624,6 +741,7 @@ export async function load(gl, get, small) {
             gl.useProgram(program);
             ['far', 'map', 'mirrors', 'tones', 'grain'].forEach((one, i) => gl.uniform1i(at[one], i + 2));
             gl.uniform3fv(at.eye, eye);
+            gl.uniform3fv(at.inner, light.inner);
             gl.uniform1f(at.time, (time / 1000) % 10000);
             gl.uniform1f(at.top, light.top);
             gl.uniformMatrix4fv(at.clip, false, clip);
@@ -639,6 +757,7 @@ export async function load(gl, get, small) {
         gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
         gl.colorMask(true, true, true, false); // only the monitor makes an opening
 
+        const inStore = door.share > 0 || stores(...eye); // with the door shut nobody sees what is in there
         let at = use('solid');
         gl.bindVertexArray(solids);
         gl.bindBuffer(gl.ARRAY_BUFFER, light.solid);
@@ -646,11 +765,11 @@ export async function load(gl, get, small) {
         gl.vertexAttribPointer(4, 4, gl.UNSIGNED_BYTE, true, 0, 0);
         for (const part of parts) {
             const person = people[part.person];
-            if (person ? part.person === hidden || !seen([person.place[0], person.place[1], person.place[2] + 0.9], 1.2) : !boxSeen(part.box)) continue;
+            if (person ? part.person === hidden || !seen([person.place[0], person.place[1], person.place[2] + 0.9], 1.2) : part.name === 'door 0' ? !seen([END, DOOR, 1], 1.9) : !boxSeen(part.box)) continue;
             box(at, part.box);
             gl.uniform1f(at.people, person ? 1 : 0);
             gl.uniform1f(at.moves, part.person === 'doctor' ? 1 : 0);
-            gl.uniformMatrix4fv(at.home, false, person ? person.home : IDENTITY);
+            gl.uniformMatrix4fv(at.home, false, person ? person.home : part.name === 'door 0' ? door.home : IDENTITY);
             const [all, open] = part.counts;
             if (!person) {
                 gl.drawElements(gl.TRIANGLES, all, gl.UNSIGNED_INT, part.first * 4);
@@ -690,6 +809,24 @@ export async function load(gl, get, small) {
         for (const part of flats) {
             box(at, part.box);
             gl.drawElements(gl.TRIANGLES, part.count, gl.UNSIGNED_INT, part.first * 4);
+        }
+
+        if (inStore) shelves?.draw({ use, light, eye, seen });
+
+        if (pictures.photo && pictures.logo) {
+            at = use('wall');
+            ['photo', 'logo'].forEach((name, i) => {
+                gl.activeTexture(gl.TEXTURE8 + i);
+                gl.bindTexture(gl.TEXTURE_2D, pictures[name]);
+                gl.uniform1i(at[name], 8 + i);
+            });
+            gl.uniform3fv(at.shades, [...wall.photo.light[light.sky], ...wall.logo.light[light.sky]]);
+            gl.uniform1f(at.halo, wall.logo.halo[light.sky]);
+            gl.enable(gl.BLEND);
+            gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
+            gl.bindVertexArray(hangs.vao);
+            gl.drawArrays(gl.TRIANGLES, 0, hangs.count);
+            gl.disable(gl.BLEND);
         }
 
         at = use('monitor');
@@ -732,12 +869,17 @@ export async function load(gl, get, small) {
         gl.bindVertexArray(glows);
         gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, lamps.length);
 
+        gl.depthMask(true);
+        shelves?.drawHeld({ use, light, view, square });
+
         // Everything back to how pov.js likes it
         gl.colorMask(true, true, true, true);
-        gl.depthMask(true);
         gl.disable(gl.DEPTH_TEST);
         gl.bindVertexArray(null);
     }
 
-    return { prepare, draw, live, walk, route, pointed, ground, room, people, get sky() { return light?.sky; } };
+    return {
+        prepare, draw, live, walk, route, pointed, ground, room, people, door, stores, store: shapes.store, get sky() { return light?.sky; },
+        tools: { compile, bundle, HEAD }, fill: (things) => { shelves = things; },
+    };
 }

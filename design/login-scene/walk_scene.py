@@ -112,3 +112,29 @@ def build(scene, sky):
         if base(obj) == "Heart":
             simple.thin(obj, DETAIL["Heart"])
     return folk, near
+
+
+def build_store(scene, sky):
+    """Only the storage room, its door, and as much of the clinic as gives them light, so that it is quick and needs little memory.
+    Returns the collection of what belongs to the clinic, the names of what is new, and the places for medicines."""
+    lights = stage.light(scene, sky)
+    clinic.building(lights)
+    clinic.ceiling_lamps(lights)
+    clinic.desk(lights)
+    clinic.shelves(lights)
+    near = bpy.data.collections.new("Clinic")
+    for obj in scene.objects:
+        if obj.type in ("MESH", "CURVE", "FONT"):
+            near.objects.link(obj)
+    fill = bpy.data.objects["Fill"]
+    fill.light_linking.receiver_collection = near
+    inside.room()
+    lib.box("Room side", (clinic.RIGHT - .06, -.03, 0), (clinic.RIGHT, clinic.BACK + .1, clinic.CEILING), bpy.data.materials["Room wall"], 0)
+    before = set(bpy.data.objects)
+    places = inside.storage(lights, near)
+    new = {obj.name for obj in bpy.data.objects if obj not in before}
+    new |= {obj.name for obj in bpy.data.objects if base(obj) in inside.LEAF or base(obj) == "Door name"}
+    for obj in bpy.data.objects:
+        if base(obj) in ("Pane left", "Pane back"):
+            obj.hide_render = True
+    return near, new, places

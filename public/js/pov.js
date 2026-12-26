@@ -1,6 +1,7 @@
 /* Inside the clinic: what opens when somebody presses the nurse on the login page. login.js loads this file only then.
    Blender made the 360° pictures (design/login-scene/pov.py), and WebGL shows the part of them that you look at.
-   When you start to walk, the same clinic is drawn live (walk.js), so that you can go wherever you want. */
+   When you start to walk, the same clinic is drawn live (walk.js), so that you can go wherever you want, also into the storage room
+   with the medicines (store.js). What you hear comes from sound.js. */
 
 const dialog = document.getElementById('inside');
 const world = dialog.querySelector('.pov-world');
@@ -11,11 +12,15 @@ const skyButton = dialog.querySelector('.pov-sky');
 const stick = dialog.querySelector('.pov-stick');
 const ring = world.querySelector('.pov-ring');
 const monitor = world.querySelector('.pov-monitor');
+const soundButton = dialog.querySelector('.pov-sound');
+const card = dialog.querySelector('.pov-card'); // what you read about the medicine in your hands
+const shelfNote = dialog.querySelector('.pov-shelves');
 const page = document.querySelector('.auth'); // the login page behind the clinic. The monitor at the desk shows it.
 const form = page.querySelector('.login');
 const calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
 const SKIES = ['day', 'dusk', 'night'];
 const RAD = Math.PI / 180;
+const sound = await import(dialog.dataset.sound).catch(() => null); // without it the clinic is only quiet
 
 /* Places in metres: x goes right, y goes into the clinic and z goes up. The eyes and the people stand where pov.py puts them.
    look: where you look first, as direction (0 is the sea, 90 is right) and height in degrees. tall is for phones held upright.
@@ -50,7 +55,7 @@ const PLACES = {
             doctor: [5.45, -1.15, 0.3, 1.82, 'Talk to the doctor', 'Hello, Nurse! How many are waiting today?'],
             laptop: [4.36, 1.06, 0.96, 1.18, 'Look at the screen', 'This is the queue: who is next, and who is still waiting.'],
         },
-        ways: { desk: [3.42, -0.35, 0.75], chair: [1.17, 2.3, 0.62] },
+        ways: { desk: [3.42, -0.35, 0.75], chair: [1.17, 2.3, 0.62], store: [9.36, 2.1, 1.2] },
     },
 };
 // While you walk, people answer when you are near them
@@ -62,7 +67,7 @@ PLACES.walk = {
         waiting: [0.58, 2.12, 0.1, 1.42, 'Talk to the student on the chair', 'My phone shows my queue number and how many are ahead of me.'],
         doctor: [6.2, -1.75, 0, 1.82, 'Talk to the doctor', 'Drink enough water, and get enough sleep!'],
     },
-    ways: { chair: [1.17, 2.3, 0.62] },
+    ways: { chair: [1.17, 2.3, 0.62], store: [9.36, 2.1, 1.2], out: [9.5, 2.1, 1.2] },
 };
 const CLOCK = [3.83, 2.952, 2.335]; // on the wall behind the nurse. Its hands are drawn here, because they show the real time.
 
@@ -89,6 +94,32 @@ const gl = canvas.getContext('webgl2'); // where it stays empty, you see the log
 let program;
 let at; // where each value of the shader goes
 
+/* What hangs on the walls: the photo of the team behind the nurse, and outside the logo of the college. They are drawn here and not by
+   Blender, so you can change a picture without rendering anything. middle: in metres. light: how bright they are under each sky. */
+const WALL = {
+    photo: { file: 'photo.webp', middle: [4.06, 2.955, 1.5], light: { day: [0.97, 0.98, 1], dusk: [0.93, 0.87, 0.88], night: [0.88, 0.87, 0.9] } },
+    logo: { file: '../llcc.webp', middle: [11.0, -0.085, 1.4], light: { day: [1, 1, 1], dusk: [0.95, 0.9, 0.92], night: [0.9, 0.9, 0.95] }, halo: { day: 0, dusk: 0.3, night: 0.5 } },
+};
+
+/* The photo in its frame. p: metres from its middle. size: how large a pixel is there. alpha is also the shadow on the wall. */
+const FRAMED = `
+    const vec2 HALF = vec2(.375, .5); const float PAPER = .032, WOOD = .05;
+    float shadow(vec2 p) {
+        vec2 over = abs(p + vec2(0, .024)) - HALF - PAPER - WOOD;
+        return .45 * (1. - smoothstep(-.012, .065, length(max(over, 0.)) + min(max(over.x, over.y), 0.)));
+    }
+    vec4 framed(sampler2D photo, vec2 p, float size, vec3 shade) {
+        vec2 away = abs(p) - HALF; float over = max(away.x, away.y), wood = (over - PAPER) / WOOD;
+        vec3 seen = textureLod(photo, vec2(p.x, -p.y) / HALF * .5 + .5, max(log2(size * 1280.) - .35, 0.)).rgb;
+        seen = mix(seen, vec3(.96, .95, .92) * (1. - .22 * smoothstep(.55, 1., over / PAPER)), smoothstep(-size, size, over));
+        float side = away.x > away.y ? (p.x > 0. ? .8 : 1.1) : (p.y > 0. ? 1.3 : .68); // the light comes from above
+        vec3 bar = mix(vec3(.95, .76, .40) * mix(1., side, .6), vec3(.42, .235, .12) * side * (.8 + .55 * smoothstep(.2, .5, wood) * (1. - smoothstep(.62, 1., wood))), smoothstep(.17, .23, wood));
+        bar *= .94 + .12 * sin((away.x > away.y ? p.x : p.y) * 900. + 2.5 * sin((away.x > away.y ? p.y : p.x) * 21.));
+        seen = mix(seen, bar, smoothstep(-size, size, over - PAPER)) * shade;
+        float cover = 1. - smoothstep(-size, size, over - PAPER - WOOD);
+        return vec4(seen * cover, cover + shadow(p) * (1. - cover));
+    }`;
+
 // For every pixel: the direction in which it looks, and the place of that direction in the 360° picture.
 // The small moving pictures (up to 4) lie on top: spots says where, and frames which part of their file.
 const VERTEX = `#version 300 es
@@ -102,7 +133,9 @@ const FRAGMENT = `#version 300 es
     uniform vec3 screen[3], lid[3]; // the middle from your eyes, half the width and half the height
     uniform vec2 sheet; // which part of the screen the login page needs
     uniform float pixel, fine, lit;
+    uniform sampler2D photo; uniform vec3 hangs, shade; uniform float hung; // the photo on the wall: its middle from your eyes, and if it is there (2: somebody stands before it)
     in vec2 here; out vec4 colour;
+    ${FRAMED}
 
     // How much of a pixel a flat thing covers. spot: where on it, from -1 to 1
     float covers(vec3 ray, vec3 thing[3], float corner, out vec2 spot) {
@@ -118,13 +151,33 @@ const FRAGMENT = `#version 300 es
     float hand(vec2 spot, vec2 way, float from, float to, float half_) {
         return 1. - smoothstep(-pixel, pixel, distance(spot, way * clamp(dot(spot, way), from, to)) - half_);
     }
-    void main() {
-        vec3 ray = normalize(ahead + right * here.x + up * here.y);
-        vec2 spot = vec2(atan(ray.x, ray.y) / 6.28318531 + .5, acos(ray.z) / 3.14159265);
+    vec3 look(vec2 spot) { // the picture, with whoever moves in it
         vec3 paint = textureLod(picture, spot, 0.).rgb;
         for (int i = 0; i < 4; i++) {
             vec2 part = (spot - spots[i].xy) / spots[i].zw;
             if (frames[i].z > 0. && part.x > 0. && part.y > 0. && part.x < 1. && part.y < 1.) paint = textureLod(life, frames[i].xy + part * frames[i].zw, 0.).rgb;
+        }
+        return paint;
+    }
+    float isWall(vec3 paint) { // only the wall is as blue as this
+        return smoothstep(.16, .26, paint.b - paint.r) * smoothstep(.05, .11, paint.b - paint.g) * smoothstep(.4, .5, paint.b);
+    }
+    void main() {
+        vec3 ray = normalize(ahead + right * here.x + up * here.y);
+        vec2 spot = vec2(atan(ray.x, ray.y) / 6.28318531 + .5, acos(ray.z) / 3.14159265);
+        vec3 paint = look(spot);
+        if (hung > 0. && ray.y > .01) {
+            float far = hangs.y / ray.y; vec2 p = (ray * far - hangs).xz;
+            if (abs(p.x) < .56 && abs(p.y) < .7) {
+                float free = 1.;
+                if (hung > 1.5) { // whoever stands before the wall stays in front of the photo, without the blue line that the wall leaves around them
+                    vec2 pixel = 2. / vec2(textureSize(picture, 0));
+                    free = isWall(paint);
+                    for (int i = 0; i < 8; i++) free = max(free, isWall(look(spot + pixel * vec2(cos(float(i) * .7854), sin(float(i) * .7854)))));
+                }
+                vec4 over = framed(photo, p, fine * far / max(ray.y, .35), shade);
+                paint = mix(paint, over.rgb + paint * (1. - over.a), free);
+            }
         }
         vec2 wall = ray.y > .01 ? (ray * clock.y / ray.y - clock).xz : vec2(9);
         if (dot(wall, wall) < .02) {
@@ -140,6 +193,8 @@ const FRAGMENT = `#version 300 es
         }
         colour = vec4(paint * (1. - glass) + glass - open, 1. - open); // next to the page, and before it is there, the screen is white
     }`;
+
+let pictures = {}; // what hangs on the walls, when it is there
 
 function setUp() {
     program = gl.createProgram();
@@ -160,6 +215,8 @@ function setUp() {
     gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 0, 0);
     gl.uniform1i(at.picture, 0);
     gl.uniform1i(at.life, 1);
+    gl.uniform1i(at.photo, 8);
+    pictures = {};
     gl.viewport(0, 0, canvas.width, canvas.height);
 }
 if (gl) setUp();
@@ -173,6 +230,27 @@ function texture(image) {
     }
     image.close();
     return made;
+}
+
+
+/* Gets what hangs on the walls. Until it is there, the walls are empty. */
+function hangUp() {
+    const mine = pictures;
+    for (const [name, { file }] of Object.entries(WALL)) {
+        if (name in mine) continue;
+        mine[name] = null;
+        get(file).then((blob) => createImageBitmap(blob, { premultiplyAlpha: 'none' })).then((image) => {
+            if (mine !== pictures) return; // the graphics chip lost everything
+            gl.activeTexture(gl.TEXTURE8);
+            const made = gl.createTexture();
+            gl.bindTexture(gl.TEXTURE_2D, made);
+            gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA8, gl.RGBA, gl.UNSIGNED_BYTE, image);
+            gl.generateMipmap(gl.TEXTURE_2D);
+            for (const [key, value] of [['MIN_FILTER', gl.LINEAR_MIPMAP_LINEAR], ['WRAP_S', gl.CLAMP_TO_EDGE], ['WRAP_T', gl.CLAMP_TO_EDGE]]) gl.texParameteri(gl.TEXTURE_2D, gl[`TEXTURE_${key}`], value);
+            image.close();
+            mine[name] = made;
+        }).catch(() => { delete mine[name]; }); // it tries again when you come in the next time
+    }
 }
 
 
@@ -232,7 +310,7 @@ let sky;
 function makeView(place, pictures) {
     const [turn, height] = PLACES[place][innerHeight > innerWidth ? 'tall' : 'look'].map((angle) => angle * RAD);
     const now = { turn, height, zoom: 1 };
-    return { place, pictures, eye: PLACES[place].eye, seen: 1, now, goal: { ...now }, born: performance.now(), blinks: {} };
+    return { place, sky, pictures, eye: PLACES[place].eye, seen: 1, now, goal: { ...now }, born: performance.now(), blinks: {} };
 }
 
 /* How much of the world fits between the middle and the top of the screen, one metre in front of you */
@@ -300,6 +378,11 @@ function draw(view, time, seen) {
         gl.activeTexture(gl.TEXTURE0 + i);
         gl.bindTexture(gl.TEXTURE_2D, picture);
     });
+    gl.activeTexture(gl.TEXTURE8);
+    gl.bindTexture(gl.TEXTURE_2D, pictures.photo ?? null);
+    gl.uniform1f(at.hung, !pictures.photo ? 0 : view.place === 'desk' ? 2 : 1); // from the desk the nurse stands before it
+    gl.uniform3fv(at.hangs, from(view, WALL.photo.middle));
+    gl.uniform3fv(at.shade, WALL.photo.light[view.sky]);
     gl.uniform3fv(at.ahead, view.ahead);
     gl.uniform3fv(at.right, view.right.map((value) => value * view.wide));
     gl.uniform3fv(at.up, view.up.map((value) => value * view.high));
@@ -418,9 +501,13 @@ function step(time) {
         aim(view, time);
     }
     showPage(time, ms);
+    const { eye, now } = views.at(-1);
+    sound?.listen(eye, now.turn, live ? clinic.door.share : 0);
     if (live) {
+        carry(live, ms);
         clinic.live(ms, time, live.eye, calm);
-        clinic.draw(live, time, you.who, { ...MONITOR, page: pageSize(), lit });
+        hearDoctor(live);
+        clinic.draw(live, time, you.who, { ...MONITOR, page: pageSize(), lit }, pictures);
     } else {
         gl.clearColor(0, 0, 0, 0);
         gl.clear(gl.COLOR_BUFFER_BIT);
@@ -456,7 +543,12 @@ function makeButtons(place) {
             button.addEventListener('click', () => speak(who));
             return { button, who, words, low: [x, y, low], point: [x, y, high] };
         }),
-        ...Object.entries(ways).map(([to, point]) => {
+        ...Object.entries(ways).filter(([to]) => canWalk || !DOORS[to]).map(([to, point]) => {
+            if (DOORS[to]) {
+                const button = doorButtons.querySelector(`[data-way="${to}"]`).cloneNode(true);
+                button.addEventListener('click', DOORS[to]);
+                return { button, point, way: to };
+            }
             const button = bar.querySelector(`[data-place="${to}"]`).cloneNode(true);
             button.className = 'pov-way';
             button.removeAttribute('aria-pressed');
@@ -474,6 +566,18 @@ function moveButtons() {
     const place = ({ x, y }) => [(1 + x) * halfWide, (1 - y) * halfHigh];
     const seen = ({ x, y, deep }, high) => deep > 0.15 && Math.abs(x) < 1.2 && Math.abs(y) < high;
     const layer = ({ deep }) => Math.round(500 - deep * 10); // whoever is nearer gets the press
+    const inStore = Boolean(view.live && clinic.stores(...view.eye));
+
+    // Puts a button over something flat. Returns its corners, seen from the corner of the button.
+    const cover = (button, corners) => {
+        const spots = corners.map(place);
+        const [left, top] = [0, 1].map((i) => Math.min(...spots.map((spot) => spot[i])));
+        const [right, bottom] = [0, 1].map((i) => Math.max(...spots.map((spot) => spot[i])));
+        button.style.width = `${right - left}px`;
+        button.style.height = `${bottom - top}px`;
+        button.style.translate = `${left}px ${top}px`;
+        return spots.map(([x, y]) => [x - left, y - top]);
+    };
 
     for (const one of buttons) {
         if (view.live && one.who === 'doctor') { // he walks around
@@ -483,8 +587,8 @@ function moveButtons() {
         const { button, who, low, point } = one;
         const top = project(view, point);
         const [dx, dy] = from(view, point);
-        const near = !view.live || (Math.hypot(dx, dy) < PLACES.walk.near && (who === 'doctor' || view.eye[1] < 3)); // not through the wall
-        const shown = near && seen(top, who ? 2 : 1.1);
+        const near = !view.live || (one.way ? doorNear(one.way, view.eye) : Math.hypot(dx, dy) < PLACES.walk.near && !inStore && (who === 'doctor' || view.eye[1] < 3)); // not through the wall
+        const shown = near && !held && seen(top, who ? 2 : 1.1);
         button.style.visibility = shown ? 'visible' : 'hidden';
         if (!shown) continue;
         let [x, y] = place(top);
@@ -500,18 +604,22 @@ function moveButtons() {
 
     // The monitor: only from the side of its screen, and while you walk only when it is near
     const corners = FRAME.map((corner) => project(view, corner));
-    const near = !view.live || Math.hypot(...from(view, MONITOR.middle)) < PLACES.walk.near;
+    const near = !held && !inStore && (!view.live || Math.hypot(...from(view, MONITOR.middle)) < PLACES.walk.near);
     const shown = near && facing(view) > 0.2 && corners.every(({ deep }) => deep > 0.15) && corners.some((corner) => seen(corner, 1));
     monitor.style.visibility = shown ? 'visible' : 'hidden';
     if (shown) {
-        const spots = corners.map(place);
-        const [left, top] = [0, 1].map((i) => Math.min(...spots.map((spot) => spot[i])));
-        const [right, bottom] = [0, 1].map((i) => Math.max(...spots.map((spot) => spot[i])));
-        monitor.style.width = `${right - left}px`;
-        monitor.style.height = `${bottom - top}px`;
-        monitor.style.translate = `${left}px ${top}px`;
+        const spots = cover(monitor, corners);
         monitor.style.zIndex = layer(project(view, MONITOR.middle));
-        monitor.style.setProperty('--shape', `polygon(${spots.map(([x, y]) => `${x - left}px ${y - top}px`)})`);
+        monitor.style.setProperty('--shape', `polygon(${spots.map(([x, y]) => `${x}px ${y}px`)})`);
+    }
+    for (const { button, corners: ends, middle } of goods) {
+        const spot = inStore && !held && project(view, middle);
+        const all = spot && seen(spot, 1.1) ? ends.map((corner) => project(view, corner)) : [];
+        const on = all.length && all.every(({ deep }) => deep > 0.15);
+        button.style.visibility = on ? 'visible' : 'hidden';
+        if (!on) continue;
+        cover(button, all);
+        button.style.zIndex = layer(spot);
     }
     if (goal) {
         const { x, y, deep } = project(view, [...goal, clinic.ground(...goal)]);
@@ -534,26 +642,35 @@ function moveButtons() {
     }
 }
 
-/* Somebody says something for 7 seconds. Without a name everybody is quiet. */
+/* Somebody says something for 7 seconds, in a robot voice. Without a name everybody is quiet. */
 function speak(who) {
     clearTimeout(quiet);
     speaker = buttons.find((one) => who && one.who === who);
     says.classList.toggle('is-on', Boolean(speaker));
-    if (!speaker) return;
-    says.textContent = speaker.words;
-    quiet = setTimeout(speak, 7000);
+    if (!speaker) return sound?.hush();
+    const { x, deep } = project(views.at(-1), speaker.point);
+    const starts = sound?.say(speaker.words, who, deep > 0 ? x * 0.6 : 0);
+    if (starts && !calm) { // every word comes when the robot voice says it
+        says.replaceChildren(...speaker.words.split(' ').flatMap((word, i) => {
+            const span = Object.assign(document.createElement('span'), { textContent: word });
+            span.style.animationDelay = `${starts[i]}ms`;
+            return [span, ' '];
+        }));
+    } else says.textContent = speaker.words;
+    quiet = setTimeout(speak, Math.max(7000, (starts?.at(-1) ?? 0) + 3000));
 }
 
 
 /* Walking: walk.js draws the clinic live as soon as its files are there ------------------------------------- */
 
 const HIGH = 1.6; // your eyes above the ground
-const you = { who: '', spot: [0, 0], speed: [0, 0], high: HIGH, shift: [0, 0, 0], gone: 0, stuck: 0 };
+const you = { who: '', spot: [0, 0], speed: [0, 0], high: HIGH, shift: [0, 0, 0], gone: 0, stuck: 0, step: 0.5, alone: 0 };
 const keys = new Set();
 let fast = false;
 let thumb = [0, 0]; // the stick on phones: to the right and ahead
 let way = []; // the corners on the way to a spot that you pressed
 let goal; // that spot
+let then; // what happens when you are there
 let met = new Set(); // who already said something
 let clinic;
 let coming; // the same while it loads
@@ -563,7 +680,7 @@ if (!canWalk) bar.querySelector('[data-place="walk"]').remove();
 
 /* Loads the live clinic with the light of one sky. Returns what puts that light in place. */
 async function prepareClinic(next) {
-    coming ??= import(script).then(({ load }) => load(gl, get, isSmall())).catch((error) => {
+    coming ??= import(script).then(({ load }) => load(gl, get, isSmall(), WALL, FRAMED)).catch((error) => {
         coming = null;
         script = `${dialog.dataset.walk}&again=${Date.now()}`; // a browser never asks twice for a script that did not load
         throw error;
@@ -581,7 +698,7 @@ function getReady() {
 
 function rest() {
     keys.clear();
-    [way, goal, thumb] = [[], null, [0, 0]];
+    [way, goal, then, thumb] = [[], null, null, [0, 0]];
 }
 
 /* Stands up from where you are. to is the spot on the ground that you pressed, if you did. */
@@ -604,15 +721,16 @@ function walk(to) {
         you.speed = [0, 0];
         met = new Set(view.place === 'desk' ? ['nurse', 'student'] : ['nurse', 'student', 'waiting']);
         makeButtons('walk');
+        stock();
         view.goal.zoom = 1;
         if (to) walkTo(to);
         await fadeIn({ place: 'walk', live: true, eye: [...view.eye], seen: 1, now: view.now, goal: view.goal }, 380, inside);
     });
 }
 
-function walkTo(spot) {
+function walkTo(spot, next = null) {
     way = clinic.route(you.spot, spot);
-    goal = way.length ? spot : null;
+    [goal, then] = way.length ? [spot, next] : [];
     you.stuck = 0;
 }
 
@@ -638,24 +756,33 @@ function move(view, ms) {
     let wish = [0, 0];
     const strong = Math.hypot(side, ahead);
     if (strong > 0.08) {
-        [way, goal] = [[], null];
+        [way, goal, then] = [[], null, null];
         [side, ahead] = [side, ahead].map((value) => value / Math.max(strong, 1) * (fast ? 3.8 : 2));
         wish = [ahead * s + side * c, ahead * c - side * s];
     } else if (way.length) {
         const [dx, dy] = [way[0][0] - you.spot[0], way[0][1] - you.spot[1]];
         const far = Math.hypot(dx, dy);
-        if (far < 0.12 || you.stuck > 700) {
+        if (far < (way.length > 1 ? 0.24 : 0.12)) { // a corner does not need to be exact, and in a narrow gap you cannot get there
             way.shift();
-            if (!way.length) goal = null;
-            if (you.stuck > 700) [way, goal] = [[], null];
-        } else {
-            const pace = way.length > 1 ? 2.2 : Math.min(2.2, 0.5 + far * 2);
+            if (!way.length) {
+                const next = then;
+                [goal, then] = [null, null];
+                next?.();
+            }
+        } else if (you.stuck > 900) [way, goal, then] = [[], null, null];
+        else {
+            const pace = way.length > 1 ? 2.5 : Math.min(2.5, 0.5 + far * 2);
             wish = [dx / far * pace, dy / far * pace];
             if (!fingers.size && far > 0.4) view.goal.turn += nearer(view.goal.turn, Math.atan2(dx, dy)) * (1 - Math.exp(-ms / 700));
         }
     }
     const share = 1 - Math.exp(-ms / 110);
     you.speed = you.speed.map((value, i) => value + (wish[i] - value) * share);
+    if (way.length) { // on a slow computer one step could go past the corner
+        const far = Math.hypot(way[0][0] - you.spot[0], way[0][1] - you.spot[1]);
+        const long = Math.min(1, (far + 0.02) / (Math.hypot(...you.speed) * ms / 1000 || 1));
+        you.speed = you.speed.map((value) => value * long);
+    }
     const before = you.spot;
     if (Math.hypot(...you.speed) > 0.01) you.spot = clinic.walk(before, you.speed.map((value) => value * ms / 1000));
     const gone = Math.hypot(you.spot[0] - before[0], you.spot[1] - before[1]);
@@ -664,12 +791,21 @@ function move(view, ms) {
     if (you.gone > 2.5) dialog.classList.add('has-walked');
     you.high += (clinic.ground(...you.spot) + HIGH - you.high) * (1 - Math.exp(-ms / 120));
     you.shift = you.shift.map((value) => value * (calm ? 0 : Math.exp(-ms / 230)));
-    const bob = calm ? 0 : 0.014 * Math.sin(you.gone * 8) * Math.min(1, Math.hypot(...you.speed) / 2);
+    const pace = Math.hypot(...you.speed);
+    const running = pace > 2.8;
+    if (pace < 0.15) you.step = 0.5; // the next step comes soon after you start again
+    you.step += gone / (running ? 1.3 : 0.78);
+    if (you.step >= 1) { // your foot is down, and your head as low as it gets
+        you.step %= 1;
+        sound?.step(sound.groundAt(...you.spot), running);
+    }
+    const bob = calm ? 0 : (running ? -0.03 : -0.014) * Math.cos(you.step * 2 * Math.PI) * Math.min(1, pace / 2);
+    useDoor(wish, ms);
     view.eye = [you.spot[0] + you.shift[0], you.spot[1] + you.shift[1], you.high + you.shift[2] + bob];
 
     // Whoever you come close to says something, once
     for (const { who, point } of buttons) {
-        if (!who) continue;
+        if (!who || clinic.stores(...you.spot)) continue;
         const far = Math.hypot(point[0] - you.spot[0], point[1] - you.spot[1]);
         if (far > 6) met.delete(who);
         else if (far < 1.7 && !met.has(who) && !speaker && you.spot[1] < 3) {
@@ -677,6 +813,190 @@ function move(view, ms) {
             speak(who);
         }
     }
+}
+
+
+/* You hear the doctor walk when he is near */
+let stood;
+function hearDoctor(view) {
+    const { place, phase, pace } = clinic.people.doctor;
+    const foot = Math.floor(phase * 2);
+    if (foot !== stood && pace > 0.3 && sound) {
+        const [x, y] = [place[0] - view.eye[0], place[1] - view.eye[1]];
+        const far = Math.hypot(x, y);
+        const wall = clinic.stores(...view.eye) ? 3 : 0;
+        if (far < 9) sound.step(sound.groundAt(...place), false, far + wall, Math.sin(Math.atan2(x, y) - view.now.turn) * 0.7);
+    }
+    stood = foot;
+}
+
+
+/* The storage room: its door opens for you, and store.js puts the medicines on the shelves ----------------- */
+
+const doorButtons = dialog.querySelector('.pov-doors').content;
+const DOORS = { store: enterStore, out: leaveStore };
+const STAND = [10.55, 1.58]; // from here you see all shelves
+
+/* Whether you can use the button on the door from where you are: store is the one outside, and out the one inside */
+function doorNear(name, eye) {
+    const [x, y] = clinic.store.door;
+    if (clinic.stores(...eye)) return name === 'out';
+    return name === 'store' && eye[0] > 0 && eye[0] < x && eye[1] > -2.5 && eye[1] < 3 && Math.hypot(eye[0] - x, eye[1] - y) < 8;
+}
+
+async function enterStore() {
+    if (!views[0]?.live) await walk();
+    if (!views[0]?.live || busy) return;
+    speak();
+    walkTo(STAND, () => face([12.26, 1.55, 1.42]));
+}
+
+function leaveStore() {
+    walkTo([7.9, 2.05]);
+}
+
+/* Turns you to a point */
+function face(point) {
+    const view = views.at(-1);
+    const [x, y, z] = from(view, point);
+    view.goal.turn += nearer(view.goal.turn, Math.atan2(x, y));
+    view.goal.height = Math.atan2(z, Math.hypot(x, y));
+}
+
+/* It opens when you want to go through or walk against it, and shuts behind you when you have left. wish: where you walk */
+function useDoor(wish, ms) {
+    const { door, store: { door: [x, y] } } = clinic;
+    const [far, inside] = [Math.hypot(you.spot[0] - x, you.spot[1] - y), clinic.stores(...you.spot)];
+    const through = goal && clinic.stores(...goal) !== inside;
+    const against = you.spot[0] < x && far < 0.95 && Math.abs(you.spot[1] - y) < 0.5 && wish[0] > 0.4;
+    you.alone = inside || through || against || far < 1.25 ? 0 : you.alone + ms;
+    const open = inside || (door.open ? you.alone < 700 : (through && far < 2.1) || against);
+    if (open !== door.open) {
+        door.open = open;
+        sound?.door(open, far);
+    }
+    const lacks = inside && !goods.length;
+    shelfNote.classList.toggle('is-on', lacks);
+    if (lacks) {
+        stock(); // tries again when it did not work
+        const text = shelfNote.dataset[stocked];
+        if (shelfNote.textContent !== text) shelfNote.textContent = text;
+    }
+}
+
+let goods = []; // the medicines on the shelves, with a button for each of them
+let shelves;
+let stocked = 'loading'; // or empty, or lost
+let stocking;
+let store = dialog.dataset.store;
+let tried = 0;
+
+/* Gets the medicines of the clinic and puts them on the shelves */
+function stock() {
+    if (stocking || shelves || performance.now() < tried + 4000) return;
+    stocked = 'loading';
+    tried = performance.now();
+    const mine = clinic;
+    const list = fetch(dialog.dataset.medicines, { headers: { Accept: 'application/json' } }).then((answer) => {
+        if (!answer.ok) throw new Error('The medicines did not load');
+        return answer.json();
+    });
+    stocking = Promise.all([list, import(store)]).then(([medicines, { fill }]) => {
+        if (mine !== clinic) return; // the graphics chip lost everything
+        shelves = fill(gl, clinic, medicines);
+        clinic.fill(shelves);
+        stocked = 'empty';
+        goods = shelves.list.map((one) => {
+            const { name, strength } = one.medicine;
+            const button = Object.assign(document.createElement('button'), { type: 'button', className: 'pov-good' });
+            button.setAttribute('aria-label', `Look at ${[name, strength].filter(Boolean).join(' ')}`);
+            button.style.visibility = 'hidden';
+            const good = { ...one, button };
+            button.addEventListener('click', () => take(good));
+            return good;
+        });
+        says.before(...goods.map(({ button }) => button));
+    }).catch(() => {
+        stocked = 'lost';
+        store = `${dialog.dataset.store}&again=${Date.now()}`;
+    }).finally(() => { stocking = null; });
+}
+
+
+/* A medicine comes into your hands. You can turn it, and read about it on the card. -------------------------- */
+
+let held; // good: which one. share: how far it has come. spin: how you turned it, in degrees.
+
+function take(good) {
+    if (busy || held) return;
+    rest();
+    speak();
+    held = { good, share: 0, here: true, spin: [-14, 5] };
+    face(good.middle);
+    views.at(-1).goal.zoom = 1;
+    write(good.medicine);
+    dialog.classList.add('is-holding');
+    card.inert = false;
+    card.scrollTop = 0;
+    card.focus({ preventScroll: true });
+    sound?.take();
+}
+
+function putBack() {
+    if (!held?.here) return;
+    held.here = false;
+    dialog.classList.remove('is-holding');
+    if (card.contains(document.activeElement)) world.focus({ preventScroll: true });
+    card.inert = true;
+    sound?.take(true);
+}
+
+function carry(view, ms) {
+    if (!held) return;
+    held.share = calm ? Number(held.here) : Math.min(Math.max(held.share + (held.here ? ms / 620 : -ms / 420), 0), 1);
+    if (!held.here && !held.share) {
+        const { button } = held.good;
+        const back = document.activeElement === world;
+        held = null;
+        shelves?.hold(null);
+        moveButtons();
+        if (back) button.focus({ preventScroll: true }); // so that Tab goes on from there
+        return;
+    }
+    // The card takes a part of the screen: the right side, or on phones the lower half. The medicine is in the middle of the rest.
+    const [wide, high] = [canvas.clientWidth, canvas.clientHeight];
+    const beside = card.offsetWidth < wide * 0.7;
+    const [w, top, bottom] = beside ? [card.offsetLeft, 0, high] : [wide, 64, card.offsetTop];
+    const t = held.share;
+    held.room = [w / wide - 1, 1 - (top + bottom) / high, w / wide, (bottom - top) / high];
+    shelves.hold({ i: held.good.i, share: t * t * (3 - 2 * t), spin: held.spin, room: held.room });
+}
+
+/* Whether a press is on the medicine in your hands, and not beside it */
+function onHeld(event) {
+    const [x, y, w, h] = held.room;
+    const [wide, high] = [canvas.clientWidth, canvas.clientHeight];
+    return Math.abs(event.clientX / wide * 2 - 1 - x) < w * 0.75 && Math.abs(1 - event.clientY / high * 2 - y) < h * 0.6;
+}
+
+function turnHeld(x, y) {
+    held.spin = [held.spin[0] + x, Math.min(Math.max(held.spin[1] + y, -70), 70)];
+}
+
+/* What the card says. Medicines without a detail do not show its title. */
+function write(medicine) {
+    const { name, strength, form, available } = medicine;
+    card.querySelector('h2').textContent = name;
+    card.querySelector('.pov-form').textContent = [strength, form].filter(Boolean).join(' · ');
+    const badge = card.querySelector('.badge');
+    badge.className = `badge ${available ? 'badge-ok' : ''}`;
+    badge.textContent = available ? 'The clinic has it' : 'Not available right now';
+    for (const box of card.querySelectorAll('[data-field]')) {
+        const text = medicine[box.dataset.field];
+        box.hidden = !text;
+        box.querySelector('dd').textContent = text ?? '';
+    }
+    card.querySelector('.pov-ask').hidden = Boolean(medicine.how_to_take);
 }
 
 
@@ -747,6 +1067,7 @@ function go(to) {
         mark(to);
         speak();
         rest();
+        putBack();
         // Turn to where you go, on the shortest way, and step forward
         const way = from(view, PLACES[to].eye);
         const turn = Math.atan2(way[0], way[1]) - view.now.turn;
@@ -892,6 +1213,7 @@ world.addEventListener('pointermove', (event) => {
     const apart = () => { const [a, b] = [...fingers.values()]; return Math.max(1, Math.hypot(a[0] - b[0], a[1] - b[1])); };
     const before = fingers.size === 2 && apart();
     fingers.set(event.pointerId, [event.clientX, event.clientY]);
+    if (held?.here) return turnHeld(x * 0.45 / fingers.size, y * 0.45 / fingers.size);
     if (before) zoomBy(before / apart());
     turnBy(x / fingers.size, y / fingers.size);
     speed = [speed[0] * 0.7 + x * 0.3, speed[1] * 0.7 + y * 0.3];
@@ -899,13 +1221,15 @@ world.addEventListener('pointermove', (event) => {
 
 for (const name of ['pointerup', 'pointercancel']) {
     world.addEventListener(name, (event) => {
-        if (fingers.delete(event.pointerId) && !fingers.size && dragged >= 5 && !calm && views.length) turnBy(speed[0] * 9, speed[1] * 5); // rolls on a little
+        if (fingers.delete(event.pointerId) && !fingers.size && dragged >= 5 && !calm && !held && views.length) turnBy(speed[0] * 9, speed[1] * 5); // rolls on a little
     });
 }
 
 world.addEventListener('click', (event) => {
     if (dragged >= 5 && event.detail) event.stopPropagation(); // the end of a drag, not a press. The keyboard has detail 0.
-    else if (event.target === canvas && views.length) {
+    else if (event.target === canvas && held) {
+        if (held.here && !onHeld(event)) putBack();
+    } else if (event.target === canvas && views.length) {
         speak();
         const spot = clinic && clinic.sky === sky && !busy && under(event);
         if (spot) views[0].live ? walkTo(spot) : walk(spot);
@@ -914,12 +1238,25 @@ world.addEventListener('click', (event) => {
 
 world.addEventListener('wheel', (event) => {
     event.preventDefault();
-    if (views.length) zoomBy(Math.exp(event.deltaY * 0.0012));
+    if (views.length && !held) zoomBy(Math.exp(event.deltaY * 0.0012));
 }, { passive: false });
 
 dialog.addEventListener('keydown', (event) => {
     if (!views.length || event.ctrlKey || event.metaKey || event.altKey) return;
     fast = event.shiftKey;
+    if (held?.here) {
+        if (event.key === 'Escape') { // here and not only in cancel, because browsers may close the clinic without asking
+            event.preventDefault();
+            return putBack();
+        }
+        const turn = { ArrowLeft: [-18, 0], ArrowRight: [18, 0] }[event.key];
+        if (turn) {
+            event.preventDefault();
+            turnHeld(...turn);
+        }
+        if (!/^Key[WASD]$/.test(event.code)) return; // the other keys belong to the card. Who walks on puts it back.
+        putBack();
+    }
     const { live } = views.at(-1);
     if (canWalk && (/^Key[WASD]$|^Arrow(Up|Down)$/.test(event.code) || (live && /^Arrow/.test(event.code)))) {
         event.preventDefault();
@@ -950,7 +1287,7 @@ function push(event) {
     const [x, y] = [event.clientX - box.left - box.width / 2, event.clientY - box.top - box.height / 2];
     const long = Math.max(1, Math.hypot(x, y) / (box.width * 0.34));
     thumb = [x / long / (box.width * 0.34), -y / long / (box.width * 0.34)];
-    fast = false;
+    fast = Math.hypot(x, y) > box.width * 0.62; // your thumb is outside of the stick
     stick.firstElementChild.style.translate = `${x / long}px ${y / long}px`;
 }
 stick.addEventListener('pointerdown', (event) => {
@@ -984,6 +1321,7 @@ export async function open(side, changeSky) {
     measure();
     dialog.classList.remove('has-looked', 'has-walked');
     you.gone = 0;
+    sound?.start();
     dialog.showModal();
     world.focus({ preventScroll: true });
 
@@ -999,6 +1337,7 @@ export async function open(side, changeSky) {
         frame ||= requestAnimationFrame(step);
         dialog.classList.add('is-in');
         opened = performance.now();
+        hangUp();
     });
     if (mine !== visit) return;
     if (!views.length) { // it did not load: time to read that, and back to the page
@@ -1022,6 +1361,8 @@ async function leave() {
         freePage();
         measure();
         speak();
+        putBack();
+        sound?.stop();
         views.at(-1).goal.zoom = 0.6;
         dialog.classList.remove('is-in');
         panel.classList.remove('is-entering');
@@ -1032,7 +1373,8 @@ async function leave() {
 
 dialog.addEventListener('cancel', (event) => {
     event.preventDefault();
-    leave();
+    if (held?.here) putBack();
+    else leave();
 });
 
 dialog.addEventListener('close', () => {
@@ -1042,7 +1384,13 @@ dialog.addEventListener('close', () => {
     stop();
     freePage();
     speak();
-    dialog.classList.remove('is-in', 'is-waiting', 'is-lost', 'is-walking', 'is-through');
+    sound?.stop();
+    held = null;
+    shelves?.hold(null);
+    card.inert = true;
+    if (clinic) Object.assign(clinic.door, { open: false, share: 0 });
+    shelfNote.classList.remove('is-on');
+    dialog.classList.remove('is-in', 'is-waiting', 'is-lost', 'is-walking', 'is-through', 'is-holding');
     canvas.style.opacity = '';
     monitor.style.visibility = '';
     rest();
@@ -1056,13 +1404,29 @@ dialog.addEventListener('close', () => {
 canvas.addEventListener('webglcontextlost', (event) => {
     event.preventDefault();
     ready.clear();
-    [clinic, coming] = [];
     if (dialog.open) dialog.close();
+    [clinic, coming, shelves] = [];
+    goods.forEach(({ button }) => button.remove());
+    goods = [];
 });
 canvas.addEventListener('webglcontextrestored', setUp);
 
 dialog.querySelector('.pov-leave').addEventListener('click', leave);
 skyButton.addEventListener('click', nextSky);
+card.querySelector('.pov-close').addEventListener('click', putBack);
+
+/* Sound: on until you switch it off. Browsers allow it only after a press or a key. */
+if (!sound) soundButton.hidden = true;
+const showSound = () => soundButton.setAttribute('aria-pressed', String(Boolean(sound?.isOn())));
+showSound();
+soundButton.addEventListener('click', () => {
+    sound.turn(!sound.isOn());
+    showSound();
+});
+for (const name of ['pointerdown', 'keydown']) dialog.addEventListener(name, () => sound?.wake());
+document.addEventListener('visibilitychange', () => {
+    if (dialog.open) document.hidden ? sound?.stop() : sound?.start();
+});
 monitor.addEventListener('click', logIn);
 bar.addEventListener('click', (event) => {
     const button = event.target.closest('button');

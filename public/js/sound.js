@@ -1,0 +1,356 @@
+/* What you hear inside the clinic: the sea, the wind, the air conditioner, a plane now and then, your steps, the door, and the
+   people, who sing their words with the high voice of a robot pop star. pov.js loads this file and says where you are.
+   There are no recordings: the browser makes every sound from noise and simple tones. */
+
+const OUTSIDE = { muffle: 16000, wind: 1, cooler: 0.04, sea: 1, sky: 1 };
+const PLACES = { outside: OUTSIDE, clinic: { muffle: 3600, wind: 0.34, cooler: 0.55, sea: 0.8, sky: 0.7 }, store: { muffle: 420, wind: 0.1, cooler: 0.7, sea: 0.3, sky: 0.22 } };
+const PLANE = -62 * Math.PI / 180; // where the plane is in the picture of the sky
+
+/* pitch is in Hz, and each is how long a syllable takes. All of them are high, and the doctor is the lowest. */
+const VOICES = {
+    nurse: { pitch: 494, each: 0.13 }, student: { pitch: 554, each: 0.122 }, waiting: { pitch: 440, each: 0.13 },
+    doctor: { pitch: 370, each: 0.14 }, laptop: { pitch: 659, each: 0.1 },
+};
+
+let audio; // the AudioContext, made when somebody comes in
+let parts; // its nodes that change while you walk
+let talking; // the voice that speaks now
+let next = { waves: [0, 0], gust: 0, plane: 0 }; // when each of them comes again
+let sleep;
+let on = read();
+
+function read() {
+    try { return localStorage.getItem('clinic-sound') !== 'off'; } catch { return true; }
+}
+
+const between = (low, high) => low + Math.random() * (high - low);
+const inside = (low, value, high) => Math.min(Math.max(value, low), high);
+
+
+/* Building it --------------------------------------------------------------------------------------------- */
+
+function node(kind, values = {}, ...to) {
+    const made = audio[`create${kind}`]();
+    for (const [name, value] of Object.entries(values)) {
+        if (made[name] instanceof AudioParam) made[name].value = value;
+        else made[name] = value;
+    }
+    to.forEach((one) => made.connect(one));
+    return made;
+}
+
+/* Four seconds of noise. Brown noise is deep like a far sea, and white noise is sharp like rain. */
+function noise(brown) {
+    const made = audio.createBuffer(1, audio.sampleRate * 4, audio.sampleRate);
+    const data = made.getChannelData(0);
+    for (let i = 0, last = 0; i < data.length; i++) {
+        const white = Math.random() * 2 - 1;
+        last = (last + 0.02 * white) / 1.02;
+        data[i] = brown ? last * 3.5 : white;
+    }
+    if (brown) for (let i = 0, end = data.length - 1, gap = data[end] - data[0]; i <= end; i++) data[i] -= gap * i / end; // so that it can start again without a click
+    return made;
+}
+
+/* Noise that never stops, through a filter */
+function stream(buffer, type, frequency, Q, gain, to) {
+    const volume = node('Gain', { gain }, to);
+    const filter = node('BiquadFilter', { type, frequency, Q }, volume);
+    const source = node('BufferSource', { buffer, loop: true }, filter);
+    source.start(0, Math.random() * 3);
+    return { volume: volume.gain, colour: filter.frequency };
+}
+
+function build() {
+    const master = node('Gain', { gain: 0 }, node('DynamicsCompressor', { threshold: -14, ratio: 5 }, audio.destination));
+    const effects = node('Gain', { gain: 1 }, master);
+    const muffle = node('BiquadFilter', { type: 'lowpass', frequency: 3600, Q: 0.3 }, master); // walls take away the high tones
+    const [brown, white] = [noise(true), noise(false)];
+    const seaSide = node('StereoPanner', {}, muffle);
+    const sea = node('Gain', { gain: 0 }, seaSide);
+    const wind = node('Gain', { gain: 0 }, muffle);
+    const cooler = node('Gain', { gain: 0 }, master);
+    const sky = node('Gain', { gain: 0.7 }, muffle); // for the plane
+
+    stream(brown, 'lowpass', 320, 0.4, 0.5, sea); // the deep part of the sea is always there
+    const waves = [stream(white, 'bandpass', 700, 0.5, 0.03, sea), stream(white, 'bandpass', 900, 0.6, 0.03, sea)];
+    const breeze = stream(brown, 'bandpass', 420, 0.9, 0.5, wind);
+    const leaves = stream(white, 'highpass', 4200, 0.4, 0.008, wind);
+    stream(brown, 'lowpass', 240, 0.7, 0.16, cooler);
+    stream(white, 'bandpass', 1500, 0.5, 0.006, cooler);
+    node('Oscillator', { type: 'sine', frequency: 118 }, node('Gain', { gain: 0.012 }, cooler)).start();
+    return { master, effects, muffle, seaSide, sea, wind, cooler, sky, waves, breeze, leaves, white, brown };
+}
+
+export function start() {
+    clearTimeout(sleep);
+    if (!on || !(audio || globalThis.AudioContext)) return;
+    if (!audio) {
+        audio = new AudioContext();
+        parts = build();
+    }
+    wake();
+    next = { waves: [0, audio.currentTime + 2.5], gust: 0, plane: audio.currentTime + 9 };
+    glide(parts.master.gain, 0.9, 0.5);
+}
+
+export function stop() {
+    if (!audio) return;
+    hush();
+    glide(parts.master.gain, 0, 0.12);
+    clearTimeout(sleep);
+    sleep = setTimeout(() => audio.suspend(), 700); // it needs no power when you do not hear it
+}
+
+/* Browsers only allow sound after a press or a key, so pov.js calls this for each of them */
+export function wake() {
+    if (on && audio?.state === 'suspended' && document.visibilityState === 'visible') audio.resume().catch(() => {});
+}
+
+export const isOn = () => on;
+
+export function turn(value) {
+    on = value;
+    try { localStorage.setItem('clinic-sound', on ? 'on' : 'off'); } catch { /* it is only not remembered */ }
+    if (on) start();
+    else stop();
+}
+
+const ready = () => on && audio?.state === 'running';
+const glide = (value, goal, time) => value.setTargetAtTime(goal, audio.currentTime, time);
+
+
+/* All around you ------------------------------------------------------------------------------------------ */
+
+/* Every frame. eye: where you are, as in pov.js. turn: where you look, 0 is the sea. open: how far the door of the storage room is open. */
+export function listen(eye, turn, open) {
+    if (!ready()) return;
+    const now = audio.currentTime;
+    if (now - (next.listen ?? -1) < 0.06) return;
+    next.listen = now;
+
+    const [x, y] = eye;
+    const place = PLACES[y < -0.05 || y > 3.12 || x < -0.07 || x > 12.5 ? 'outside' : x > 9.45 ? 'store' : 'clinic'];
+    const door = place === PLACES.store ? open : 0;
+    const far = Math.max(0, 10 - y); // metres to the water
+    glide(parts.muffle.frequency, place.muffle + door * 900, 0.2);
+    glide(parts.sea.gain, 0.95 * place.sea / (1 + (far / 7) ** 2), 0.2);
+    glide(parts.seaSide.pan, Math.sin(-turn) * 0.6 * inside(0, far / 4, 1), 0.1);
+    glide(parts.wind.gain, 0.5 * place.wind, 0.25);
+    glide(parts.cooler.gain, place.cooler, 0.25);
+    glide(parts.sky.gain, place.sky, 0.25);
+    if (parts.plane) glide(parts.plane.pan, Math.sin(PLANE + (now - parts.plane.begun) * 0.05 - turn) * 0.8, 0.1);
+
+    // Each wave rolls in, breaks and runs back
+    next.waves.forEach((when, i) => {
+        if (now < when) return;
+        const { volume, colour } = parts.waves[i];
+        const [strong, up, down] = [between(0.13, 0.24), between(1.6, 2.6), between(1.1, 1.7)];
+        volume.setTargetAtTime(strong, now, up / 3);
+        volume.setTargetAtTime(0.02, now + up, down);
+        colour.setTargetAtTime(between(1200, 1900), now, up / 2.5);
+        colour.setTargetAtTime(520, now + up, down);
+        next.waves[i] = now + up + down * between(2.4, 3.6);
+    });
+    if (now > next.gust) {
+        const strong = Math.random();
+        glide(parts.breeze.volume, 0.28 + 0.7 * strong, 0.9);
+        glide(parts.breeze.colour, 300 + 380 * strong, 1.1);
+        glide(parts.leaves.volume, 0.004 + 0.03 * strong ** 2, 0.7);
+        next.gust = now + between(1.4, 3.6);
+    }
+    if (now > next.plane) {
+        plane(now);
+        next.plane = now + between(50, 85);
+    }
+}
+
+/* It comes, passes and goes away for 18 seconds. The tone falls when it has passed. */
+function plane(now) {
+    const long = 18;
+    const side = node('StereoPanner', {}, parts.sky);
+    const volume = node('Gain', { gain: 0 }, side);
+    const filter = node('BiquadFilter', { type: 'lowpass', frequency: 160, Q: 0.6 }, volume);
+    const roar = node('BufferSource', { buffer: parts.brown, loop: true }, filter);
+    const hiss = node('BufferSource', { buffer: parts.white, loop: true }, node('Gain', { gain: 0.05 }, filter));
+    const whine = node('Oscillator', { type: 'sawtooth', frequency: 236 }, node('Gain', { gain: 0.028 }, filter));
+    const steps = Array.from({ length: 33 }, (_, i) => i / 32);
+    volume.gain.setValueCurveAtTime(steps.map((t) => 0.44 * Math.sin(Math.PI * t ** 0.85) ** 2.2), now, long);
+    filter.frequency.setValueCurveAtTime(steps.map((t) => 160 + 1500 * Math.exp(-(((t - 0.48) / 0.2) ** 2))), now, long);
+    whine.frequency.setValueCurveAtTime(steps.map((t) => 236 - 58 / (1 + Math.exp(-(t - 0.5) * 14))), now, long);
+    for (const source of [roar, hiss, whine]) {
+        source.start(now);
+        source.stop(now + long + 0.1);
+    }
+    parts.plane = { pan: side.pan, begun: now };
+    roar.onended = () => { side.disconnect(); parts.plane = null; };
+}
+
+
+/* Short sounds -------------------------------------------------------------------------------------------- */
+
+/* A burst of noise */
+function puff(when, long, type, frequency, Q, gain, to) {
+    const volume = node('Gain', { gain: 0 }, to);
+    const source = node('BufferSource', { buffer: parts.white }, node('BiquadFilter', { type, frequency, Q }, volume));
+    volume.gain.setValueAtTime(gain, when);
+    volume.gain.setTargetAtTime(0, when + 0.004, long / 4);
+    source.start(when, Math.random() * 3, long + 0.1);
+}
+
+/* A tone that falls, like something heavy that lands */
+function thump(when, long, from, to, gain, out, type = 'sine') {
+    const volume = node('Gain', { gain: 0 }, out);
+    const tone = node('Oscillator', { type }, volume);
+    tone.frequency.setValueAtTime(from, when);
+    tone.frequency.exponentialRampToValueAtTime(to, when + long);
+    volume.gain.setValueAtTime(gain, when);
+    volume.gain.setTargetAtTime(0, when + long * 0.3, long / 4);
+    tone.start(when);
+    tone.stop(when + long * 2);
+}
+
+/* What you walk on */
+export function groundAt(x, y) {
+    if (x > -0.07 && x < 12.55 && y > -0.05 && y < 3.12) return 'tiles';
+    if (y < 0) return y > -7 || (x > 3.9 && x < 7.1) ? 'path' : 'grass';
+    return y > 3.3 ? 'sand' : 'grass';
+}
+
+let left = 1;
+
+/* One step. When you run, your feet land harder. far: metres to whoever walks. later: seconds from now. */
+export function step(ground, running = false, far = 0, pan = 0, later = 0) {
+    if (!ready()) return;
+    left = -left;
+    const when = audio.currentTime + later;
+    const strong = (running ? 1.75 : 1) * between(0.85, 1.1) / (1 + (far / 1.6) ** 2);
+    const high = between(0.9, 1.12) * (running ? 0.88 : 1);
+    const side = node('StereoPanner', { pan: inside(-1, pan + left * 0.12, 1) }, parts.effects);
+    if (ground === 'tiles' || ground === 'path') {
+        const hard = ground === 'tiles' ? 1 : 0.62;
+        thump(when, running ? 0.1 : 0.075, 135 * high, 58, 0.24 * strong, side);
+        puff(when, 0.05, 'bandpass', 1900 * high * hard, 1.4, 0.16 * strong * hard, side); // the heel
+        puff(when + (running ? 0.035 : 0.075), 0.045, 'bandpass', 1200 * high * hard, 1.1, 0.075 * strong, side); // and the toes
+    } else if (ground === 'grass') {
+        thump(when, 0.08, 95 * high, 48, 0.15 * strong, side);
+        puff(when, 0.16, 'highpass', 2600 * high, 0.5, 0.045 * strong, side);
+    } else {
+        puff(when, 0.13, 'bandpass', 780 * high, 0.8, 0.27 * strong, side);
+        puff(when + 0.06, 0.17, 'bandpass', 2100 * high, 0.6, 0.13 * strong, side);
+    }
+    setTimeout(() => side.disconnect(), later * 1000 + 900);
+}
+
+/* The door of the storage room: the handle, the hinges, and when it shuts a bang */
+export function door(opens, far = 0) {
+    if (!ready()) return;
+    const now = audio.currentTime;
+    const out = node('Gain', { gain: 1 / (1 + (far / 3) ** 2) }, parts.effects);
+    if (opens) {
+        puff(now, 0.03, 'bandpass', 2700, 3, 0.35, out);
+        puff(now + 0.11, 0.05, 'bandpass', 1500, 2, 0.4, out);
+        thump(now + 0.11, 0.07, 190, 80, 0.2, out);
+    } else {
+        thump(now + 0.72, 0.16, 120, 44, 0.4, out);
+        puff(now + 0.72, 0.12, 'lowpass', 900, 0.7, 0.22, out);
+        puff(now + 0.78, 0.03, 'bandpass', 2400, 3, 0.25, out);
+    }
+    const [begin, long] = opens ? [now + 0.16, 0.95] : [now, 0.65];
+    const volume = node('Gain', { gain: 0 }, out);
+    const hinge = node('Oscillator', { type: 'sawtooth' }, node('BiquadFilter', { type: 'bandpass', frequency: 900, Q: 7 }, volume));
+    const steps = Array.from({ length: 40 }, (_, i) => i / 39);
+    hinge.frequency.setValueCurveAtTime(steps.map((t) => 88 + 60 * Math.sin(t * 2.6) + 9 * Math.sin(t * 47)), begin, long);
+    volume.gain.setValueCurveAtTime(steps.map((t) => 0.05 * Math.sin(Math.PI * t) * (0.55 + 0.45 * Math.sin(t * 61))), begin, long);
+    hinge.start(begin);
+    hinge.stop(begin + long);
+    setTimeout(() => out.disconnect(), 2500);
+}
+
+/* You take a medicine from the shelf, or put it back: the box, and a tune like in an old game */
+export function take(back = false) {
+    if (!ready()) return;
+    const now = audio.currentTime;
+    [0, 0.05, 0.12].forEach((wait) => puff(now + wait, 0.05, 'bandpass', between(1300, 2300), 1.2, 0.07, parts.effects));
+    (back ? [784, 523] : [523, 659, 784, 1047]).forEach((tone, i) => thump(now + 0.04 + i * 0.065, 0.07, tone, tone, 0.075, parts.effects, 'square'));
+}
+
+
+/* Voices ---------------------------------------------------------------------------------------------------- */
+
+// Where the mouth makes each vowel loud, in Hz. A small mouth and a high voice need higher tones than a man's.
+const VOWELS = { a: [980, 1650, 3300], e: [680, 2350, 3350], i: [430, 2900, 3700], o: [640, 1150, 3150], u: [450, 1450, 3000], y: [430, 2900, 3700] };
+const LOUD = [1, 0.9, 0.55];
+const TUNE = [0, 4, 7, 4, 9, 7, 2, 7]; // semitones above the voice's own tone
+const HISS = { s: 6800, z: 6200, c: 5600, x: 6000, f: 5200, v: 4200, h: 2600, t: 4800, k: 3000, q: 3000, p: 1500, b: 900, d: 3200, g: 2000, j: 3600 }; // the consonants that are noise
+
+/* Everybody is quiet */
+export function hush() {
+    if (!talking) return;
+    talking.volume.gain.cancelScheduledValues(audio.currentTime);
+    for (const { gain } of [talking.volume, talking.breath]) glide(gain, 0, 0.015);
+    talking.tones.forEach((tone) => tone.stop(audio.currentTime + 0.1));
+    talking = null;
+}
+
+/* Sings words like a robot: one note for every syllable, with its own vowel. The tone jumps from note to note without sliding, as no
+   person can, and shivers on the long ones. pan: from the left (-1) or the right (1). Returns after how many milliseconds each word begins. */
+export function say(words, who, pan = 0) {
+    if (!ready()) return null;
+    hush();
+    const { pitch, each } = VOICES[who] ?? VOICES.nurse;
+    const begin = audio.currentTime + 0.04;
+    const side = node('StereoPanner', { pan: inside(-0.7, pan, 0.7) }, parts.effects);
+    const breath = node('Gain', { gain: 1 }, side); // for the consonants
+    const echo = node('Delay', { delayTime: 0.115 }, node('Gain', { gain: 0.2 }, side)); // a small stage
+    const volume = node('Gain', { gain: 0 }, side, echo);
+    const old = node('WaveShaper', { curve: Float32Array.from({ length: 1025 }, (_, i) => Math.round((i / 512 - 1) * 20) / 20) }, node('BiquadFilter', { type: 'lowpass', frequency: 8200 }, volume)); // few steps of loudness, like an old synthesizer
+    const mouth = LOUD.map((gain, i) => node('BiquadFilter', { type: 'bandpass', Q: [5, 9, 10][i] }, node('Gain', { gain }, old)));
+    const bright = node('BiquadFilter', { type: 'highpass', frequency: 3800 }, node('Gain', { gain: 0.05 }, old));
+    const chest = node('Gain', { gain: 0.1 }, old); // the note itself stays clear under every vowel
+    const throat = [...mouth, bright];
+    const tones = [node('Oscillator', { type: 'sawtooth', detune: -5 }, ...throat), node('Oscillator', { type: 'square', detune: 6 }, ...throat), node('Oscillator', { type: 'triangle' }, chest)];
+    const shiver = node('Gain', { gain: 0 }, ...tones.map((tone) => tone.detune));
+    const shake = node('Oscillator', { type: 'sine', frequency: 6.4 }, shiver);
+
+    const all = words.split(' ');
+    const asks = words.trim().endsWith('?');
+    const times = [];
+    let at = begin;
+    let count = 0;
+    all.forEach((word, i) => {
+        times.push(Math.round((at - audio.currentTime) * 1000));
+        const parts_ = (word.toLowerCase().match(/[^aeiouy]*[aeiouy]+/g) ?? ['e']).slice(0, 4);
+        parts_.forEach((sound, j) => {
+            const vowel = VOWELS[sound.match(/[aeiouy]/)?.[0] ?? 'e'];
+            const last = i === all.length - 1 && j === parts_.length - 1;
+            const rests = /[.!?,]$/.test(word) && j === parts_.length - 1;
+            const long = each * (last ? 2.6 : rests ? 1.8 : 1);
+            const note = TUNE[(word.charCodeAt(0) + word.length + count++ * 3) % TUNE.length] * (last ? 0 : 1) + (last ? (asks ? 9 : 7) : 0);
+            const hiss = HISS[sound[0]];
+            if (hiss) puff(at, 0.035, 'bandpass', hiss, 1.6, 0.05, breath);
+            tones.forEach((tone) => tone.frequency.setValueAtTime(pitch * 2 ** (note / 12), at));
+            mouth.forEach((filter, k) => { // it opens from u to the vowel
+                filter.frequency.setTargetAtTime(VOWELS.u[k] * 0.5 + vowel[k] * 0.5, at, 0.004);
+                filter.frequency.setTargetAtTime(vowel[k], at + 0.014, 0.014);
+            });
+            shiver.gain.setTargetAtTime(0, at, 0.005);
+            if (long > each) shiver.gain.setTargetAtTime(38, at + each * 0.7, 0.05);
+            volume.gain.setTargetAtTime(0.5, at, 0.006);
+            volume.gain.setTargetAtTime(0.1, at + long * 0.8, 0.012);
+            at += long;
+        });
+        at += /[.!?]$/.test(word) ? 0.16 : /[,:;]$/.test(word) ? 0.09 : 0.02;
+    });
+    volume.gain.setTargetAtTime(0, at - 0.12, 0.025);
+    [...tones, shake].forEach((tone) => {
+        tone.start(begin);
+        tone.stop(at + 0.2);
+    });
+    const mine = talking = { volume, breath, tones: [...tones, shake] };
+    tones[0].onended = () => {
+        setTimeout(() => side.disconnect(), 400); // after the echo
+        if (talking === mine) talking = null;
+    };
+    return times;
+}

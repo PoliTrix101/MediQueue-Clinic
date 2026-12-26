@@ -1,4 +1,5 @@
-"""The clinic that you can walk through: walk.py sky samples
+"""The clinic that you can walk through: walk.py sky samples [store]
+store: only the storage room behind the door and the door itself, from a small scene of their own.
 The browser draws it live (public/js/walk.js), so it needs simple shapes, and light that is calculated here once.
 Big flat faces get their light from one picture (the light map). Everything else keeps a colour in each of its points.
 The shapes and the light go to out/, and walk_finish.py makes the files for the page from them."""
@@ -6,14 +7,16 @@ import os, sys
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import start
 sky, samples = start.ARGS[0], int(start.ARGS[1])
-scene = start.begin("walk_" + sky)
+STORE = "store" in start.ARGS
+WHAT = "store" if STORE else "walk"
+scene = start.begin(f"{WHAT}_{sky}")
 import json
 import math
 import bpy
 import numpy as np
 from mathutils import Matrix, Vector
 from mathutils.bvhtree import BVHTree
-from walk_scene import STAND, base, build, templates
+from walk_scene import STAND, base, build, build_store, templates
 import cast
 import inside
 import stage
@@ -279,7 +282,10 @@ def simple_faces(shape, name, near, pile_for):
     limit, narrow, each = (.24, .05, .02) if far < 5 else (.6, .12, .04) if far < 14 else (1.6, .3, .085)
     x, y, z = centres.T
     drop = (facing[:, 2] < -.9) & (z < .03)  # what lies on the ground
-    drop |= (x > inside.END + .05) & (x < RIGHT - .1) & (y > .07) & (y < BACK - .02) & (z > -.02) & (z < CEILING + .015)  # the closed room
+    if STORE:
+        drop |= (name in ("End wall", "End band", "Skirting")) & (x < inside.END + .01)  # this side of the wall is in the clinic already
+    else:
+        drop |= (x > inside.END + .05) & (x < RIGHT - .1) & (y > .07) & (y < BACK - .02) & (z > -.02) & (z < CEILING + .015)  # the closed room
     drop |= (facing[:, 2] > .9) & (z > CEILING - .02) & (z < 2.9) & (y > -.4) & (y < 3.4)  # the top of the roof
     drop |= (name == "Wall") & (facing[:, 1] < -.9)  # behind the slats
     drop |= (y < -31.3) & (facing[:, 1] < -.5)  # behind the school
@@ -293,7 +299,7 @@ def simple_faces(shape, name, near, pile_for):
         normals = n[first:first + size]
         material = shape.materials[min(shape.kinds[i], len(shape.materials) - 1)]
         flat = np.abs((ring - centres[i]) @ facing[i]).max() < .002 and (normals @ facing[i]).min() > .995
-        if flat and not shines(material):
+        if flat and not shines(material) and name not in inside.LEAF:
             along = int(np.argmax(edges[first:first + size]))
             u = unit(ring[(along + 1) % size] - ring[along])
             v = np.cross(unit(facing[i]), u)
@@ -327,7 +333,11 @@ def simple_faces(shape, name, near, pile_for):
 
 # Building and sorting -----------------------------------------------------------------------
 
-folk, near = build(scene, sky)
+new, places = None, []
+if STORE:
+    folk, (near, new, places) = {}, build_store(scene, sky)
+else:
+    folk, near = build(scene, sky)
 bpy.context.view_layer.update()
 start.say("built", len(bpy.data.objects), "objects")
 dg = bpy.context.evaluated_depsgraph_get()
@@ -341,21 +351,21 @@ patterns = {thing.name for things, _, _ in templates.values() for thing, _ in th
 piles = {}  # the standing shapes, by region and by whether the soft light in front of the clinic reaches them
 
 
-def pile_for(is_near):
+def pile_for(is_near, own=None):
     def choose(centre):
         x, y, _ = centre
-        region = "clinic" if -.4 < x < 12.6 and -.5 < y < 3.3 else "school" if y < -26 else "garden" if x < 0 and y > -.3 else f"front {int(x // 14)}"
+        region = own or "clinic" if -.4 < x < 12.6 and -.5 < y < 3.3 else "school" if y < -26 else "garden" if x < 0 and y > -.3 else f"front {int(x // 14)}"
         return piles.setdefault((region, is_near), Pile())
     return choose
 
 
 for obj in list(scene.objects):
     name = base(obj)
-    if obj.type not in ("MESH", "CURVE", "FONT") or obj.hide_render or name in SKIP or obj.name in of_people or obj.name in copies or obj.name in patterns:
+    if obj.type not in ("MESH", "CURVE", "FONT") or obj.hide_render or name in SKIP or obj.name in of_people or obj.name in copies or obj.name in patterns or (STORE and obj.name not in new):
         continue
     shape = Shape(obj, dg)
     if len(shape.starts):
-        simple_faces(shape, name, obj.name in near_names, pile_for(obj.name in near_names))
+        simple_faces(shape, name, obj.name in near_names, pile_for(obj.name in near_names, ("door" if name in inside.LEAF else "store") if STORE else None))
 for pile in piles.values():
     pile.finish()
 start.say("standing shapes", {" ".join(map(str, k)): (len(p.points), len(p.triangles)) for k, p in piles.items()}, "charts", len(charts.items))
@@ -448,13 +458,14 @@ def ground(x, y):
 
 
 LAWN, PATH = inside.LAWN, -.105
-for box in ((-90, -44, .5), (-44, -17, .12), (-17, 21, .025), (21, 46, .12), (46, 90, .5)):
+for box in () if STORE else ((-90, -44, .5), (-44, -17, .12), (-17, 21, .025), (21, 46, .12), (46, 90, .5)):
     flat("Path", box[0], box[1], -7, -.02, PATH, box[2])
-flat("Path", 3.9, 7.1, -29.8, -7, -.108, .04)
-for x0, x1, y0, y1, each in ((-26, 31, -31.2, -7, .075), (-90, -26, -31.2, -7, .3), (31, 90, -31.2, -7, .3), (-90, 90, -75, -31.2, .5), (18, 90, -.1, 12, .3)):
+if not STORE:
+    flat("Path", 3.9, 7.1, -29.8, -7, -.108, .04)
+for x0, x1, y0, y1, each in () if STORE else ((-26, 31, -31.2, -7, .075), (-90, -26, -31.2, -7, .3), (31, 90, -31.2, -7, .3), (-90, 90, -75, -31.2, .5), (18, 90, -.1, 12, .3)):
     flat("Lawn", x0, x1, y0, y1, LAWN, each)
 beaches = []
-for x0, x1, step, each in ((-95, -32, 3, .4), (-32, 24, .4, .05), (24, 60, 3, .4)):
+for x0, x1, step, each in () if STORE else ((-95, -32, 3, .4), (-32, 24, .4, .05), (24, 60, 3, .4)):
     gx, part = np.linspace(x0, x1, round((x1 - x0) / step) + 1), np.linspace(0, 1, 32)
     x = np.repeat(gx[:, None], len(part), 1)
     y = part[None] * 13.2
@@ -523,9 +534,12 @@ white = bpy.data.materials.new("Probe white")
 white.use_nodes = True
 shader = shader_of(white)
 shader.inputs["Base Color"].default_value, shader.inputs["Roughness"].default_value, shader.inputs["Specular IOR Level"].default_value = (1, 1, 1, 1), 1, 0
-# The light in the air, from six sides, where the doctor walks
+# The light in the air, from six sides: where the doctor walks, or on the shelves and in the middle of the storage room
 SIDES = np.array([(1, 0, 0), (-1, 0, 0), (0, 1, 0), (0, -1, 0), (0, 0, 1), (0, 0, -1)], float)
-air = [(x, y, 1.0) for y in (-5.2, -3.4, -1.6) for x in range(-14, 19, 2)]
+if STORE:
+    air = [(p["at"][0], p["at"][1], p["at"][2] + .17) for p in places] + [(sum(inside.PANELS) / 2, 1.55, 1.5)]
+else:
+    air = [(x, y, 1.0) for y in (-5.2, -3.4, -1.6) for x in range(-14, 19, 2)]
 air_first = catalogue.add(np.repeat(np.array(air), 6, 0) + np.tile(SIDES, (len(air), 1)) * .12, np.tile(SIDES, (len(air), 1)), number(white))
 start.say("samples", catalogue.count, "turned", Shape.turned)
 
@@ -584,6 +598,8 @@ tangent = unit(np.cross(normals, np.where(np.abs(normals[:, 2:3]) > .8, (1., 0, 
 across = np.cross(normals, tangent)
 for part, lit in (("near", True), ("rest", False)):
     few = np.flatnonzero(is_near == lit)
+    if not len(few):
+        continue
     r = .0008 if lit else .002
     corner = [positions[few] + (tangent[few] * math.cos(a) + across[few] * math.sin(a)) * r for a in (0, math.tau / 3, 2 * math.tau / 3)]
     middle = np.stack([few % side + .5, few // side + .5], 1)
@@ -610,18 +626,20 @@ for part, lit in (("near", True), ("rest", False)):
             points.append(item["corner"] + u[:, None] * item["u"] + v[:, None] * item["v"] + out)
             faces.append(np.array([[0, 1, 2, 3]]) + first)
             uvs.append(np.stack(charts.place(item, u, v), 1))
+    if not faces:
+        continue
     faces = np.concatenate(faces)
     obj = sampler("Map " + part, np.concatenate(points), faces, np.concatenate(uvs) / (WIDE, charts.high), np.zeros(len(faces)), [white])
     if lit:
         near.objects.link(obj)
     objects.append((obj, map_image))
 
-cast_doctor = [part for part in (folk["doctor"], *folk["doctor"].children_recursive)]
+cast_doctor = [part for root in folk.values() if root == folk["doctor"] for part in (root, *root.children_recursive)]
 shown = [part for part in cast_doctor if not part.hide_render]
 
 # What the page needs to know about the shapes. All skies must get the same.
-if not os.path.exists(os.path.join(start.OUT, "walk_shapes.npz")) or "shapes" in start.ARGS:
-    arrays, facts = {}, {"map": [WIDE, charts.high], "samples": catalogue.count, "side": side, "air": air, "air_first": air_first, "materials": [], "piles": [], "people": {}, "plants": {}, "charts": []}
+if not os.path.exists(os.path.join(start.OUT, WHAT + "_shapes.npz")) or "shapes" in start.ARGS:
+    arrays, facts = {}, {"map": [WIDE, charts.high], "samples": catalogue.count, "side": side, "air": air, "air_first": air_first, "materials": [], "piles": [], "people": {}, "plants": {}, "charts": [], "places": places}
     facts["materials"] = facts_of
 
     def keep(name, pile):
@@ -650,8 +668,8 @@ if not os.path.exists(os.path.join(start.OUT, "walk_shapes.npz")) or "shapes" in
         else:
             fact["polygon"] = item["polygon"].tolist()
         facts["charts"].append(fact)
-    np.savez_compressed(os.path.join(start.OUT, "walk_shapes.npz"), **arrays)
-    json.dump(facts, open(os.path.join(start.OUT, "walk_shapes.json"), "w"), default=float)
+    np.savez_compressed(os.path.join(start.OUT, WHAT + "_shapes.npz"), **arrays)
+    json.dump(facts, open(os.path.join(start.OUT, WHAT + "_shapes.json"), "w"), default=float)
     start.say("shapes saved", len(arrays))
 
 if samples:
@@ -678,16 +696,21 @@ if samples:
         target.pixels.foreach_get(out)
         return out.reshape(target.size[1], target.size[0], 4)
 
-    for (obj, target), share in zip(objects, (1, .4, .4, .25)):  # the light map gets its grain taken out later, and far away nobody sees it
-        scene.cycles.samples = max(4, round(samples * share))
+    SHARES = {"Samples near": 1, "Samples rest": 1 if STORE else .4, "Map near": .4, "Map rest": .4 if STORE else .25}  # the light map gets its grain taken out later, and far away nobody sees it
+    for obj, target in objects:
+        scene.cycles.samples = max(4, round(samples * SHARES[obj.name]))
         for part in shown:
             part.hide_render = not obj.name.startswith("Samples")  # he walks around, so he leaves no shadow in one place
         if obj.name.startswith("Samples"):
             bake(obj, target, "COMBINED", {"DIRECT", "INDIRECT", "DIFFUSE", "TRANSMISSION", "EMIT"})
         else:
             bake(obj, target, "DIFFUSE", {"DIRECT", "INDIRECT"})
-    np.savez(os.path.join(start.OUT, f"walk_light_{sky}.npz"), samples=pixels(image)[..., :3], map=pixels(map_image)[..., :3], check=positions[::97].astype(np.float32))
+    np.savez(os.path.join(start.OUT, f"{WHAT}_light_{sky}.npz"), samples=pixels(image)[..., :3], map=pixels(map_image)[..., :3], check=positions[::97].astype(np.float32))
     start.say("light saved")
+
+if STORE:  # the rest is the same as in the clinic
+    start.say("done")
+    sys.exit()
 
 # What shiny things mirror: the room and the garden in small, all around
 if samples and "air" not in start.ARGS:

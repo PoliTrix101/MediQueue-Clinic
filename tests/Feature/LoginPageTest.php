@@ -64,6 +64,8 @@ class LoginPageTest extends TestCase
             // Nothing of it loads before somebody presses her, so logging in stays fast.
             ->assertDontSee('<script src="' . asset('js/pov.js'), false)
             ->assertDontSee('<script src="' . asset('js/walk.js'), false)
+            ->assertDontSee('<script src="' . asset('js/store.js'), false)
+            ->assertDontSee('<script src="' . asset('js/sound.js'), false)
             ->assertDontSee('clinic/pov-', false);
     }
 
@@ -74,10 +76,28 @@ class LoginPageTest extends TestCase
             ->assertSeeInOrder(['class="auth"', 'class="auth-form login"', '<h1 tabindex="-1">Log in</h1>', 'id="inside"', 'class="pov-monitor"', 'Log in</span>', 'class="pov-says"'], false);
     }
 
+    public function test_the_clinic_has_sounds_that_you_can_turn_off_and_a_storage_room(): void
+    {
+        $page = $this->get(route('login'))->assertOk()
+            ->assertSee('data-medicines="' . route('clinic.medicines') . '"', false)
+            ->assertSeeInOrder(['class="pov-sound" aria-label="Sound"', 'data-way="store"', 'Open the storage room', 'data-way="out"', 'class="pov-card"', 'aria-label="Put it back"', 'Only the nurse gives out medicine.'], false)
+            ->getContent();
+
+        // pov.js loads these files itself, with the names that it finds here.
+        foreach (['script' => 'pov', 'walk' => 'walk', 'store' => 'store', 'sound' => 'sound'] as $data => $name) {
+            $this->assertStringContainsString("data-{$data}=\"" . asset("js/{$name}.js") . '?v=', $page);
+            $this->assertFileExists(public_path("js/{$name}.js"));
+        }
+    }
+
     public function test_every_place_inside_the_clinic_has_its_pictures(): void
     {
         preg_match_all('/data-place="(\w+)"/', $this->get(route('login'))->getContent(), $buttons);
         $this->assertSame(['desk', 'chair', 'nurse', 'walk'], $buttons[1]);
+
+        // What pov.js hangs on the walls: the photo of the team in its frame, and the college logo.
+        $this->assertSame([960, 1280], array_slice(getimagesize(public_path('images/clinic/photo.webp')), 0, 2));
+        $this->assertFileExists(public_path('images/llcc.webp'));
 
         $map = json_decode(file_get_contents(public_path('images/clinic/pov.json')), true);
         $size = fn (string $picture) => array_slice(getimagesize(public_path("images/clinic/pov-{$picture}.webp")), 0, 2);
@@ -103,6 +123,7 @@ class LoginPageTest extends TestCase
         };
         $clinic = $read('walk');
         $this->assertSame($clinic['grid'][3] * $clinic['grid'][4], $clinic['lists']['walls'][2]);
+        $this->assertCount(27, $clinic['store']['places']); // for the medicines
 
         foreach (['day', 'dusk', 'night'] as $sky) {
             // Every point of the clinic and of each plant needs its light, or the colours end up in the wrong places.

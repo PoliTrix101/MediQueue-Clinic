@@ -804,11 +804,14 @@ body:has(> .is-in) .auth { box-shadow: 0 0 0 16px var(--surface); } /* so that n
 /* The bars. While it loads there is only the way back. */
 .pov-top, .pov-places { position: absolute; display: flex; opacity: 0; visibility: hidden; transition: opacity .3s, visibility .3s; }
 .is-in :is(.pov-top, .pov-places), .is-waiting .pov-top { opacity: 1; visibility: visible; }
-.pov:not(.is-in) .pov-sky { visibility: hidden; }
-.pov-top { inset: 16px 16px auto; justify-content: space-between; pointer-events: none; }
+.pov:not(.is-in) :is(.pov-sky, .pov-sound) { visibility: hidden; }
+.pov-top { inset: 16px 16px auto; gap: 8px; pointer-events: none; }
 .pov-top button { pointer-events: auto; }
 .pov .pov-leave { display: flex; align-items: center; gap: 8px; min-height: 48px; padding: 0 20px 0 15px; border-radius: 99px; background: var(--glass); box-shadow: var(--rim); }
-.pov .pov-sky { width: 48px; height: 48px; padding: 8px; border-radius: 50%; background: var(--glass); box-shadow: var(--rim); }
+.pov :is(.pov-sky, .pov-sound) { display: grid; place-items: center; width: 48px; height: 48px; padding: 8px; border-radius: 50%; background: var(--glass); box-shadow: var(--rim); }
+.pov-sound { margin-left: auto; }
+.pov-sound .icon { width: 24px; height: 24px; }
+.pov-sound[aria-pressed="true"] .icon + .icon, .pov-sound[aria-pressed="false"] .icon:first-child { display: none; }
 .pov-sky img { display: block; width: 100%; height: 100%; }
 .pov-top button:hover { background: rgb(10 22 66 / 92%); }
 .pov-places { bottom: 22px; left: 50%; gap: 4px; padding: 5px; border-radius: 99px; background: var(--glass); box-shadow: var(--rim); translate: -50%; }
@@ -838,6 +841,33 @@ body:has(> .is-in) .auth { box-shadow: 0 0 0 16px var(--surface); } /* so that n
 .pov-says { z-index: 1001; width: max-content; max-width: min(300px, 100vw - 24px); padding: 12px 16px; border-radius: 16px; background: #fff; color: var(--ink); font-weight: 600; line-height: 1.45; box-shadow: 0 10px 28px rgb(9 20 60 / 34%); pointer-events: none; opacity: 0; scale: .85; transform-origin: var(--tail, 50%) calc(100% + 10px); transition: opacity .2s, scale .3s cubic-bezier(.3, 1.5, .5, 1); }
 .pov-says::after { content: ""; position: absolute; top: calc(100% - 1px); left: var(--tail, 50%); border: solid transparent; border-width: 10px 9px 0; border-top-color: #fff; translate: -50%; }
 .pov-says.is-on { opacity: 1; scale: 1; }
+.pov-says span { animation: pov-word .12s backwards; } /* each word comes when the voice says it */
+@keyframes pov-word { from { opacity: 0; } }
+
+/* The storage room. Every medicine on its shelves is a button, and in your hands it has a card. */
+.pov-good { position: absolute; top: 0; left: 0; border-radius: 12px; visibility: hidden; }
+.pov .pov-good:is(:hover, :focus-visible) { outline: 3px solid #fff; outline-offset: 0; background: rgb(255 255 255 / 12%); }
+.pov-good::before { content: attr(aria-label); position: absolute; top: -34px; left: 50%; width: max-content; max-width: 280px; overflow: hidden; padding: 4px 12px; border-radius: 99px; background: var(--glass); font-size: 13px; text-overflow: ellipsis; white-space: nowrap; translate: -50%; opacity: 0; pointer-events: none; }
+.pov-good:focus-visible::before { opacity: 1; }
+@media (hover: hover) { .pov-good:hover::before { opacity: 1; } }
+.pov-shelves { top: 50%; left: 50%; }
+.is-in .pov-shelves.is-on { opacity: 1; visibility: visible; }
+.pov-card { position: absolute; top: 80px; right: 16px; width: 400px; max-height: calc(100% - 96px); overflow-y: auto; overscroll-behavior: contain; padding: 22px 24px 20px; border-radius: 20px; background: var(--surface); color: var(--ink); box-shadow: 0 18px 50px rgb(4 10 34 / 45%); opacity: 0; visibility: hidden; translate: 40px; transition: opacity .3s, translate .4s cubic-bezier(.2, .8, .3, 1), visibility .3s; }
+.is-holding .pov-card { opacity: 1; visibility: visible; translate: 0; transition-delay: .18s, .18s, 0s; transition-duration: .3s, .4s, 0s; } /* visible at once, or it cannot get the focus */
+.pov .pov-card:focus-visible { outline: 0; box-shadow: 0 18px 50px rgb(4 10 34 / 45%); }
+.pov-card h2 { margin: 12px 48px 2px 0; font-size: 24px; line-height: 1.25; overflow-wrap: anywhere; }
+.pov-form { color: var(--ink-2); font-weight: 600; }
+.pov-card dl { display: grid; gap: 14px; margin: 18px 0 0; }
+.pov-card dt { color: var(--ink-3); font-size: 13px; font-weight: 600; }
+.pov-card dd { margin: 1px 0 0; overflow-wrap: anywhere; white-space: pre-line; }
+.pov-ask { margin-top: 14px; font-weight: 600; }
+.pov-only { display: flex; align-items: center; gap: 10px; margin-top: 18px; padding: 11px 14px; border-radius: 12px; background: var(--brand-soft); color: var(--brand-deep); font-size: 14px; font-weight: 600; line-height: 1.4; }
+.pov-only .icon { flex: none; }
+.pov .pov-close { position: absolute; top: 14px; right: 14px; display: grid; place-items: center; width: 44px; height: 44px; border-radius: 50%; background: var(--surface-2); color: var(--ink); }
+.pov .pov-close:hover { background: var(--line); }
+.pov .pov-close:focus-visible { outline-color: var(--brand); box-shadow: none; }
+.pov-close .icon { rotate: 45deg; }
+.pov.is-holding :is(.pov-places, .pov-stick, .pov-how) { opacity: 0; visibility: hidden; }
 
 /* The monitor at the desk: it lights up in its own shape, which pov.js counts, and the label hangs on its lower edge */
 .pov-monitor { position: absolute; top: 0; left: 0; visibility: hidden; }
@@ -851,7 +881,7 @@ body:has(> .is-in) .auth { box-shadow: 0 0 0 16px var(--surface); } /* so that n
 /* On the way into the monitor all buttons go away */
 .is-through .pov-world { pointer-events: none; }
 .pov.is-through canvas { transition: none; }
-.is-through :is(.pov-person, .pov-way, .pov-monitor, .pov-ring) { opacity: 0; }
+.is-through :is(.pov-person, .pov-good, .pov-way, .pov-monitor, .pov-ring) { opacity: 0; }
 .pov.is-through :is(.pov-top, .pov-places, .pov-stick) { opacity: 0; visibility: hidden; }
 
 /* Walking: the ring on the ground where you go, how it works, and a round stick for your thumb on touch screens */
@@ -878,6 +908,8 @@ body:has(> .is-in) .auth { box-shadow: 0 0 0 16px var(--surface); } /* so that n
     .pov .pov-places [data-place="walk"][aria-pressed="true"] { background: #fff; }
     .pov-stick { bottom: 142px; }
     .pov-how { top: 76px; bottom: auto; }
+    .pov-card { top: auto; right: 8px; bottom: 8px; left: 8px; width: auto; max-height: 56%; padding: 18px 18px 16px; translate: 0 40px; }
+    .pov-card h2 { font-size: 20px; }
 }
 @media (max-width: 680px), (max-height: 480px) {
     .pov .pov-places button { padding: 0 12px; font-size: 14px; }
@@ -888,6 +920,7 @@ body:has(> .is-in) .auth { box-shadow: 0 0 0 16px var(--surface); } /* so that n
     .pov-hint { top: auto; right: 12px; bottom: 15px; left: auto; translate: none; }
     .pov-stick { bottom: 78px; }
     .pov-how { top: 16px; bottom: auto; }
+    .pov-card { top: 72px; right: 8px; bottom: 8px; left: auto; width: min(400px, 52%); max-height: none; }
 }
 
 /* Excuse letter: a sheet of paper on screen, one A4 page when printed ----- */

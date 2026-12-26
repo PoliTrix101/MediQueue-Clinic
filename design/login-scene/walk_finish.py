@@ -1,4 +1,5 @@
 """Makes the files for the clinic that you can walk through, from what walk.py left in out/: walk_finish.py sky...
+The storage room and its door come from a scene of their own (walk.py ... store), and take the place of what was there.
 walk.bin has the shapes and where the walls are, and walk-<sky>.bin the light of every point. Both are packed with gzip.
 Pictures: walk-<sky>-map.webp is the light on flat faces, -far.webp the sky and the sea, -mirror.webp what shiny things reflect, and -tone.png the colours of light."""
 import os, sys
@@ -11,15 +12,122 @@ import json
 import shutil
 import bpy
 import numpy as np
+import inside
+from clinic import BACK, CEILING
 from dome import backdrop
+from inside import DOOR, END, HALF, HINGE
 from lib import rgb
 from people import CREAM
 from paint import FOLDER, buffer, read, resize, save
 
-shapes = np.load(os.path.join(start.OUT, "walk_shapes.npz"))
-facts = json.load(open(os.path.join(start.OUT, "walk_shapes.json")))
+
+
+def load(what):
+    """The shapes, the facts about them, and the light of every sky."""
+    out = lambda name: os.path.join(start.OUT, f"{what}_{name}")
+    lights = {}
+    for sky in skies:
+        with np.load(out(f"light_{sky}.npz")) as found:
+            lights[sky] = dict(samples=found["samples"].reshape(-1, 3), map=found["map"], check=found["check"])
+        assert np.allclose(lights[sky]["check"], lights[skies[0]]["check"], atol=1e-3), "the skies have different shapes"
+    with np.load(out("shapes.npz")) as found:
+        return {name: found[name] for name in found.files}, json.load(open(out("shapes.json"))), lights
+
+
+shapes, facts, lights = load("walk")
 kinds = facts["materials"]
 WIDE, HIGH = facts["map"]
+
+# The storage room goes behind everything else: in the lists, and below it on the light map
+store_shapes, store, store_lights = load("store")
+for name in store_shapes:
+    if name.endswith(".material"):
+        store_shapes[name] = store_shapes[name] + len(kinds)
+shapes |= store_shapes
+kinds += store["materials"]
+count = len(lights[skies[0]]["samples"])
+for thing in (*store["piles"], store):
+    key = "air_first" if thing is store else "first"
+    thing[key] += count
+for chart in store["charts"]:
+    chart["at"][1] += HIGH
+HIGH += store["map"][1]
+for sky in skies:
+    lights[sky] = {name: np.concatenate([lights[sky][name], store_lights[sky][name]]) for name in ("samples", "map")}
+ALL = count + len(store_lights[skies[0]]["samples"])
+
+
+# Making room: what lies in one of these boxes is cut out of the clinic ------------------------------------------------------------
+
+EDGE = .0005
+BOXES = [((END + .05, .06 - EDGE, -.001), (12.44 + EDGE, BACK + .005, CEILING + EDGE)),  # the closed room behind the wall
+         ((END - .12, DOOR - HALF - EDGE, .0008), (END + .06, DOOR + HALF + EDGE, 2.0805)),  # the door, and the wall behind it
+         ((END - .0305, DOOR - .4, 2.24), (END - .0228, DOOR + .4, 2.38))]  # the words above it
+
+
+def clip(shares, side):
+    """The part of a flat shape where side is not below 0. A shape is a list of points, and every point has a share of each corner."""
+    out = []
+    for i in range(len(shares)):
+        j = (i + 1) % len(shares)
+        if side[i] >= 0:
+            out.append(shares[i])
+        if side[i] * side[j] < 0:
+            t = side[i] / (side[i] - side[j])
+            out.append(shares[i] * (1 - t) + shares[j] * t)
+    return np.array(out).reshape(-1, shares.shape[1])
+
+
+def beyond(corners):
+    """The pieces of a flat shape that lie in none of the boxes, or None when it touches none of them."""
+    pieces, touched = [np.eye(len(corners))], False
+    for low, high in BOXES:
+        now = []
+        for whole in pieces:
+            p, parts, rest = whole @ corners, [], whole
+            if (p.min(0) < high).all() and (p.max(0) > low).all():
+                for axis in range(3):
+                    for sign, limit in ((-1, low[axis]), (1, high[axis])):
+                        side = sign * (rest @ corners[:, axis] - limit)
+                        parts.append(clip(rest, side))
+                        rest = clip(rest, -side)
+                        if len(rest) < 3:
+                            break
+                    if len(rest) < 3:
+                        break
+                if len(rest) >= 3:
+                    touched = True
+                    now += [part for part in parts if len(part) >= 3]
+                    continue
+            now.append(whole)
+        pieces = now
+    return pieces if touched else None
+
+
+extra_light = []  # for every new point: the three samples around it, and its share of each
+
+
+def opened(first, p, triangles):
+    """Cuts the boxes out of triangles. Returns the new triangles, and the corners and shares of the points that they need."""
+    a = p[triangles]
+    near = np.zeros(len(triangles), bool)
+    for low, high in BOXES:
+        near |= (a.min(1) < high).all(1) & (a.max(1) > low).all(1)
+    keep, new, corners, shares = ~near, [], [], []
+    for i in np.flatnonzero(near):
+        pieces = beyond(a[i].astype(float))
+        if pieces is None:
+            keep[i] = True
+            continue
+        for piece in pieces:
+            at = len(p) + len(corners)
+            corners += [triangles[i]] * len(piece)
+            shares += list(piece)
+            new += [(at, at + k, at + k + 1) for k in range(1, len(piece) - 1)]
+    corners, shares = np.array(corners, np.int64).reshape(-1, 3), np.array(shares).reshape(-1, 3)
+    source = np.concatenate([first + np.arange(len(p)), ALL + sum(len(s) for _, s in extra_light) + np.arange(len(corners))])
+    extra_light.append((first + corners, shares))
+    return np.concatenate([triangles[keep], np.array(new, triangles.dtype).reshape(-1, 3)]), corners, shares, source
 
 
 # Packing: every column is saved as steps from one value to the next, and the low and the high bytes apart. gzip likes that. -----------
@@ -83,7 +191,7 @@ def sort_near(points, triangles, group):
 
 pack, orders = Pack(), []
 gloss = shine([m["gloss"] for m in kinds])
-points, faces, parts, count, corners = [], [], [], 0, 0
+points, faces, parts, count, corners, standing = [], [], [], 0, 0, {}
 
 
 TONES = np.array([rgb(c)[:3] for c in ("#3f9355", "#e8b923", "#db7f42", "#7a69b8")])
@@ -123,21 +231,27 @@ def solid(name, first, **more):
     """One group of shapes in the big list. The page draws it with one call."""
     global count, corners
     p, n, material, extra, triangles = (shapes[f"{name}.{k}"] for k in ("points", "normals", "material", "extra", "triangles"))
-    woven, source = cloth(name)[2], np.arange(len(p))
+    woven, source = cloth(name)[2], first + np.arange(len(p))
+    if name.startswith("pile clinic"):
+        triangles, corners_, shares, source = opened(first, p, triangles)
+        p, n, woven = (np.concatenate([v, np.einsum("ij,ijk->ik", shares, v[corners_])]) for v in (p, n, woven))
+        material, extra = (np.concatenate([v, v[corners_[:, 0]]]) for v in (material, extra))
     if "pivots" in more:
         p, n, material, extra, triangles, woven, source = round_eyes(name, more["pivots"], p, n, material, extra, triangles, woven)
+        source = source + first
+    standing[name] = p, triangles
     order, triangles = sort_near(p, triangles, extra[:, 2])
     group = extra[order, 2][triangles[:, 0]]
     whole, box = boxed(p[order])
     points.append((whole, octa(n[order]), gloss[material[order]], extra[order, :2].astype(np.uint8), np.round(np.clip(woven[order], 0, 1) * 65535).astype(np.uint16)))
     faces.append(triangles + count)
     parts.append(dict(name=name.split(" ", 1)[1], box=box, first=corners, counts=[int((group == g).sum()) * 3 for g in range(3)], **more))
-    orders.append(first + source[order])
+    orders.append(source[order])
     count += len(order)
     corners += triangles.size
 
 
-for pile in facts["piles"]:
+for pile in facts["piles"] + store["piles"]:
     solid(pile["name"], pile["first"])
 for who, person in facts["people"].items():
     solid("person " + who, person["first"], place=person["place"], turn=person["turn"], pivots=person["pivots"], scale=person["scale"], person=who)
@@ -167,10 +281,11 @@ for n, (label, plant) in enumerate(facts["plants"].items()):
 
 # Flat faces ------------------------------------------------------------------------------------------
 
-lights = {sky: np.load(os.path.join(start.OUT, f"walk_light_{sky}.npz")) for sky in skies}
 first_light = np.maximum.reduce([lights[sky]["map"] for sky in skies])
-for sky in skies:
-    assert np.allclose(lights[sky]["check"], lights[skies[0]]["check"], atol=1e-3), "the skies have different shapes"
+for i, chart in enumerate(facts["charts"]):
+    chart["name"] = f"chart {i}"
+own = len(facts["charts"])
+facts["charts"] += store["charts"]
 
 
 def inside_of(chart):
@@ -201,12 +316,18 @@ for i, chart in enumerate(facts["charts"]):
     u, v, corner = (np.array(chart[k]) for k in ("u", "v", "corner"))
     if "polygon" in chart:
         ring = np.array(chart["polygon"])
+        pieces = beyond(corner + ring[:, :1] * u + ring[:, 1:] * v) if i < own and chart["corner"][1] > -5 else None
+        rings = [ring] if pieces is None else [piece @ ring for piece in pieces]
+        if not rings:
+            continue  # all of it is gone
+        first = np.cumsum([0, *map(len, rings)])
+        tris = np.array([(at, at + k, at + k + 1) for at, one in zip(first, rings) for k in range(1, len(one) - 1)])
+        ring = np.concatenate(rings)
         p = corner + ring[:, :1] * u + ring[:, 1:] * v
         n = np.repeat(np.cross(u, v)[None], len(ring), 0)
-        tris = np.array([(0, k, k + 1) for k in range(1, len(ring) - 1)])
         a, b = ring.T
     else:
-        p, n, quads = (shapes[f"chart {i}.{k}"] for k in ("points", "normals", "faces"))
+        p, n, quads = (shapes[f"{chart['name']}.{k}"] for k in ("points", "normals", "faces"))
         tris = quads[:, [0, 1, 2, 0, 2, 3]].reshape(-1, 3)
         a, b = p[:, 0] - corner[0], p[:, 1]
     (w, h), (x, y) = chart["size"], chart["at"]
@@ -259,8 +380,9 @@ def block(p, triangles, low=.16, high=1.55):
             blocked[y[fits], x[fits]] = True
 
 
-for pile in facts["piles"]:
-    block(shapes[pile["name"] + ".points"], shapes[pile["name"] + ".triangles"])
+for name, (p, triangles) in standing.items():
+    if not name.startswith("pile door"):  # walk.js opens and shuts it
+        block(p, triangles)
 for close, items in flats.items():
     for p, n, _, tint, _, tris in items:
         if tint[0, 3] not in (1, 2, 3, 4):
@@ -277,7 +399,7 @@ for who in ("nurse", "student", "waiting"):
 ys, xs = np.mgrid[0:NY, 0:NX]
 wx, wy = X0 + (xs + .5) * CELL, Y0 + (ys + .5) * CELL
 shore = 10.1 + .55 * np.sin(wx * .31 + .6) + .28 * np.sin(wx * .83) + .10 * np.sin(wx * 2.1)
-blocked |= (wy > shore + .45) | (wx > 12.4) & (wx < 12.6) & (wy > 0) & (wy < 3.1) | (wx > 9.4) & (wx < 12.5) & (wy > 0) & (wy < 3.1)
+blocked |= (wy > shore + .45) | (wx > 12.4) & (wx < 12.6) & (wy > 0) & (wy < 3.1)
 blocked[[0, -1]] = blocked[:, [0, -1]] = True
 near_x, near_y = np.where(blocked, xs, -9999), np.where(blocked, ys, -9999)
 for step in (256, 128, 64, 32, 16, 8, 4, 2, 1, 1):
@@ -291,7 +413,8 @@ pack.add("walls", np.clip(np.round(far / .02), 0, 255).astype(np.uint8).reshape(
 start.say("walls", round(float((far > .28).mean()), 2), "free")
 
 lamps = [[x, y, 2.66, .30] for x in (.95, 2.05, 3.15, 4.25, 5.35, 6.45, 7.55, 8.65) for y in (.75, 2.05)] + [[x, y, 3.155, .9] for x, y in ((-10.0, -6.55), (-1.6, -6.55), (12.6, -6.55), (-20, -6.55), (-31, -6.55), (24, -6.55), (3.45, -14.5), (7.55, -21.5))]
-pack.save("walk", parts=parts, flats=flat_parts, plants=[{k: v for k, v in p.items() if k not in ("order", "first")} for p in plants], map=[WIDE, HIGH], grid=[X0, Y0, CELL, NX, NY], air=[facts["air"][0], len(facts["air"])], lamps=lamps)
+pack.save("walk", parts=parts, flats=flat_parts, plants=[{k: v for k, v in p.items() if k not in ("order", "first")} for p in plants], map=[WIDE, HIGH], grid=[X0, Y0, CELL, NX, NY], air=[facts["air"][0], len(facts["air"])], lamps=lamps,
+          store=dict(places=store["places"], door=[END, DOOR, HALF], hinge=HINGE, room=inside.STORE, panels=inside.PANELS))
 
 
 # The light of every sky -----------------------------------------------------------------------------------
@@ -304,7 +427,17 @@ def shared(colour):
 
 
 def clean(picture):
-    """Takes the grain out of the light map. Blender can do that for a render, so this renders a picture of it."""
+    """Takes the grain out of the light map, strip by strip: for all of it at once Blender needs so much memory that it may leave the grain in."""
+    strip, more = 480, 32
+    done = []
+    for first in range(0, len(picture), strip):
+        low = max(0, first - more)
+        done.append(clean_strip(picture[low:first + strip + more])[first - low:first - low + strip])
+    return np.concatenate(done)
+
+
+def clean_strip(picture):
+    """Blender can take the grain out of a render, so this renders a picture of the light."""
     high, wide = picture.shape[:2]
     scene = bpy.context.scene
     start.cycles(scene, wide, high, 1)
@@ -335,6 +468,7 @@ def clean(picture):
     bpy.ops.render.render(write_still=True)
     for obj in objects:
         bpy.data.objects.remove(obj)
+    bpy.data.images.remove(image)
     return read(scene.render.filepath)[::-1, :, :3].copy()  # Blender starts at the bottom
 
 
@@ -379,12 +513,13 @@ def calm(name, colour):
 
 K = 32
 for sky in skies:
-    samples, picture = lights[sky]["samples"].reshape(-1, 3), lights[sky]["map"].copy()
+    samples, picture = lights[sky]["samples"], lights[sky]["map"].copy()
     light = Pack()
     done = samples.copy()
-    for name, first in [(p["name"], p["first"]) for p in facts["piles"]] + [("person " + who, p["first"]) for who, p in facts["people"].items()]:
+    for name, first in [(p["name"], p["first"]) for p in facts["piles"] + store["piles"]] + [("person " + who, p["first"]) for who, p in facts["people"].items()]:
         n = len(shapes[name + ".points"])
         done[first:first + n] = calm(name, samples[first:first + n])
+    done = np.concatenate([done, *(np.einsum("ij,ijk->ik", shares, done[corners_]) for corners_, shares in extra_light)])
     light.add("solid", shared(done[np.concatenate(orders)]))
     for n, (plant, fact) in enumerate(zip(plants, facts["plants"].items())):
         few = sum(c for c, _ in plant["leaves"])
@@ -398,6 +533,7 @@ for sky in skies:
         light.add(f"plant{n}", shared(np.concatenate([samples[np.concatenate([np.arange(first, first + few), first + few + plant["order"]])] for first in plant["first"]])))
     air = samples[facts["air_first"]:facts["air_first"] + len(facts["air"]) * 6]
     light.add("air", shared(air))
+    light.add("store", shared(samples[store["air_first"]:store["air_first"] + len(store["air"]) * 6]))
 
     top = float(np.clip(np.percentile(picture, 99.9), 1.5, 24))
     for chart in facts["charts"]:
@@ -419,6 +555,8 @@ for sky in skies:
         x, y = chart["at"]
         picture[y - 1:y - 1 + part.shape[0], x - 1:x - 1 + part.shape[1]] = part
     noisy, picture = picture, clean(np.clip(picture, 0, top * 2))
+    grain = [float(np.abs(np.diff(p[..., 1], 2, 1))[p[:, 1:-1, 1] > .01].mean()) for p in (noisy, picture)]
+    start.say("grain", *(round(g, 4) for g in grain))
     for chart in facts["charts"]:  # the edges again, because the cleaning mixes them with their neighbours
         if chart["seen"]:
             (w, h), (x, y) = chart["size"], chart["at"]
@@ -437,11 +575,15 @@ for sky in skies:
             picture[y - 1:y + h + 1, x - 1:x + w + 1] = np.pad(part, ((1, 1), (1, 1), (0, 0)), "edge")
     save(f"walk-{sky}-map", buffer(np.log2(1 + np.clip(picture, 0, top) * K) / np.log2(1 + top * K)), 90)
 
-    back = backdrop(sky)
-    rows = round(back.shape[0] * 118 / 180)  # below that is only the beach
-    save(f"walk-{sky}-far", buffer(np.clip(back[:rows], 0, 1)), 82)
-    small = resize(back, 2560, 1280)
-    save(f"walk-{sky}-far-small", buffer(np.clip(small[:round(1280 * 118 / 180)], 0, 1)), 80)
+    if os.path.exists(os.path.join(start.OUT, f"pov_far_{sky}.png")):
+        back = backdrop(sky)
+        rows = round(back.shape[0] * 118 / 180)  # below that is only the beach
+        save(f"walk-{sky}-far", buffer(np.clip(back[:rows], 0, 1)), 82)
+        small = resize(back, 2560, 1280)
+        save(f"walk-{sky}-far-small", buffer(np.clip(small[:round(1280 * 118 / 180)], 0, 1)), 80)
+    else:  # it was not rendered again, so the finished picture still fits
+        back = read(os.path.join(FOLDER, f"walk-{sky}-far.webp"))[..., :3]
+        back = np.concatenate([back, np.repeat(back[-1:], back.shape[1] // 2 - len(back), 0)])
     behind = np.maximum(resize(back, 512, 256), 0) ** 2.2 * {"day": 1.1, "dusk": .9, "night": .8}[sky]
     both = []
     for where in ("in", "out"):

@@ -3,6 +3,7 @@ the rest of the coast. The picture on the login page shows none of it. pov.py ad
 import math
 import random
 
+import bmesh
 import bpy
 import numpy as np
 from mathutils import Matrix, Vector
@@ -15,6 +16,11 @@ from lib import FONT_BOLD, box, cross, emission, fabric, group, lamp, lathe, mat
 
 END = 9.40  # the wall that closes the room on the right
 LAWN = -.12  # how high the ground is in front of the clinic
+DOOR, HALF = 2.10, .43  # the door in that wall: its middle, and half as wide as it is
+HINGE = (END + .115, DOOR - HALF)  # it turns around the far side of the wall, into the storage room
+STORE = (END + .10, .064, RIGHT - .064, BACK - .012)  # the walls of the storage room: left, front, right and back
+LEAF = {"Door leaf", "Door window frame", "Door window", "Door plate", "Door handle"}  # what turns when it opens
+SHELF, BOARDS = .36, (.94, 1.365, 1.79, 2.215)  # how deep the shelves of the storage room are, and how high their boards
 
 
 def made(build, *values):
@@ -39,7 +45,7 @@ def again(things, place, turn=0, scale=1, foot=(0, 0, 0)):
 # The clinic -----------------------------------------------------------------------
 
 def room():
-    """The right end: a wall with the door of the treatment room."""
+    """The right end: a wall with the door of the storage room."""
     white, wall = frame(), mat("Room wall", "#e6ecfb", .55)
     box("End wall", (END, -.03, 0), (END + .10, BACK, CEILING), wall, 0)
     box("End band", (END - .014, 1.25, .93), (END, BACK, 1.03), mat("Low wall", "#4c79e4"), .003)
@@ -57,7 +63,121 @@ def room():
     plate("Door plate", .05, .17, .015, .012, mat("Steel", "#cfd6e4", .22, metal=1), .003, door, (-.355, -.030, 1.02))
     tube("Door handle", [(-.355, -.03, 1.05), (-.355, -.085, 1.05), (-.330, -.090, 1.05), (-.225, -.090, 1.05)], .010, mat("Steel", "#cfd6e4"), parent=door)
     plate("Door sign", .70, .155, .025, .014, mat("Brand", "#1f5cf0"), .004, door, (0, -.022, 2.31))
-    text("Door name", "Treatment room", .082, .002, mat("Cross white", "#ffffff"), (0, -.026, 2.309), align="CENTER", round=0, parent=door)
+    text("Door name", "Storage room", .082, .002, mat("Cross white", "#ffffff"), (0, -.026, 2.309), align="CENTER", round=0, parent=door)
+
+
+def storage(lights, near):
+    """The room behind the door, where the medicines are. Only the clinic that you can walk through has it, because elsewhere the door is shut.
+    The page puts the medicines on the shelves (public/js/store.js). Returns the places for them: the middle of each one in the world,
+    the direction in which it faces, and how wide, deep and high it is."""
+    white, wall, steel = frame(), mat("Room wall", "#e6ecfb", .55), mat("Steel", "#cfd6e4", .22, metal=1)
+    west, south, east, north = STORE
+
+    # What went on behind the wall as one long piece now ends inside it, and the wall gets an opening. walk_finish.py does the same with the shapes of walk.py.
+    for obj in list(bpy.data.objects):
+        name = obj.name.split(".")[0]
+        if name in ("End wall", "End band", "Skirting") and min(v.co.x for v in obj.data.vertices) > END - .1 or name == "Joint" and obj.data.vertices[0].co.x > END:
+            bpy.data.objects.remove(obj)
+        elif name in ("Desk front", "Desk foot", "Desk stripe", "Counter", "Foot light", "Slats") and max(v.co.x for v in obj.data.vertices) > END:
+            shape = bmesh.new()
+            shape.from_mesh(obj.data)
+            bmesh.ops.bisect_plane(shape, geom=[*shape.verts, *shape.edges, *shape.faces], plane_co=(END + .05, 0, 0), plane_no=(1, 0, 0), clear_outer=True)
+            shape.to_mesh(obj.data)
+            shape.free()
+    if lights:  # the light under the counter ends there too
+        long = bpy.data.objects["Counter light"]
+        long.data.energy *= (END - 3.35) / long.data.size
+        long.location.x, long.data.size = (3.30 + END - .05) / 2, END - 3.35
+    low, high = DOOR - HALF - .04, DOOR + HALF + .04
+    walls = [box("End wall", (END, *a), (west, *b), wall, 0) for a, b in (((-.03, 0), (low, CEILING)), ((high, 0), (BACK, CEILING)), ((low, 2.10), (high, CEILING)))]
+    for a, b in ((1.25, DOOR - .50), (DOOR + .50, BACK)):
+        box("End band", (END - .014, a, .93), (END, b, 1.03), mat("Low wall", "#4c79e4"), .003)
+        box("Skirting", (END - .016, a, 0), (END, b, .09), white, .004)
+    walls.append(box("Store wall", (west, north, 0), (east, BACK, CEILING), wall, 0))
+    walls.append(box("Store wall", (west, .05, 0), (east, south, CEILING), wall, 0))
+    walls.append(box("Store wall", (east, .05, 0), (east + .02, BACK, CEILING), wall, 0))
+    box("Store floor", (END + .05, south, -.004), (east, north, .001), bpy.data.materials["Floor"], 0)
+    box("Store ceiling", (west, south, CEILING - .002), (east, north, CEILING), bpy.data.materials["Ceiling"], 0)
+    box("Skirting", (west, high + .03, 0), (west + .014, north, .09), white, .004)
+    box("Skirting", (west, south, 0), (west + .014, low - .03, .09), white, .004)
+
+    # The door from behind. Its front and its frame are in room().
+    door = bpy.data.objects["Door"]
+    for x in (-.50, .43):
+        box("Door frame", (x, .021, 0), (x + .07, .116, 2.078), white, .006, parent=door)
+    box("Door frame", (-.50, .021, 2.08), (.50, .116, 2.15), white, .006, parent=door)
+    for x in (-.4305, .4295):  # the inner side of the frame, which only shows when the door is open
+        box("Door lining", (x, -.034, 0), (x + .001, .116, 2.08), white, 0, parent=door)
+    box("Door lining", (-.43, -.034, 2.0795), (.43, .116, 2.0805), white, 0, parent=door)
+    box("Threshold", (END - .012, DOOR - HALF, 0), (west + .012, DOOR + HALF, .006), steel, .002)
+    back = group("Door back", (0, 0, 0), 180, parent=door)
+    plate("Door window frame", .27, .74, .03, .006, white, .003, back, (-.12, -.021, 1.52))
+    plate("Door window", .22, .69, .02, .003, bpy.data.materials["Door glass"], 0, back, (-.12, -.023, 1.52))
+    plate("Door plate", .05, .17, .015, .010, steel, .003, back, (.355, -.025, 1.02))
+    tube("Door handle", [(.355, -.025, 1.05), (.355, -.075, 1.05), (.330, -.080, 1.05), (.225, -.080, 1.05)], .010, steel, parent=back)
+
+    # Two flat lamps
+    power = .5 + .5 * lights  # it has no windows, so it needs its lamps in the daytime too
+    bulb = emission("Panel", "#fff6e6", 3.2 * power)
+    for x in PANELS:
+        box("Panel frame", (x - .17, .93, CEILING - .022), (x + .17, 2.17, CEILING), white, .004)
+        box("Panel", (x - .15, .95, CEILING - .025), (x + .15, 2.15, CEILING - .021), bulb, 0).visible_diffuse = False
+        lamp("Store lamp", "AREA", (x, 1.55, CEILING - .035), "#fff0d8", 34 * power, (x, 1.55, 0), .30, shape="RECTANGLE", size_y=1.2)
+
+    places, pick = [], random.Random(12)
+    for corner, turn, wide in (((west + .48, north - SHELF, 0), 0, east - SHELF - .04 - west - .48), ((east - SHELF, north - SHELF - .04, 0), -90, north - south - 2 * SHELF - .08), ((east - SHELF - .04, south + SHELF, 0), 180, east - SHELF - .04 - west - .48)):
+        places += cupboard(group("Cupboard", corner, turn), wide, power, pick)
+
+    # The soft light in front of the clinic must not come through its walls
+    fill, blocks = bpy.data.objects["Fill"], bpy.data.collections.new("Blocks")
+    for obj in (*near.objects, *walls, *(o for o in bpy.data.objects if o.name.split(".")[0] in ("Room front", "Room side"))):
+        blocks.objects.link(obj)
+    fill.light_linking.blocker_collection = blocks
+    return places
+
+
+PANELS = (END + 1.05, END + 2.10)  # the lamps in the storage room. store.js mirrors them in shiny things.
+
+
+def cupboard(root, wide, power, pick, bays=3):
+    """Drawers below and open shelves above, as wide as a wall. Its front is at y = 0. Returns its places for medicines."""
+    white, blue, steel = frame(), mat("Drawer", "#5b86ea", .4, coat=.2), mat("Steel", "#cfd6e4", .22, metal=1)
+    first, each, top = BOARDS[0], wide / bays, BOARDS[-1]
+    box("Cupboard", (0, .02, .10), (wide, SHELF, first - .035), white, 0, parent=root)
+    box("Cupboard foot", (0, .05, 0), (wide, SHELF, .10), mat("Foot", "#27417f", .5), 0, parent=root)
+    box("Cupboard top", (-.036, -.014, first - .034), (wide + .036, SHELF, first), mat("Counter", "#fafcff", .18, coat=.5), .008, parent=root)
+    box("Cupboard back", (0, SHELF - .015, first), (wide, SHELF, top), mat("Shelf back", "#2d55bd", .6), 0, parent=root)
+    for z in BOARDS[1:]:
+        box("Cupboard board", (-.016, .004, z - .028), (wide + .016, SHELF - .001, z), white, .004, parent=root)
+    for i in range(bays + 1):
+        box("Cupboard side", (each * i - .016, 0, first), (each * i + .016, SHELF - .002, top + .004), white, .004, parent=root)
+    for x in (-.036, wide + .016):  # the corner between two cupboards
+        box("Cupboard corner", (x, .002, 0), (x + .020, SHELF, top + .004), white, 0, parent=root)
+    for i in range(bays):
+        for low, high in ((.115, .375), (.385, .645), (.655, .895)):
+            box("Cupboard drawer", (each * i + .008, 0, low), (each * (i + 1) - .008, .02, high), blue, .005, parent=root)
+            middle, z = each * (i + .5), high - .06
+            tube("Drawer handle", [(middle - .08, .002, z), (middle - .08, -.026, z), (middle + .08, -.026, z), (middle + .08, .002, z)], .006, steel, parent=root)
+    strip = emission("Cupboard light", "#fff3de", 5.5 * power)
+    for z in BOARDS[1:]:
+        box("Cupboard light", (.03, .014, z - .034), (wide - .03, .026, z - .028), strip, 0, parent=root)
+        lamp("Cupboard glow", "AREA", (wide / 2, .03, z - .04), "#fff0d8", 3.4 * power, None, wide - .1, root, shape="RECTANGLE", size_y=.02)
+
+    # Boxes that are not unpacked yet, up to the ceiling
+    x = .05
+    while x < wide - .30:
+        w, d, h = pick.uniform(.24, .40), pick.uniform(.24, .31), pick.uniform(.17, .30)
+        carton = group("Carton", (x + w / 2, SHELF / 2 + .01, top), pick.uniform(-3, 3), parent=root)
+        box("Carton", (-w / 2, -d / 2, 0), (w / 2, d / 2, h), mat("Carton", "#d2a679", .8), .004, parent=carton)
+        box("Carton tape", (-.025, -d / 2 - .001, h * .55), (.025, d / 2 + .001, h + .001), mat("Carton tape", "#e9cfa8", .5), 0, parent=carton)
+        box("Carton label", (-w * .38, -d / 2 - .0015, h * .18), (-w * .38 + .09, -d / 2, h * .18 + .06), mat("Label white", "#fff8ee", .6), 0, parent=carton)
+        cross("Carton cross", .034, .011, .001, mat("Red", "#e5384a", .4, coat=.4), carton, (-w * .38 + .045, -d / 2 - .0026, h * .18 + .03), round=0)
+        x += w + pick.uniform(.02, .12)
+
+    bpy.context.view_layer.update()
+    turn = math.degrees(root.matrix_world.to_euler().z)
+    return [dict(at=[round(c, 4) for c in root.matrix_world @ Vector((each * (i + .5), SHELF / 2, z))], turn=round(turn), size=[round(each - .036, 4), SHELF - .03, round(above - .036 - z, 4)])
+            for i in range(bays) for z, above in reversed(list(zip(BOARDS, BOARDS[1:])))]
 
 
 def behind_the_desk():
