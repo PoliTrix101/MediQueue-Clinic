@@ -867,7 +867,67 @@ body:has(> .is-in) .auth { box-shadow: 0 0 0 16px var(--surface); } /* so that n
 .pov .pov-close:hover { background: var(--line); }
 .pov .pov-close:focus-visible { outline-color: var(--brand); box-shadow: none; }
 .pov-close .icon { rotate: 45deg; }
-.pov.is-holding :is(.pov-places, .pov-stick, .pov-how) { opacity: 0; visibility: hidden; }
+.pov.is-holding :is(.pov-places, .pov-stick, .pov-acts, .pov-how) { opacity: 0; visibility: hidden; }
+
+/* The paper from the desk, large in front of you. The pen in the picture replaces the mouse pointer. */
+.pov-pad { position: absolute; inset: 0; z-index: 2000; display: grid; grid-template-rows: minmax(0, 1fr) auto; justify-items: center; gap: 14px; padding: 16px 16px max(16px, env(safe-area-inset-bottom)); background: rgb(8 14 40 / 62%); color: #fff; opacity: 0; visibility: hidden; transition: opacity .3s, visibility .3s; }
+.is-writing .pov-pad { opacity: 1; visibility: visible; transition-duration: .3s, 0s; } /* visible at once, or it cannot get the focus */
+.pov .pov-pad:focus-visible { outline: 0; box-shadow: none; }
+.pov-table { container-type: size; display: grid; place-items: center; width: 100%; height: 100%; }
+.pov-sheet { position: relative; height: min(100cqh, 141.4cqw); aspect-ratio: 210 / 297; border-radius: 3px; background: linear-gradient(115deg, #fffefa, #f6f3ea); box-shadow: 0 1px 0 #d9d5c9, 3px 4px 0 -1px #ece8dc, 3px 5px 0 -1px #cfcabd, 0 24px 60px rgb(3 8 28 / 55%); translate: 0 40px; rotate: -4deg; transition: translate .5s cubic-bezier(.2, .8, .3, 1), rotate .5s cubic-bezier(.2, .8, .3, 1); }
+.is-writing .pov-sheet { translate: 0; rotate: 0deg; }
+.pov .pov-sheet canvas { position: absolute; inset: 0; width: 100%; height: 100%; border-radius: inherit; cursor: none; touch-action: none; }
+.pov-nib { position: absolute; top: -118px; left: 0; width: 90px; height: 120px; overflow: visible; pointer-events: none; opacity: 0; filter: drop-shadow(-7px 9px 5px rgb(20 20 40 / 30%)); }
+.pov-nib .ink { fill: var(--pen); }
+.pov-nib circle { display: none; fill: rgb(255 255 255 / 70%); stroke: #7b8194; stroke-width: 1.5; }
+.pov-nib.is-rubber { top: -119px; }
+.pov-nib.is-rubber path { display: none; }
+.pov-nib.is-rubber circle { display: block; }
+.pov-nib.is-down { opacity: 1; filter: drop-shadow(-3px 4px 3px rgb(20 20 40 / 35%)); }
+@media (hover: hover) { .pov-sheet:hover .pov-nib { opacity: 1; } }
+.is-book .pov-sheet { container-type: inline-size; box-shadow: 0 1px 0 #d9d5c9, 4px 5px 0 -1px #f3efe4, 4px 6px 0 -1px #cfcabd, 8px 9px 0 -1px #f3efe4, 8px 10px 0 -1px #cfcabd, 0 24px 60px rgb(3 8 28 / 55%); }
+.pov-page { position: absolute; inset: 0; overflow: hidden; padding: 5cqw 7cqw 0 15cqw; border-radius: inherit; background: linear-gradient(90deg, transparent 11.8cqw, #f0a3a3 0 calc(11.8cqw + 1px), transparent 0), repeating-linear-gradient(transparent 0 calc(6cqw - 1px), #c3d3ef 0 6cqw) 0 3.9cqw; color: #1d2b55; font-size: 3.5cqw; line-height: 6cqw; }
+.pov-page[hidden] { display: none; }
+.pov-page h2 { margin: 0 0 6cqw; font-size: 6.4cqw; line-height: 12cqw; color: var(--brand); }
+.pov-page p { margin: 0 0 6cqw; }
+.pov-page ul { display: grid; gap: 6cqw; margin: 0; padding: 0; list-style: none; }
+.pov-page li { position: relative; }
+.pov-page li::before { content: ""; position: absolute; top: 2.2cqw; left: -6.2cqw; width: 2cqw; height: 2cqw; border: .35cqw solid var(--brand); border-radius: 50%; }
+.pov-turns { position: absolute; top: 50%; left: 50%; z-index: 1; display: flex; justify-content: space-between; width: min(100% - 20px, 780px); pointer-events: none; translate: -50% -50%; }
+.pov-turns[hidden] { display: none; }
+.pov-turns button { display: grid; place-items: center; width: 48px; height: 48px; border-radius: 50%; background: var(--glass); color: #fff; pointer-events: auto; }
+.pov-turns button:disabled { visibility: hidden; }
+.pov-turns [data-turn="-1"] .icon { rotate: 180deg; }
+.pov-turns .icon { width: 24px; height: 24px; }
+.pov-turns output { position: absolute; left: -999px; }
+.pov-tools { display: flex; align-items: center; gap: 6px; padding: 6px; border-radius: 99px; background: var(--glass); }
+.pov-tools button { display: grid; place-items: center; width: 48px; height: 48px; border-radius: 50%; color: #fff; transition: background .2s, color .2s; }
+.pov-tools button:hover { background: rgb(255 255 255 / 14%); }
+.pov-tools button:disabled { opacity: .35; background: none; }
+.pov-tools .icon { width: 24px; height: 24px; }
+.pov-tools [data-pen]:not([data-pen="rubber"]) .icon { box-sizing: content-box; padding: 6px; border-radius: 50%; background: #fff; color: var(--pen); }
+.pov-tools [aria-pressed="true"], .pov-tools [aria-pressed="true"]:hover { background: #fff; color: var(--brand); }
+.pov-tools > i { width: 1px; height: 28px; background: rgb(255 255 255 / 25%); }
+.pov-tools .pov-done { width: auto; padding: 0 20px; border-radius: 99px; background: var(--brand); font-weight: 600; }
+.pov-tools .pov-done:hover { background: var(--brand); filter: brightness(1.12); }
+.pov.is-writing :is(.pov-person, .pov-way, .pov-monitor, .pov-says, .pov-top, .pov-places, .pov-stick, .pov-acts, .pov-how, .pov-hint) { opacity: 0; visibility: hidden !important; }
+@media (max-width: 480px) {
+    .pov-pad { padding-inline: 8px; }
+    .pov-pad.is-book { grid-template-rows: minmax(0, 1fr) auto auto; }
+    .pov-turns { position: static; align-items: center; width: 190px; translate: 0; }
+    .pov-turns output { position: static; }
+    .pov-tools { gap: 1px; padding: 5px; }
+    .pov-tools button { width: 40px; height: 44px; }
+    .pov-tools [data-pen]:not([data-pen="rubber"]) .icon { padding: 4px; }
+    .pov-tools .pov-done { padding: 0 13px; }
+}
+@media (max-height: 480px) { /* a phone held sideways: the pens go next to the paper */
+    .pov-pad { grid-template: minmax(0, 1fr) / minmax(0, 1fr) auto; align-items: center; }
+    .pov-turns { left: calc(50% - 68px); width: min(100% - 170px, 420px); }
+    .pov-tools { display: grid; grid-template-columns: repeat(2, auto); border-radius: 26px; }
+    .pov-tools > i { display: none; }
+    .pov-tools .pov-done { grid-column: 1 / -1; width: 100%; height: 40px; }
+}
 
 /* The monitor at the desk: it lights up in its own shape, which pov.js counts, and the label hangs on its lower edge */
 .pov-monitor { position: absolute; top: 0; left: 0; visibility: hidden; }
@@ -882,9 +942,9 @@ body:has(> .is-in) .auth { box-shadow: 0 0 0 16px var(--surface); } /* so that n
 .is-through .pov-world { pointer-events: none; }
 .pov.is-through canvas { transition: none; }
 .is-through :is(.pov-person, .pov-good, .pov-way, .pov-monitor, .pov-ring) { opacity: 0; }
-.pov.is-through :is(.pov-top, .pov-places, .pov-stick) { opacity: 0; visibility: hidden; }
+.pov.is-through :is(.pov-top, .pov-places, .pov-stick, .pov-acts) { opacity: 0; visibility: hidden; }
 
-/* Walking: the ring on the ground where you go, how it works, and a round stick for your thumb on touch screens */
+/* Walking: the ring on the ground where you go, how it works, and on touch screens a round stick for your left thumb, and buttons to jump and crouch for the right one */
 .pov-ring { position: absolute; top: -13px; left: -30px; width: 60px; height: 26px; border: 4px solid #fff; border-radius: 50%; box-shadow: 0 0 12px rgb(9 20 60 / 45%); opacity: 0; transition: opacity .2s; pointer-events: none; }
 .pov-ring.is-on { opacity: .9; }
 .pov-how { top: auto; bottom: 88px; left: 50%; translate: -50%; }
@@ -893,9 +953,15 @@ body:has(> .is-in) .auth { box-shadow: 0 0 0 16px var(--surface); } /* so that n
 .pov.is-walking .pov-hint { opacity: 0; visibility: hidden; transition-delay: 0s; }
 .pov-stick { display: none; position: absolute; bottom: 92px; left: 22px; width: 116px; height: 116px; border-radius: 50%; background: rgb(10 22 66 / 46%); box-shadow: var(--rim); touch-action: none; user-select: none; -webkit-user-select: none; }
 .pov-stick i { position: absolute; inset: 31px; border-radius: 50%; background: rgb(255 255 255 / 88%); box-shadow: 0 4px 12px rgb(9 20 60 / 40%); }
+.pov-acts { display: none; position: absolute; right: 22px; bottom: 92px; gap: 12px; }
+.pov .pov-acts button { display: grid; place-items: center; width: 60px; height: 60px; border-radius: 50%; background: rgb(10 22 66 / 46%); box-shadow: var(--rim); touch-action: none; user-select: none; -webkit-user-select: none; }
+.pov .pov-acts button:is(:active, [aria-pressed="true"]) { background: #fff; color: var(--brand-deep); }
+.pov-acts .icon { width: 28px; height: 28px; }
 .pov-how span:last-child { display: none; }
 @media (any-pointer: coarse) {
     .is-in.is-walking .pov-stick { display: block; }
+    .is-in.is-walking .pov-acts { display: grid; }
+    .pov-how { top: 76px; bottom: auto; }
     .pov-how span:first-child { display: none; }
     .pov-how span:last-child { display: inline; }
 }
@@ -906,7 +972,7 @@ body:has(> .is-in) .auth { box-shadow: 0 0 0 16px var(--surface); } /* so that n
     .pov-places { display: grid; grid-template-columns: repeat(3, auto); border-radius: 28px; }
     .pov .pov-places [data-place="walk"] { grid-column: 1 / -1; justify-content: center; background: rgb(255 255 255 / 14%); }
     .pov .pov-places [data-place="walk"][aria-pressed="true"] { background: #fff; }
-    .pov-stick { bottom: 142px; }
+    :is(.pov-stick, .pov-acts) { bottom: 142px; }
     .pov-how { top: 76px; bottom: auto; }
     .pov-card { top: auto; right: 8px; bottom: 8px; left: 8px; width: auto; max-height: 56%; padding: 18px 18px 16px; translate: 0 40px; }
     .pov-card h2 { font-size: 20px; }
@@ -918,8 +984,8 @@ body:has(> .is-in) .auth { box-shadow: 0 0 0 16px var(--surface); } /* so that n
 @media (max-height: 480px) {
     .pov-places { bottom: 12px; left: 12px; translate: none; }
     .pov-hint { top: auto; right: 12px; bottom: 15px; left: auto; translate: none; }
-    .pov-stick { bottom: 78px; }
-    .pov-how { top: 16px; bottom: auto; }
+    :is(.pov-stick, .pov-acts) { bottom: 78px; }
+    .pov-how { top: 72px; bottom: auto; }
     .pov-card { top: 72px; right: 8px; bottom: 8px; left: auto; width: min(400px, 52%); max-height: none; }
 }
 

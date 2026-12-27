@@ -10,6 +10,7 @@ const says = world.querySelector('.pov-says');
 const bar = dialog.querySelector('.pov-places');
 const skyButton = dialog.querySelector('.pov-sky');
 const stick = dialog.querySelector('.pov-stick');
+const crouchButton = dialog.querySelector('.pov-crouch');
 const ring = world.querySelector('.pov-ring');
 const monitor = world.querySelector('.pov-monitor');
 const soundButton = dialog.querySelector('.pov-sound');
@@ -35,7 +36,7 @@ const PLACES = {
             waiting: [0.58, 2.12, 0.4, 1.42, 'Talk to the student on the chair', 'My phone shows my queue number and how many are ahead of me.'],
             doctor: [6.2, -1.75, 0, 1.82, 'Talk to the doctor', 'Drink enough water, and get enough sleep!'],
         },
-        ways: { chair: [1.17, 2.3, 0.62], nurse: [3.86, 1.12, 0.97] },
+        ways: { paper: [5.86, 0.82, 1.17], chair: [1.17, 2.3, 0.62], nurse: [3.86, 1.12, 0.97] },
     },
     chair: {
         eye: [1.2, 2.22, 1.2], look: [113, -3], tall: [108, -5],
@@ -55,7 +56,7 @@ const PLACES = {
             doctor: [5.45, -1.15, 0.3, 1.82, 'Talk to the doctor', 'Hello, Nurse! How many are waiting today?'],
             laptop: [4.36, 1.06, 0.96, 1.18, 'Look at the screen', 'This is the queue: who is next, and who is still waiting.'],
         },
-        ways: { desk: [3.42, -0.35, 0.75], chair: [1.17, 2.3, 0.62], store: [9.36, 2.1, 1.2] },
+        ways: { paper: [5.86, 0.82, 1.17], desk: [3.42, -0.35, 0.75], chair: [1.17, 2.3, 0.62], store: [9.36, 2.1, 1.2] },
     },
 };
 // While you walk, people answer when you are near them
@@ -67,7 +68,7 @@ PLACES.walk = {
         waiting: [0.58, 2.12, 0.1, 1.42, 'Talk to the student on the chair', 'My phone shows my queue number and how many are ahead of me.'],
         doctor: [6.2, -1.75, 0, 1.82, 'Talk to the doctor', 'Drink enough water, and get enough sleep!'],
     },
-    ways: { chair: [1.17, 2.3, 0.62], store: [9.36, 2.1, 1.2], out: [9.5, 2.1, 1.2] },
+    ways: { paper: [5.86, 0.82, 1.17], chair: [1.17, 2.3, 0.62], store: [9.36, 2.1, 1.2], out: [9.5, 2.1, 1.2], drawer: [0, 0, 0], book: [0, 0, 0], seat: [0, 0, 0] }, // the last three go where these things are
 };
 const CLOCK = [3.83, 2.952, 2.335]; // on the wall behind the nurse. Its hands are drawn here, because they show the real time.
 
@@ -76,6 +77,10 @@ const CLOCK = [3.83, 2.952, 2.335]; // on the wall behind the nurse. Its hands a
 const MONITOR = slanted([4.829, 0.829, 1.206], -4, -5, [0.303, 0.186]);
 const LID = slanted([4.359, 0.842, 1.071], 176, -22, [0.17, 0.113]);
 const FRAME = [[-0.32, 0.2], [0.32, 0.2], [0.32, -0.2], [-0.32, -0.2]].map(([x, y]) => onMonitor(x, y)); // its corners
+
+/* The top one of the papers on the desk, and the cup with the pens. half: half as wide and half as high as it is. */
+const PAPER = { middle: [5.86, 0.82, 0.9615], turn: 20 * RAD, half: [0.105, 0.1485] };
+const CUP = [5.42, 0.86];
 
 /* A flat thing that is turned and then leans back, in degrees. half: half as wide and half as high as it is. */
 function slanted(middle, turn, lean, half) {
@@ -95,10 +100,23 @@ let program;
 let at; // where each value of the shader goes
 
 /* What hangs on the walls: the photo of the team behind the nurse, and outside the logo of the college. They are drawn here and not by
-   Blender, so you can change a picture without rendering anything. middle: in metres. light: how bright they are under each sky. */
+   Blender, so you can change a picture without rendering anything. middle: in metres. light: how bright they are under each sky.
+   names: the tags over the heads, and where the middle of their lower edge is, in pixels of the photo. */
 const WALL = {
-    photo: { file: 'photo.webp', middle: [4.06, 2.955, 1.5], light: { day: [0.97, 0.98, 1], dusk: [0.93, 0.87, 0.88], night: [0.88, 0.87, 0.9] } },
+    photo: { file: 'photo.webp', names: { ALCOS: [150, 502], POLINAR: [424, 662], HIYAS: [564, 472], FAUSTORILLA: [609, 708], DIOLA: [727, 526], ABINGKE: [860, 452] }, middle: [4.06, 2.955, 1.5], light: { day: [0.97, 0.98, 1], dusk: [0.93, 0.87, 0.88], night: [0.88, 0.87, 0.9] } },
     logo: { file: '../llcc.webp', middle: [11.0, -0.085, 1.4], light: { day: [1, 1, 1], dusk: [0.95, 0.9, 0.92], night: [0.9, 0.9, 0.95] }, halo: { day: 0, dusk: 0.3, night: 0.5 } },
+};
+
+/* The wind. The trees move with it (walk.js) and you hear it (sound.js), so both always fit together. It comes from the sea, and its gusts
+   cross the garden: a tree that stands further away gets each of them later. way: where it blows. pace: metres a second.
+   waves: gusts of different lengths on top of each other: how strong, how fast, and when they begin. */
+const WIND = { way: [0.42, -0.9075], pace: 9, waves: [[0.5, 0.47, 0], [0.32, 0.83, 1.3], [0.22, 1.57, 4.1], [0.12, 2.9, 0.7]] };
+const seconds = (time) => (time / 1000) % 10000; // more would be too long for the numbers of a graphics chip
+
+/* How strong the wind is at a place, from 0 to 1. The shader of the plants in walk.js counts the same. */
+WIND.at = (x, y, now) => {
+    const when = now - (x * WIND.way[0] + y * WIND.way[1]) / WIND.pace;
+    return (0.5 + 0.43 * WIND.waves.reduce((sum, [strong, fast, begin]) => sum + strong * Math.sin(fast * when + begin), 0)) ** 1.6;
 };
 
 /* The photo in its frame. p: metres from its middle. size: how large a pixel is there. alpha is also the shadow on the wall. */
@@ -133,6 +151,7 @@ const FRAGMENT = `#version 300 es
     uniform vec3 screen[3], lid[3]; // the middle from your eyes, half the width and half the height
     uniform vec2 sheet; // which part of the screen the login page needs
     uniform float pixel, fine, lit;
+    uniform sampler2D ink; uniform vec3 desk; uniform vec4 lies; uniform float inked; // the paper on the desk: its middle from your eyes, how it is turned, and half its size
     uniform sampler2D photo; uniform vec3 hangs, shade; uniform float hung; // the photo on the wall: its middle from your eyes, and if it is there (2: somebody stands before it)
     in vec2 here; out vec4 colour;
     ${FRAMED}
@@ -179,6 +198,11 @@ const FRAGMENT = `#version 300 es
                 paint = mix(paint, over.rgb + paint * (1. - over.a), free);
             }
         }
+        if (inked > 0. && ray.z < -.01) { // what you wrote on the paper on the desk
+            vec2 p = ray.xy * (desk.z / ray.z) - desk.xy;
+            p = vec2(p.x * lies.x + p.y * lies.y, p.y * lies.x - p.x * lies.y) / lies.zw;
+            if (abs(p.x) < 1. && abs(p.y) < 1.) { vec4 over = texture(ink, vec2(.5, -.5) * p + .5); paint *= 1. - over.a + over.rgb; }
+        }
         vec2 wall = ray.y > .01 ? (ray * clock.y / ray.y - clock).xz : vec2(9);
         if (dot(wall, wall) < .02) {
             paint = mix(paint, vec3(.133, .192, .373), max(hand(wall, hands.xy, -.016, .07, .0085), hand(wall, hands.zw, -.016, .115, .0055)));
@@ -216,6 +240,7 @@ function setUp() {
     gl.uniform1i(at.picture, 0);
     gl.uniform1i(at.life, 1);
     gl.uniform1i(at.photo, 8);
+    gl.uniform1i(at.ink, 13);
     pictures = {};
     gl.viewport(0, 0, canvas.width, canvas.height);
 }
@@ -233,13 +258,50 @@ function texture(image) {
 }
 
 
+/* The name tags look like the ones over the players in Minecraft. A letter is 7 rows of 5 dots, and each sign here is one row: its dots
+   are a number with base 32, so v is all five and h only the first and the last. That way there is no font to load. */
+const LETTERS = {
+    A: 'ehvhhhh', B: 'uhuhhhu', C: 'ehggghe', D: 'uhhhhhu', E: 'vgsgggv', F: 'vgsgggg', G: 'fgjhhhe', H: 'hhvhhhh', I: 's88888s',
+    J: '11111he', K: 'hisihhh', L: 'ggggggv', M: 'hrlhhhh', N: 'hpljhhh', O: 'ehhhhhe', P: 'uhugggg', Q: 'ehhhhid', R: 'uhuhhhh',
+    S: 'fge11he', T: 'v444444', U: 'hhhhhhe', V: 'hhhhaa4', W: 'hhhhlrh', X: 'ha4ahhh', Y: 'ha44444', Z: 'v1248gv',
+};
+const DOT = 4; // how many pixels of the photo a dot is wide
+
+/* The photo with a name tag over every head */
+function withNames(photo, names) {
+    const paper = Object.assign(document.createElement('canvas'), { width: photo.width, height: photo.height });
+    const pen = paper.getContext('2d');
+    pen.drawImage(photo, 0, 0);
+    photo.close();
+    for (const [name, [x, y]] of Object.entries(names)) {
+        const dots = [];
+        let wide = 0;
+        for (const letter of name) {
+            [...LETTERS[letter] ?? ''].forEach((row, down) => {
+                for (let i = 0; i < 5; i++) if (parseInt(row, 32) & (16 >> i)) dots.push([wide + i, down]);
+            });
+            wide += letter === 'I' || letter === ' ' ? 4 : 6;
+        }
+        const [left, top] = [Math.round(x - (wide + 2) * DOT / 2), y - 10 * DOT];
+        const put = (colour, by) => {
+            pen.fillStyle = colour;
+            for (const [right, down] of dots) pen.fillRect(left + (right + by) * DOT, top + (down + by) * DOT, DOT, DOT);
+        };
+        pen.fillStyle = 'rgb(0 0 0 / 50%)';
+        pen.fillRect(left, top, (wide + 2) * DOT, 10 * DOT);
+        put('#3f3f3f', 2); // the shadow of the letters
+        put('#fff', 1);
+    }
+    return createImageBitmap(paper);
+}
+
 /* Gets what hangs on the walls. Until it is there, the walls are empty. */
 function hangUp() {
     const mine = pictures;
-    for (const [name, { file }] of Object.entries(WALL)) {
+    for (const [name, { file, names }] of Object.entries(WALL)) {
         if (name in mine) continue;
         mine[name] = null;
-        get(file).then((blob) => createImageBitmap(blob, { premultiplyAlpha: 'none' })).then((image) => {
+        get(file).then((blob) => createImageBitmap(blob, { premultiplyAlpha: 'none' })).then((image) => (names ? withNames(image, names) : image)).then((image) => {
             if (mine !== pictures) return; // the graphics chip lost everything
             gl.activeTexture(gl.TEXTURE8);
             const made = gl.createTexture();
@@ -383,6 +445,14 @@ function draw(view, time, seen) {
     gl.uniform1f(at.hung, !pictures.photo ? 0 : view.place === 'desk' ? 2 : 1); // from the desk the nurse stands before it
     gl.uniform3fv(at.hangs, from(view, WALL.photo.middle));
     gl.uniform3fv(at.shade, WALL.photo.light[view.sky]);
+    const inked = pictures.ink && view.place !== 'chair'; // from the chair the desk hides the paper
+    gl.uniform1f(at.inked, Number(Boolean(inked)));
+    if (inked) {
+        gl.activeTexture(gl.TEXTURE13);
+        gl.bindTexture(gl.TEXTURE_2D, pictures.ink);
+        gl.uniform3fv(at.desk, from(view, PAPER.middle));
+        gl.uniform4f(at.lies, Math.cos(PAPER.turn), Math.sin(PAPER.turn), ...PAPER.half);
+    }
     gl.uniform3fv(at.ahead, view.ahead);
     gl.uniform3fv(at.right, view.right.map((value) => value * view.wide));
     gl.uniform3fv(at.up, view.up.map((value) => value * view.high));
@@ -479,6 +549,7 @@ let slowness = 0;
 function step(time) {
     frame = requestAnimationFrame(step);
     if (!dialog.open) return;
+    if (writing && time > writing + 900 && time - last < 240) return; // the paper covers the clinic, so your pen gets the whole computer
     const live = views.find((view) => view.live);
     const ms = Math.min(time - last, 150); // slow computers walk just as fast
     if (live && views.length === 1 && document.visibilityState === 'visible') {
@@ -502,9 +573,11 @@ function step(time) {
     }
     showPage(time, ms);
     const { eye, now } = views.at(-1);
-    sound?.listen(eye, now.turn, live ? clinic.door.share : 0);
+    const strong = WIND.at(eye[0], eye[1], seconds(time));
+    sound?.listen(eye, now.turn, live ? clinic.door.share : 0, { strong, plane: live ? clinic.plane() : undefined, leaves: clinic?.rustle(eye, now.turn, seconds(time)) ?? [strong * 0.5, 0] });
     if (live) {
         carry(live, ms);
+        useThings(live, ms);
         clinic.live(ms, time, live.eye, calm);
         hearDoctor(live);
         clinic.draw(live, time, you.who, { ...MONITOR, page: pageSize(), lit }, pictures);
@@ -543,7 +616,7 @@ function makeButtons(place) {
             button.addEventListener('click', () => speak(who));
             return { button, who, words, low: [x, y, low], point: [x, y, high] };
         }),
-        ...Object.entries(ways).filter(([to]) => canWalk || !DOORS[to]).map(([to, point]) => {
+        ...Object.entries(ways).filter(([to]) => canWalk || !DOORS[to] || to === 'paper').map(([to, point]) => {
             if (DOORS[to]) {
                 const button = doorButtons.querySelector(`[data-way="${to}"]`).cloneNode(true);
                 button.addEventListener('click', DOORS[to]);
@@ -567,6 +640,7 @@ function moveButtons() {
     const seen = ({ x, y, deep }, high) => deep > 0.15 && Math.abs(x) < 1.2 && Math.abs(y) < high;
     const layer = ({ deep }) => Math.round(500 - deep * 10); // whoever is nearer gets the press
     const inStore = Boolean(view.live && clinic.stores(...view.eye));
+    if (view.live) reach(view);
 
     // Puts a button over something flat. Returns its corners, seen from the corner of the button.
     const cover = (button, corners) => {
@@ -664,9 +738,14 @@ function speak(who) {
 /* Walking: walk.js draws the clinic live as soon as its files are there ------------------------------------- */
 
 const HIGH = 1.6; // your eyes above the ground
-const you = { who: '', spot: [0, 0], speed: [0, 0], high: HIGH, shift: [0, 0, 0], gone: 0, stuck: 0, step: 0.5, alone: 0 };
+const DUCK = 0.7; // how much lower they are when you crouch
+const LEAP = 3; // how fast you leave the ground when you jump. With FALL that is 41 cm high, so your head stays under the door.
+const FALL = 11;
+// air: how far a jump has taken you up. rise: how fast. low: how far you crouch, from 0 to 1
+const you = { who: '', spot: [0, 0], speed: [0, 0], high: HIGH, shift: [0, 0, 0], gone: 0, stuck: 0, step: 0.5, alone: 0, flies: false, air: 0, rise: 0, low: 0 };
 const keys = new Set();
 let fast = false;
+let tabbed = false; // you go from button to button with Tab. Then the space bar presses a button, and does not make you jump.
 let thumb = [0, 0]; // the stick on phones: to the right and ahead
 let way = []; // the corners on the way to a spot that you pressed
 let goal; // that spot
@@ -675,14 +754,16 @@ let met = new Set(); // who already said something
 let clinic;
 let coming; // the same while it loads
 let script = dialog.dataset.walk;
+let { things } = dialog.dataset;
 const canWalk = Boolean(gl && window.DecompressionStream && window.OffscreenCanvas);
 if (!canWalk) bar.querySelector('[data-place="walk"]').remove();
 
 /* Loads the live clinic with the light of one sky. Returns what puts that light in place. */
 async function prepareClinic(next) {
-    coming ??= import(script).then(({ load }) => load(gl, get, isSmall(), WALL, FRAMED)).catch((error) => {
+    coming ??= Promise.all([import(script), import(things)]).then(([{ load }, tools]) => load(gl, get, isSmall(), WALL, FRAMED, WIND, PAPER, tools)).catch((error) => {
         coming = null;
         script = `${dialog.dataset.walk}&again=${Date.now()}`; // a browser never asks twice for a script that did not load
+        things = `${dialog.dataset.things}&again=${Date.now()}`;
         throw error;
     });
     const made = await coming;
@@ -697,8 +778,9 @@ function getReady() {
 }
 
 function rest() {
-    keys.clear();
+    for (const key of keys) if (key !== 'KeyC') keys.delete(key); // you stay low until you let go of it
     [way, goal, then, thumb] = [[], null, null, [0, 0]];
+    if (clinic) clinic.things.chair.held = false;
 }
 
 /* Stands up from where you are. to is the spot on the ground that you pressed, if you did. */
@@ -718,7 +800,9 @@ function walk(to) {
         for (let far = 0; clinic.room(...you.spot) < 0.3 && far < 2; far += 0.02) you.spot = [x + far * Math.sin(far * 120), y - far * Math.cos(far * 120)];
         you.high = clinic.ground(...you.spot) + HIGH;
         you.shift = [x - you.spot[0], y - you.spot[1], view.eye[2] - you.high];
-        you.speed = [0, 0];
+        Object.assign(you, { speed: [0, 0], flies: false, air: 0, rise: 0, low: 0 });
+        crouch(false);
+        if (bar.contains(document.activeElement)) world.focus({ preventScroll: true }); // so that the space bar makes you jump
         met = new Set(view.place === 'desk' ? ['nurse', 'student'] : ['nurse', 'student', 'waiting']);
         makeButtons('walk');
         stock();
@@ -735,12 +819,43 @@ function walkTo(spot, next = null) {
 }
 
 /* The spot on the ground under the pointer */
-function under(event) {
+const under = (event) => clinic.pointed(views.at(-1).eye, towards(event));
+
+/* The direction of a press */
+function towards(event) {
     const view = views.at(-1);
     const box = canvas.getBoundingClientRect();
     const x = ((event.clientX - box.left) / box.width * 2 - 1) * view.wide;
     const y = (1 - (event.clientY - box.top) / box.height * 2) * view.high;
-    return clinic.pointed(view.eye, view.ahead.map((value, i) => value + view.right[i] * x + view.up[i] * y));
+    return view.ahead.map((value, i) => value + view.right[i] * x + view.up[i] * y);
+}
+
+function jump() {
+    if (you.flies || held || flight || !views.at(-1)?.live) return;
+    Object.assign(you, { flies: true, rise: LEAP });
+    sound?.step(sound.groundAt(...you.spot));
+}
+
+/* The button for touch screens: you stay low until the next press. With the key you stay low as long as you hold it. */
+function crouch(low) {
+    crouchButton.setAttribute('aria-pressed', String(low));
+}
+
+/* Up and down: jumping, knees that catch you when you land, and crouching */
+function hop(ms) {
+    if (keys.has('Space')) jump(); // again and again while you hold it
+    for (let left = ms / 1000; left > 0 && (you.flies || you.air); left -= 0.008) {
+        const t = Math.min(left, 0.008);
+        you.rise -= (you.flies ? FALL : you.air * 200 + you.rise * 28) * t;
+        you.air += you.rise * t;
+        if (you.flies && you.rise < 0 && you.air <= 0) {
+            you.flies = false;
+            if (calm) you.air = 0;
+            for (const later of [0, 0.03]) sound?.step(sound.groundAt(...you.spot), true, 0, 0, later); // both feet
+        } else if (!you.flies && you.rise > 0 && you.air > -0.001) you.air = 0;
+    }
+    const low = keys.has('KeyC') || crouchButton.getAttribute('aria-pressed') === 'true';
+    you.low += (low - you.low) * (calm ? 1 : 1 - Math.exp(-ms / 90));
 }
 
 const nearer = (a, b) => Math.atan2(Math.sin(b - a), Math.cos(b - a)); // the shortest way from one direction to another
@@ -753,11 +868,12 @@ function move(view, ms) {
     let ahead = thumb[1] + held('KeyW', 'ArrowUp') - held('KeyS', 'ArrowDown');
     view.goal.turn += (held('ArrowRight') - held('ArrowLeft')) * ms * 0.0019;
 
+    hop(ms);
     let wish = [0, 0];
     const strong = Math.hypot(side, ahead);
     if (strong > 0.08) {
         [way, goal, then] = [[], null, null];
-        [side, ahead] = [side, ahead].map((value) => value / Math.max(strong, 1) * (fast ? 3.8 : 2));
+        [side, ahead] = [side, ahead].map((value) => value / Math.max(strong, 1) * (fast && you.low < 0.5 ? 3.8 : 2));
         wish = [ahead * s + side * c, ahead * c - side * s];
     } else if (way.length) {
         const [dx, dy] = [way[0][0] - you.spot[0], way[0][1] - you.spot[1]];
@@ -776,6 +892,7 @@ function move(view, ms) {
             if (!fingers.size && far > 0.4) view.goal.turn += nearer(view.goal.turn, Math.atan2(dx, dy)) * (1 - Math.exp(-ms / 700));
         }
     }
+    wish = wish.map((value) => value * (1 - you.low / 2)); // nobody is fast on bent knees
     const share = 1 - Math.exp(-ms / 110);
     you.speed = you.speed.map((value, i) => value + (wish[i] - value) * share);
     if (way.length) { // on a slow computer one step could go past the corner
@@ -794,14 +911,14 @@ function move(view, ms) {
     const pace = Math.hypot(...you.speed);
     const running = pace > 2.8;
     if (pace < 0.15) you.step = 0.5; // the next step comes soon after you start again
-    you.step += gone / (running ? 1.3 : 0.78);
+    if (!you.flies) you.step += gone / (running ? 1.3 : 0.78);
     if (you.step >= 1) { // your foot is down, and your head as low as it gets
         you.step %= 1;
-        sound?.step(sound.groundAt(...you.spot), running);
+        sound?.step(sound.groundAt(...you.spot), running, you.low * 1.6); // quieter when you are low
     }
     const bob = calm ? 0 : (running ? -0.03 : -0.014) * Math.cos(you.step * 2 * Math.PI) * Math.min(1, pace / 2);
     useDoor(wish, ms);
-    view.eye = [you.spot[0] + you.shift[0], you.spot[1] + you.shift[1], you.high + you.shift[2] + bob];
+    view.eye = [you.spot[0] + you.shift[0], you.spot[1] + you.shift[1], you.high + you.shift[2] + bob + you.air - DUCK * you.low];
 
     // Whoever you come close to says something, once
     for (const { who, point } of buttons) {
@@ -834,11 +951,13 @@ function hearDoctor(view) {
 /* The storage room: its door opens for you, and store.js puts the medicines on the shelves ----------------- */
 
 const doorButtons = dialog.querySelector('.pov-doors').content;
-const DOORS = { store: enterStore, out: leaveStore };
+const DOORS = { store: enterStore, out: leaveStore, paper: () => startWriting(), drawer: () => useThing('drawer'), book: () => useThing('book'), seat: () => useThing('seat') };
 const STAND = [10.55, 1.58]; // from here you see all shelves
 
 /* Whether you can use the button on the door from where you are: store is the one outside, and out the one inside */
 function doorNear(name, eye) {
+    if (name in close) return Boolean(close[name]);
+    if (name === 'paper') return nearPaper(eye);
     const [x, y] = clinic.store.door;
     if (clinic.stores(...eye)) return name === 'out';
     return name === 'store' && eye[0] > 0 && eye[0] < x && eye[1] > -2.5 && eye[1] < 3 && Math.hypot(eye[0] - x, eye[1] - y) < 8;
@@ -960,7 +1079,7 @@ function carry(view, ms) {
         held = null;
         shelves?.hold(null);
         moveButtons();
-        if (back) button.focus({ preventScroll: true }); // so that Tab goes on from there
+        if (back) button?.focus({ preventScroll: true }); // so that Tab goes on from there
         return;
     }
     // The card takes a part of the screen: the right side, or on phones the lower half. The medicine is in the middle of the rest.
@@ -969,7 +1088,7 @@ function carry(view, ms) {
     const [w, top, bottom] = beside ? [card.offsetLeft, 0, high] : [wide, 64, card.offsetTop];
     const t = held.share;
     held.room = [w / wide - 1, 1 - (top + bottom) / high, w / wide, (bottom - top) / high];
-    shelves.hold({ i: held.good.i, share: t * t * (3 - 2 * t), spin: held.spin, room: held.room });
+    shelves.hold({ one: held.good, share: t * t * (3 - 2 * t), spin: held.spin, room: held.room });
 }
 
 /* Whether a press is on the medicine in your hands, and not beside it */
@@ -997,6 +1116,160 @@ function write(medicine) {
         box.querySelector('dd').textContent = text ?? '';
     }
     card.querySelector('.pov-ask').hidden = Boolean(medicine.how_to_take);
+}
+
+
+/* The drawers, the notebooks on the shelf of the desk, and the chair (things.js) ------------------------------ */
+
+let close = { drawer: null, book: null, seat: null }; // which of them you can reach, for their buttons
+
+/* Puts the buttons where these things are now */
+function reach(view) {
+    close = clinic.things.facing(view.eye, view.ahead);
+    const { drawer, book, seat } = close;
+    for (const one of buttons) {
+        if (!(one.way in close) || !close[one.way]) continue;
+        if (one.way === 'drawer') one.point = drawer.at.back([0, -(drawer.pulled ?? 0) - 0.03, drawer.high_ - 0.06]);
+        if (one.way === 'book') one.point = [book.middle[0], 1.02, book.middle[2] + 0.06];
+        if (one.way === 'seat') one.point = [...seat.place, seat.held ? 0.8 : 1.12];
+        const words = one.button.dataset[drawer?.open && one.way === 'drawer' ? 'on' : seat?.held && one.way === 'seat' ? 'on' : 'off'];
+        const text = one.button.querySelector('span');
+        if (text.textContent !== words) text.textContent = words;
+    }
+}
+
+/* Every frame while you walk */
+function useThings(view, ms) {
+    const { chair, step } = clinic.things;
+    chair.nobody = you.who;
+    const spot = step(ms, you.spot, { spot: you.spot, turn: view.now.turn });
+    if (spot !== you.spot) you.spot = clinic.walk(you.spot, spot.map((value, i) => value - you.spot[i])); // a drawer needs room to open
+    sound?.roll(chair.rolls);
+}
+
+/* You do something at a spot. When you are further away than near, you go there first. */
+function comeTo(spot, act, near = 1.2) {
+    const far = Math.hypot(you.spot[0] - spot[0], you.spot[1] - spot[1]);
+    if (far > near) walkTo(spot, act);
+    if (far <= near || (!way.length && far < 2.5)) act(); // or something stands in the way, and you reach it from here
+}
+
+/* what: drawer, inside (a row in an open drawer), book or seat. The buttons use the one that you can reach. */
+function useThing(what, one = close[what], row = 0) {
+    if (!one || busy || held || writing || !views.at(-1)?.live) return;
+    if (what === 'book') return comeTo([one.at.x, 1.62], () => startWriting(one));
+    if (what === 'inside') {
+        const good = shelves?.rows.find((each) => each.drawer === one && each.row === row);
+        if (good?.real) take(good);
+        return;
+    }
+    if (what === 'seat') {
+        if (one.held) one.held = false;
+        else {
+            const away = [0, 1].map((i) => you.spot[i] - one.place[i]);
+            const far = Math.hypot(...away) || 1;
+            comeTo(one.place.map((value, i) => value + away[i] / far * 0.75), () => { rest(); one.held = true; });
+        }
+        return;
+    }
+    comeTo(one.at.back([0, -one.pull - 0.4, 0]), () => {
+        stock(); // tries again when the medicines did not load
+        clinic.things.toggle(one);
+        sound?.drawer(one.open);
+        if (one.open) face(one.at.back([0, -one.pull * 0.6, one.floor]));
+    }, one.open ? 2.5 : 0.5); // from close by you see what is in it
+}
+
+/* Whether a press is on one of these things. Then it does what you want. */
+function onThing(event) {
+    const view = views.at(-1);
+    if (!view.live) return false;
+    const way = towards(event);
+    const hit = clinic.things.press(view.eye, way);
+    if (!hit || hit.far * Math.hypot(...way) > 4.5) return false;
+    useThing(hit.what === 'chair' ? 'seat' : hit.what, hit.one, hit.row);
+    return true;
+}
+
+
+/* The paper on the desk: you take a pen and write (pad.js). ------------------------------------------------- */
+
+const padBox = dialog.querySelector('.pov-pad');
+let pad;
+let writing; // since when you write
+let reading = null; // the notebook that is open
+
+const nearPaper = ([x, y]) => (!clinic || !clinic.stores(x, y)) && y < 3 && Math.hypot(x - PAPER.middle[0], y - PAPER.middle[1]) < 2.4;
+
+/* Whether a press is on the papers or on the cup with the pens */
+function onPaper(event) {
+    const view = views.at(-1);
+    if (view.place === 'chair' || (view.live && !nearPaper(view.eye))) return false;
+    const way = towards(event);
+    const spot = (height) => (way[2] < -0.02 ? [0, 1].map((i) => view.eye[i] + way[i] * (height - view.eye[2]) / way[2]) : [99, 99]);
+    const far = (height, [x, y]) => { const [a, b] = spot(height); return Math.hypot(a - x, b - y); };
+    return far(PAPER.middle[2], PAPER.middle) < 0.17 || far(1.03, CUP) < 0.09;
+}
+
+/* book: the notebook that you took from the shelf, or nothing for the paper */
+async function startWriting(book = null) {
+    if (busy || held || writing || flight || !views.length) return;
+    writing = performance.now();
+    if (book) [reading, book.out] = [book, true];
+    try {
+        pad ??= (await import(dialog.dataset.pad)).makePad(padBox, (...how) => sound?.scribble(...how));
+        if (book && !calm) await pause(260); // it comes from the shelf first
+    } catch {
+        writing = null;
+    }
+    if (!writing || !dialog.open) { // it did not load, or you left already
+        if (book) [reading, book.out] = [null, false];
+        return;
+    }
+    pad.open(book?.name);
+    rest();
+    speak();
+    keys.clear();
+    face(book?.middle ?? PAPER.middle);
+    views.at(-1).goal.zoom = 0.7;
+    dialog.classList.add('is-writing');
+    for (const one of dialog.children) if (one !== padBox && one !== card) one.inert = true;
+    padBox.inert = false;
+    padBox.focus({ preventScroll: true });
+    sound?.take();
+}
+
+/* You put the pen back, and the paper on the desk shows what you wrote */
+function stopWriting() {
+    if (!writing) return;
+    writing = null;
+    const from_ = reading ? 'book' : 'paper';
+    if (reading) [reading.out, reading] = [false, null];
+    dialog.classList.remove('is-writing');
+    for (const one of dialog.children) if (one !== padBox && one !== card) one.inert = false;
+    padBox.inert = true;
+    showInk();
+    if (!views.length) return;
+    views.at(-1).goal.zoom = 1;
+    sound?.take(true);
+    moveButtons();
+    (buttons.find(({ way, button }) => way === from_ && button.style.visibility === 'visible')?.button ?? world).focus({ preventScroll: true });
+}
+
+function showInk() {
+    if (gl.isContextLost()) return;
+    if (pictures.ink) gl.deleteTexture(pictures.ink);
+    pictures.ink = null;
+    const picture = pad?.picture();
+    if (!picture) return;
+    pictures.ink = gl.createTexture();
+    gl.activeTexture(gl.TEXTURE13);
+    gl.bindTexture(gl.TEXTURE_2D, pictures.ink);
+    gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, true);
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA8, gl.RGBA, gl.UNSIGNED_BYTE, picture);
+    gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false);
+    gl.generateMipmap(gl.TEXTURE_2D);
+    for (const [key, value] of [['MIN_FILTER', gl.LINEAR_MIPMAP_LINEAR], ['WRAP_S', gl.CLAMP_TO_EDGE], ['WRAP_T', gl.CLAMP_TO_EDGE]]) gl.texParameteri(gl.TEXTURE_2D, gl[`TEXTURE_${key}`], value);
 }
 
 
@@ -1174,7 +1447,7 @@ function showSky(next) {
 }
 
 
-/* Looking around: drag, keys, and the wheel or two fingers to come closer. Walking: keys, the stick, or a press on the ground. ---- */
+/* Looking around: drag, keys, and the wheel or two fingers to come closer. Walking: keys, the stick, or a press on the ground. Jumping and crouching: keys, or two buttons on touch screens. ---- */
 
 const fingers = new Map();
 let dragged = 0;
@@ -1229,6 +1502,10 @@ world.addEventListener('click', (event) => {
     if (dragged >= 5 && event.detail) event.stopPropagation(); // the end of a drag, not a press. The keyboard has detail 0.
     else if (event.target === canvas && held) {
         if (held.here && !onHeld(event)) putBack();
+    } else if (event.target === canvas && views.length && onPaper(event)) {
+        startWriting();
+    } else if (event.target === canvas && views.length && onThing(event)) {
+        speak();
     } else if (event.target === canvas && views.length) {
         speak();
         const spot = clinic && clinic.sky === sky && !busy && under(event);
@@ -1242,6 +1519,15 @@ world.addEventListener('wheel', (event) => {
 }, { passive: false });
 
 dialog.addEventListener('keydown', (event) => {
+    if (event.key === 'Tab') tabbed = true;
+    if (writing) {
+        const undoes = (event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'z';
+        const turns = reading && { ArrowLeft: -1, ArrowRight: 1, PageUp: -1, PageDown: 1 }[event.key];
+        if (event.key !== 'Escape' && !undoes && !turns) return;
+        event.preventDefault();
+        if (turns) return pad?.turn(turns);
+        return undoes ? pad?.undo() : stopWriting();
+    }
     if (!views.length || event.ctrlKey || event.metaKey || event.altKey) return;
     fast = event.shiftKey;
     if (held?.here) {
@@ -1258,10 +1544,13 @@ dialog.addEventListener('keydown', (event) => {
         putBack();
     }
     const { live } = views.at(-1);
-    if (canWalk && (/^Key[WASD]$|^Arrow(Up|Down)$/.test(event.code) || (live && /^Arrow/.test(event.code)))) {
+    const jumps = event.code === 'Space' && !(tabbed && event.target.closest('button'));
+    if (canWalk && (jumps || /^Key[WASDC]$|^Arrow(Up|Down)$/.test(event.code) || (live && /^Arrow/.test(event.code)))) {
         event.preventDefault();
+        if (jumps) world.focus({ preventScroll: true }); // or it would also press the button that you clicked last
         keys.add(event.code);
         if (!live) walk();
+        else if (jumps && !event.repeat) jump(); // here too, because a slow computer can miss a short press
         return;
     }
     const far = canvas.clientHeight * 0.16;
@@ -1280,6 +1569,13 @@ addEventListener('keyup', (event) => {
     fast = event.shiftKey;
 });
 addEventListener('blur', () => keys.clear());
+dialog.addEventListener('pointerdown', () => { tabbed = false; });
+
+/* The buttons for touch screens. You jump when your finger is down, not when it leaves. The keyboard has detail 0. */
+const jumpButton = dialog.querySelector('.pov-jump');
+jumpButton.addEventListener('pointerdown', jump);
+jumpButton.addEventListener('click', (event) => { if (!event.detail) jump(); });
+crouchButton.addEventListener('click', () => crouch(crouchButton.getAttribute('aria-pressed') !== 'true'));
 
 /* The stick for your thumb */
 function push(event) {
@@ -1373,7 +1669,8 @@ async function leave() {
 
 dialog.addEventListener('cancel', (event) => {
     event.preventDefault();
-    if (held?.here) putBack();
+    if (writing) stopWriting();
+    else if (held?.here) putBack();
     else leave();
 });
 
@@ -1387,6 +1684,7 @@ dialog.addEventListener('close', () => {
     sound?.stop();
     held = null;
     shelves?.hold(null);
+    stopWriting();
     card.inert = true;
     if (clinic) Object.assign(clinic.door, { open: false, share: 0 });
     shelfNote.classList.remove('is-on');
@@ -1409,11 +1707,15 @@ canvas.addEventListener('webglcontextlost', (event) => {
     goods.forEach(({ button }) => button.remove());
     goods = [];
 });
-canvas.addEventListener('webglcontextrestored', setUp);
+canvas.addEventListener('webglcontextrestored', () => {
+    setUp();
+    showInk();
+});
 
 dialog.querySelector('.pov-leave').addEventListener('click', leave);
 skyButton.addEventListener('click', nextSky);
 card.querySelector('.pov-close').addEventListener('click', putBack);
+padBox.querySelector('.pov-done').addEventListener('click', stopWriting);
 
 /* Sound: on until you switch it off. Browsers allow it only after a press or a key. */
 if (!sound) soundButton.hidden = true;

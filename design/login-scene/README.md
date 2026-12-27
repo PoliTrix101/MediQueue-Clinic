@@ -45,13 +45,34 @@ The monitor at the desk shows the real login page, so it never gets old. `pov.js
 
 The hands of the clock are not in the pictures. `pov.js` draws them, so that they show the real time.
 
-The photo of the team behind the nurse and the round sign with the college logo outside are not in the pictures either, so you can change them without Blender. The photo is `public/images/clinic/photo.webp` (three wide and four high, 960 × 1280 pixels), and the logo is `public/images/llcc.webp`. `WALL` in `pov.js` says where they hang. From the desk the nurse stands before the photo, so there it is only drawn where the wall is blue. If you change the colour of that wall, change `isWall` in `pov.js` too. The picture on the login page itself does not have the photo.
+The photo of the team behind the nurse and the round sign with the college logo outside are not in the pictures either, so you can change them without Blender. The photo is `public/images/clinic/photo.webp` (three wide and four high, 960 × 1280 pixels), and the logo is `public/images/llcc.webp`. `WALL` in `pov.js` says where they hang. The name tags over the heads are not in the photo file: `pov.js` draws them, with letters like those in Minecraft. `names` in `WALL` says who is where, so if you change the photo, change the names too. From the desk the nurse stands before the photo, so there it is only drawn where the wall is blue. If you change the colour of that wall, change `isWall` in `pov.js` too. The picture on the login page itself does not have the photo.
 
 ## Walking
 
 `public/js/walk.js` draws the clinic live in the browser, without a library. Nothing is lit there: the light in `walk-<sky>.bin` and `walk-<sky>-map.webp` comes from Blender, so it looks almost like the pictures, and works on a weak computer too. Only the doctor moves around, so he gets the light of the place where he is.
 
 You cannot walk through anything that is between 16 cm and 1.55 m high. `walk_finish.py` makes that map from the shapes, so new furniture gets its walls by itself. Between the desk and the nurse's chair it is so narrow that `body` in `walk.js` makes you thinner there. If you move one of them, look at that line too. Where the doctor walks is `ROUND` in `walk.js`. What people say while you walk is `PLACES.walk` in `pov.js`.
+
+The trees, palms and hedges move in the wind, and you hear the same wind. `WIND` in `pov.js` says where it blows and how the gusts come and go. They cross the garden from the sea, so every tree gets them at another moment. `bend` in `walk.js` swings the trunks, and `blow` in its shader the branches and the leaves. In the 360° pictures the trees stand still.
+
+The leaves and the grass are made in the browser. Blender only says where a leaf is: `cards` in `walk.js` puts a whole twig there, and `drawTwigs` draws the picture of that twig. `MANY` says how many twigs a plant shows. The grass is real blades around you, on every lawn that nothing stands on, so a new path or bench keeps itself free. `LAWN` says how dense it is and how far it goes. More of either makes walking slower.
+
+The bark is made in the browser too. The `bark` shader in `walk.js` paints it once when the clinic loads, one picture for the trees and one with rings for the palms, and `wood` puts it on the trunks.
+
+The clouds and the plane move while you walk. Blender puts them into the picture of the sky (`walk-<sky>-far.webp`), so `clean` in `walk.js` takes them out again, and `puffs` draws them where they are now. `SKIES` and `CLOUDS` in `walk.js` have the same numbers as `dome.py`, so change both together. In the 360° pictures the clouds stand still.
+
+You jump with the space bar and crouch with C. `LEAP` and `DUCK` in `pov.js` say how high and how low. The map only knows where the walls are, and not how high they are, so you cannot jump onto furniture or crawl under it.
+
+## Things that you can use
+
+This works only while you walk. You press a thing, or its round button when you are near.
+
+- **The paper on the desk:** `public/js/pad.js` lets you write and draw on it. The drawing also shows on the desk. Nothing is saved or sent, so it is gone when you leave the page. This one also works from the 360° pictures.
+- **The chair of the nurse:** it rolls when you walk against it, and you can hold it and take it with you.
+- **The drawers** in the desk and in the storage room slide out. `store.js` puts a few medicines into them, another choice every time, each kind in its own row. The top drawer of the desk has bandages and the like (`SUPPLIES`).
+- **The notebooks** on the shelf of the desk: their pages are `$books` in `clinic-inside.blade.php`, and `BOOKS` in `things.js` says which one stands where. You can write on every page.
+
+`public/js/things.js` makes the chair, the drawers and the notebooks loose. In `walk.bin` all furniture is one shape, so `cut` takes them out by the place where they stand. If you move one of them in `inside.py`, move it in `CHAIR`, `DESK`, `CUPBOARD` or `BOOKS` too. The plant in the pot is made in the same file (`plantShapes`), and replaces the simple one from Blender.
 
 ## The storage room
 
@@ -61,4 +82,4 @@ The login page is open to everybody, so `MedicineRoomController` only sends what
 
 ## Sounds
 
-There are no recordings. `public/js/sound.js` makes the sea, the wind, the air conditioner, the plane, the steps, the door and the singing robot voices in the browser. `VOICES` says how high and how fast each person sings, `TUNE` which notes, and `PLACES` how loud the sea and the wind are outside, in the clinic and in the storage room.
+There are no recordings. `public/js/sound.js` makes the sea, the wind, the air conditioner, the plane, the steps, the door, the drawers, the wheels of the chair, the pen and the singing robot voices in the browser. `VOICES` says how high and how fast each person sings, `TUNE` which notes, and `PLACES` how loud the sea and the wind are outside, in the clinic and in the storage room.

@@ -16,6 +16,9 @@ const COLOURS = [
     ['#0e90c9', '#0b4663', '#ffffff', '#39aee0'], ['#d6409f', '#701f55', '#ffe6f4', '#de5fae'],
 ];
 
+/* What else is in the drawers. These are only things for the picture, so nobody can take them. */
+const SUPPLIES = [['Bandages', 'Roll'], ['Cotton balls', 'Bag'], ['Face masks', 'Box'], ['Gauze pads', 'Clean'], ['Plasters', 'Box'], ['Gloves', 'Box']].map(([name, form]) => ({ name, strength: null, form, unit: null, available: true }));
+
 /* The label of one medicine: the front of its box, a strip for the top and the sides, and the tag on the shelf */
 const LABEL = [512, 600];
 const FRONT = [0, 0, 512, 320];
@@ -290,7 +293,7 @@ const shaders = ({ HEAD }) => ({
             vec3 s = normal * normal;
             light = cube[normal.x > 0. ? 0 : 1] * s.x + cube[normal.y > 0. ? 2 : 3] * s.y + cube[normal.z > 0. ? 4 : 5] * s.z;
             light *= mix(.6, 1., smoothstep(-.005, .07, at.z - board)); // darker where it stands
-            light += lamp * max(dot(normal, lamp) / max(length(lamp), 1e-4), 0.);
+            light += max(dot(normal, lamp), 0.); // the way to a white lamp, and as long as it is bright
             int look = int(spot.z + .5);
             on = spot.xy; printed = look == 0 ? 1 : 0; paint = paints[look]; shine = gloss[look];
             gl_Position = clip * vec4(at, 1);
@@ -342,7 +345,8 @@ export function fill(gl, clinic, medicines) {
         if (sharp) gl.texParameterf(gl.TEXTURE_2D_ARRAY, sharp.TEXTURE_MAX_ANISOTROPY_EXT, Math.min(8, gl.getParameter(sharp.MAX_TEXTURE_MAX_ANISOTROPY_EXT)));
         return made;
     }
-    const labels = medicines.length ? print(medicines.map((medicine, i) => [medicine, i]), medicines.length > 40 ? 0.5 : 1) : null;
+    const everything = [...medicines, ...SUPPLIES];
+    const labels = print(everything.map((medicine, i) => [medicine, i]), medicines.length > 40 ? 0.5 : 1);
 
     // From the left to the right, in each part of a shelf from the top to the bottom, and around the middle of the wall that you see when you come in
     const each = Math.max(1, Math.ceil(medicines.length / places.length)); // how many share a place
@@ -385,6 +389,37 @@ export function fill(gl, clinic, medicines) {
     });
     list.reduce((sum, one) => { one.rug = sum; return sum + one.rugs; }, 0);
 
+    /* The drawers: a few medicines in each, another choice every time you come. Each kind has a row of its own, with its boxes in front.
+       In the top drawer of the desk are bandages and the like. When the clinic has no medicines, they are everywhere. */
+    const pick = (many) => Math.floor(Math.random() * many);
+    const mixed = (many) => { const all = Array.from({ length: many }, (_, i) => i); for (let i = many - 1; i > 0; i--) { const j = pick(i + 1); [all[i], all[j]] = [all[j], all[i]]; } return all; };
+    const there = medicines.flatMap(({ available }, i) => (available ? [i] : [])); // what the clinic does not have is not in a drawer either
+    let deck = [];
+    const rows = clinic.things.drawers.flatMap((drawer, number) => {
+        const plain = !there.length || number === 2;
+        const supplies = mixed(SUPPLIES.length);
+        return [0, 1, 2].filter(() => Math.random() < 0.88).map((row) => {
+            if (!plain && !deck.length) deck = mixed(there.length).map((k) => there[k]);
+            const i = plain ? medicines.length + supplies.pop() : deck.pop();
+            const { unit } = everything[i];
+            const wide = (drawer.half - 0.018) * 2 / 3;
+            const fit = Math.min(1, (wide - 0.022) / BOX[0]);
+            const [middle, end] = [(row - 1) * wide, drawer.deep - 0.035];
+            const parts = [];
+            let y = 0.034;
+            const boxes = 1 + pick(unit ? 2 : Math.min(4, Math.floor((end - y) / 0.075)));
+            for (let k = 0; k < boxes; k++, y += 0.071 * fit) parts.push({ mesh: 'box', at: pose([middle, y + 0.034 * fit, drawer.floor], (Math.random() - 0.5) * 2.4, 0, 0, fit) });
+            parts[0].hand = pose([unit && meshes[unit] ? -0.022 : 0, 0.02, -BOX[2] / 2 + 0.008], 0);
+            const [across, deep] = { bottles: [2, 0.082], tubes: [3, 0.052], inhalers: [3, 0.092] }[unit] ?? [1, 0.026];
+            const lines = meshes[unit] ? Math.min(1 + pick(across > 1 ? 2 : 5), Math.floor((end - y - 0.01) / deep)) : 0;
+            for (let k = 0; k < lines; k++) for (let a = 0; a < across; a++) {
+                const x = middle + (a - (across - 1) / 2) * (wide - 0.02) / across;
+                parts.push({ mesh: unit, at: pose([x, y + 0.012 + (k + 0.5) * deep + (unit === 'inhalers' ? 0.022 : 0), drawer.floor + 0.001], 0, across > 1 ? 0 : 13, 0, fit), ...(!k && !a && { hand: inHand(unit) }) });
+            }
+            return { i, medicine: everything[i], drawer, row, parts, real: !plain, middle: drawer.at.back([middle, -drawer.pull * 0.6, drawer.floor + 0.06]) };
+        });
+    });
+
     const floors = gl.createVertexArray();
     gl.bindVertexArray(floors);
     gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer());
@@ -396,11 +431,11 @@ export function fill(gl, clinic, medicines) {
     gl.bindVertexArray(null);
 
     const linear = (hex) => [1, 3, 5].map((i) => (parseInt(hex.slice(i, i + 2), 16) / 255) ** 2.2);
-    const paints = medicines.map((_, i) => {
+    const paints = everything.map((_, i) => {
         const [brand, dark, pill, second] = colours(i);
-        return new Float32Array(['#ffffff', '#f4f5f8', brand, dark, '#8f97a6', pill, medicines[i].unit === 'capsules' ? second : pill, '#dfeaf6', '#6b2f0c'].flatMap(linear));
+        return new Float32Array(['#ffffff', '#f4f5f8', brand, dark, '#8f97a6', pill, everything[i].unit === 'capsules' ? second : pill, '#dfeaf6', '#6b2f0c'].flatMap(linear));
     });
-    let held; // the medicine in your hands: which one, how far it has come (0 to 1), how it is turned, and where there is room for it on the screen
+    let held; // the medicine in your hands: which one (of list or of rows), how far it has come (0 to 1), how it is turned, and where there is room for it on the screen
     let fine; // its label in more detail
 
     function begin(use) {
@@ -421,6 +456,25 @@ export function fill(gl, clinic, medicines) {
         }
     }
 
+    const staying = (one) => (held?.one.parts === one.parts ? one.parts.filter((part) => !part.hand) : one.parts); // the others are in your hands
+
+    function drawDrawers({ use, light, seen }) {
+        const open = rows.filter(({ drawer }) => drawer.share > 0 && seen(drawer.middle, 0.8));
+        if (!open.length) return;
+        const at = begin(use);
+        gl.bindTexture(gl.TEXTURE_2D_ARRAY, labels);
+        gl.uniform3f(at.lamp, 0, 0, 0);
+        for (const one of open) {
+            const { drawer } = one;
+            const bright = 0.35 + 0.65 * drawer.share; // it is dark in the cupboard
+            gl.uniform3fv(at.cube, clinic.things.around(drawer, light).flat().map((value) => value * bright));
+            gl.uniform3fv(at.paints, paints[one.i]);
+            gl.uniform1f(at.layer, one.i);
+            gl.uniform1f(at.board, drawer.floor);
+            drawParts(at, staying(one), (part) => times(drawer.home, part.at));
+        }
+    }
+
     function draw({ use, light, seen }) {
         if (!list.length) return;
         const at = begin(use);
@@ -432,7 +486,7 @@ export function fill(gl, clinic, medicines) {
             gl.uniform3fv(at.paints, paints[one.i]);
             gl.uniform1f(at.layer, one.i);
             gl.uniform1f(at.board, one.board);
-            drawParts(at, held?.i === one.i ? one.parts.filter((part) => !part.hand) : one.parts, (part) => part.at);
+            drawParts(at, staying(one), (part) => part.at);
             gl.uniform1f(at.board, -9);
             drawParts(at, [{ mesh: 'tag' }], () => one.tag);
         }
@@ -441,7 +495,7 @@ export function fill(gl, clinic, medicines) {
         gl.enable(gl.BLEND);
         gl.blendFunc(gl.DST_COLOR, gl.ZERO);
         gl.depthMask(false);
-        const away = held && !medicines[held.i].available ? list[held.i] : null; // nothing stands there now
+        const away = held?.one.rugs && !held.one.medicine.available ? held.one : null; // nothing stands there now
         for (const [from, to] of away ? [[0, away.rug], [away.rug + away.rugs, rug.length / 7]] : [[0, rug.length / 7]]) if (to > from) gl.drawArrays(gl.TRIANGLES, from, to - from);
         gl.depthMask(true);
         gl.disable(gl.BLEND);
@@ -449,7 +503,8 @@ export function fill(gl, clinic, medicines) {
 
     function drawHeld({ use, light, view, square }) {
         if (!held) return;
-        const { i, share, spin, room: [x, y, wide, high] } = held;
+        const { one, share, spin, room: [x, y, wide, high] } = held;
+        const { i, drawer } = one;
         const dim = use('dim');
         gl.bindVertexArray(square);
         gl.uniform1f(dim.share, 0.66 * share);
@@ -469,25 +524,25 @@ export function fill(gl, clinic, medicines) {
         const at = begin(use);
         gl.bindTexture(gl.TEXTURE_2D_ARRAY, fine ?? labels);
         gl.uniform1f(at.layer, fine ? 0 : i);
-        const [there, here] = [light.store.slice(list[i].number * 6, list[i].number * 6 + 6), light.store.slice(-6)];
+        const [there, here] = [drawer ? clinic.things.around(drawer, light) : light.store.slice(one.number * 6, one.number * 6 + 6), light.store.slice(-6)];
         gl.uniform3fv(at.cube, here.flatMap((side, k) => side.map((value, c) => value * share * 0.85 + there[k][c] * (1 - share))));
         const lamp = view.right.map((value, k) => (-0.45 * value + 0.75 * view.up[k] - 0.6 * view.ahead[k]) * 0.42 * share * (light.inner[0] + light.inner[1]));
         gl.uniform3fv(at.lamp, lamp);
         gl.uniform3fv(at.paints, paints[i]);
         gl.uniform1f(at.board, -9);
-        drawParts(at, list[i].parts.filter((part) => part.hand), (part) => between(part.at, times(turned, part.hand), share));
+        drawParts(at, one.parts.filter((part) => part.hand), (part) => between(drawer ? times(drawer.home, part.at) : part.at, times(turned, part.hand), share));
     }
 
     /* what: the medicine in your hands, or nothing */
     function hold(what) {
-        if (what?.i !== held?.i) {
+        if (what?.one.parts !== held?.one.parts) {
             if (fine) gl.deleteTexture(fine);
-            fine = what ? print([[medicines[what.i], what.i]], 2) : null;
+            fine = what ? print([[what.one.medicine, what.one.i]], 2) : null;
         }
         held = what;
     }
 
-    return { list, draw, drawHeld, hold };
+    return { list, rows, draw, drawDrawers, drawHeld, hold };
 }
 
 /* Where the thing beside the box is: on the shelf it leans against the box, and in your hands it is in front of it */

@@ -84,10 +84,36 @@ class LoginPageTest extends TestCase
             ->getContent();
 
         // pov.js loads these files itself, with the names that it finds here.
-        foreach (['script' => 'pov', 'walk' => 'walk', 'store' => 'store', 'sound' => 'sound'] as $data => $name) {
+        foreach (['script' => 'pov', 'walk' => 'walk', 'things' => 'things', 'store' => 'store', 'sound' => 'sound', 'pad' => 'pad'] as $data => $name) {
             $this->assertStringContainsString("data-{$data}=\"" . asset("js/{$name}.js") . '?v=', $page);
             $this->assertFileExists(public_path("js/{$name}.js"));
         }
+    }
+
+    public function test_you_can_write_and_draw_on_the_paper_on_the_desk(): void
+    {
+        $page = $this->get(route('login'))->assertOk()
+            ->assertSeeInOrder(['data-way="paper"', 'Write or draw', 'class="pov-pad"', '<canvas></canvas>', 'aria-label="Eraser"', 'data-do="undo"', 'data-do="new"', 'class="pov-done"'], false)
+            ->getContent();
+
+        // Every pen on the page has its colour in pad.js, and the eraser has none.
+        preg_match_all('/data-pen="(\w+)"/', $page, $buttons);
+        preg_match('/const PENS = \{(.+?)\}/', file_get_contents(public_path('js/pad.js')), $pens);
+        preg_match_all('/(\w+): \'#/', $pens[1], $colours);
+        $this->assertSame([...$colours[1], 'rubber'], $buttons[1]);
+    }
+
+    public function test_you_can_open_the_drawers_read_the_notebooks_and_move_the_chair(): void
+    {
+        $page = $this->get(route('login'))->assertOk()
+            ->assertSeeInOrder(['data-way="drawer"', 'Open the drawer', 'data-way="book"', 'Read the notebook', 'data-way="seat"', 'Move the chair', 'class="pov-turns"', 'data-turn="-1"', 'data-turn="1"'], false)
+            ->getContent();
+
+        // Every notebook that things.js has on the shelf has its pages, and no page is for a notebook that is not there.
+        preg_match_all('/class="pov-page" data-book="(\w+)"/', $page, $pages);
+        preg_match('/const BOOKS = \[(.+?)\n\];/s', file_get_contents(public_path('js/things.js')), $shelf);
+        preg_match_all("/'(\w+)'\]/", $shelf[1], $books);
+        $this->assertEqualsCanonicalizing(array_unique($books[1]), array_unique($pages[1]));
     }
 
     public function test_every_place_inside_the_clinic_has_its_pictures(): void

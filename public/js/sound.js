@@ -15,7 +15,7 @@ const VOICES = {
 let audio; // the AudioContext, made when somebody comes in
 let parts; // its nodes that change while you walk
 let talking; // the voice that speaks now
-let next = { waves: [0, 0], gust: 0, plane: 0 }; // when each of them comes again
+let next = { waves: [0, 0], plane: 0 }; // when each of them comes again
 let sleep;
 let on = read();
 
@@ -75,11 +75,12 @@ function build() {
     stream(brown, 'lowpass', 320, 0.4, 0.5, sea); // the deep part of the sea is always there
     const waves = [stream(white, 'bandpass', 700, 0.5, 0.03, sea), stream(white, 'bandpass', 900, 0.6, 0.03, sea)];
     const breeze = stream(brown, 'bandpass', 420, 0.9, 0.5, wind);
-    const leaves = stream(white, 'highpass', 4200, 0.4, 0.008, wind);
+    const leavesSide = node('StereoPanner', {}, wind);
+    const leaves = stream(white, 'highpass', 4200, 0.4, 0.008, leavesSide);
     stream(brown, 'lowpass', 240, 0.7, 0.16, cooler);
     stream(white, 'bandpass', 1500, 0.5, 0.006, cooler);
     node('Oscillator', { type: 'sine', frequency: 118 }, node('Gain', { gain: 0.012 }, cooler)).start();
-    return { master, effects, muffle, seaSide, sea, wind, cooler, sky, waves, breeze, leaves, white, brown };
+    return { master, effects, muffle, seaSide, sea, wind, cooler, sky, waves, breeze, leaves, leavesSide, white, brown };
 }
 
 export function start() {
@@ -90,7 +91,7 @@ export function start() {
         parts = build();
     }
     wake();
-    next = { waves: [0, audio.currentTime + 2.5], gust: 0, plane: audio.currentTime + 9 };
+    next = { waves: [0, audio.currentTime + 2.5], plane: audio.currentTime + 9 };
     glide(parts.master.gain, 0.9, 0.5);
 }
 
@@ -122,8 +123,10 @@ const glide = (value, goal, time) => value.setTargetAtTime(goal, audio.currentTi
 
 /* All around you ------------------------------------------------------------------------------------------ */
 
-/* Every frame. eye: where you are, as in pov.js. turn: where you look, 0 is the sea. open: how far the door of the storage room is open. */
-export function listen(eye, turn, open) {
+/* Every frame. eye: where you are, as in pov.js. turn: where you look, 0 is the sea. open: how far the door of the storage room is open.
+   wind: how strong it is where you are, and how loud the leaves are and from which side they come. The trees move with the same wind.
+   While you walk, it also says where the plane is that you see (null: there is none now). In the pictures the plane stands still. */
+export function listen(eye, turn, open, wind) {
     if (!ready()) return;
     const now = audio.currentTime;
     if (now - (next.listen ?? -1) < 0.06) return;
@@ -139,7 +142,7 @@ export function listen(eye, turn, open) {
     glide(parts.wind.gain, 0.5 * place.wind, 0.25);
     glide(parts.cooler.gain, place.cooler, 0.25);
     glide(parts.sky.gain, place.sky, 0.25);
-    if (parts.plane) glide(parts.plane.pan, Math.sin(PLANE + (now - parts.plane.begun) * 0.05 - turn) * 0.8, 0.1);
+    if (parts.plane) glide(parts.plane.pan, Math.sin((wind.plane ? wind.plane.turn * Math.PI / 180 : PLANE + (now - parts.plane.begun) * 0.05) - turn) * 0.8, 0.1);
 
     // Each wave rolls in, breaks and runs back
     next.waves.forEach((when, i) => {
@@ -152,15 +155,15 @@ export function listen(eye, turn, open) {
         colour.setTargetAtTime(520, now + up, down);
         next.waves[i] = now + up + down * between(2.4, 3.6);
     });
-    if (now > next.gust) {
-        const strong = Math.random();
-        glide(parts.breeze.volume, 0.28 + 0.7 * strong, 0.9);
-        glide(parts.breeze.colour, 300 + 380 * strong, 1.1);
-        glide(parts.leaves.volume, 0.004 + 0.03 * strong ** 2, 0.7);
-        next.gust = now + between(1.4, 3.6);
-    }
-    if (now > next.plane) {
+    const [loud, side] = wind.leaves;
+    glide(parts.breeze.volume, 0.16 + 0.95 * wind.strong, 0.1);
+    glide(parts.breeze.colour, 280 + 430 * wind.strong, 0.12);
+    glide(parts.leaves.volume, 0.002 + 0.05 * loud, 0.08);
+    glide(parts.leaves.colour, 4400 - 1500 * loud, 0.12);
+    glide(parts.leavesSide.pan, side, 0.1);
+    if (wind.plane === undefined ? now > next.plane : wind.plane?.loud && !parts.plane && wind.plane.number !== next.flown) {
         plane(now);
+        next.flown = wind.plane?.number;
         next.plane = now + between(50, 85);
     }
 }
@@ -273,6 +276,40 @@ export function take(back = false) {
     const now = audio.currentTime;
     [0, 0.05, 0.12].forEach((wait) => puff(now + wait, 0.05, 'bandpass', between(1300, 2300), 1.2, 0.07, parts.effects));
     (back ? [784, 523] : [523, 659, 784, 1047]).forEach((tone, i) => thump(now + 0.04 + i * 0.065, 0.07, tone, tone, 0.075, parts.effects, 'square'));
+}
+
+
+/* The chair of the nurse rolls. fast: metres in a second. It stops by itself. */
+export function roll(fast) {
+    if (!ready() || fast < 0.05) return;
+    parts.wheels ??= stream(parts.brown, 'bandpass', 300, 0.7, 0, parts.effects);
+    const now = audio.currentTime;
+    const strong = Math.min(fast / 2.2, 1);
+    parts.wheels.colour.setTargetAtTime(240 + 420 * strong, now, 0.06);
+    parts.wheels.volume.cancelScheduledValues(now);
+    parts.wheels.volume.setTargetAtTime(0.5 * strong, now, 0.03);
+    parts.wheels.volume.setTargetAtTime(0, now + 0.07, 0.06);
+}
+
+/* A drawer slides out or in, and stops */
+export function drawer(opens) {
+    if (!ready()) return;
+    const now = audio.currentTime;
+    const long = opens ? 0.46 : 0.36;
+    for (let i = 0; i < 7; i++) puff(now + (i / 7) * long, 0.09, 'bandpass', (opens ? 520 : 700) + (opens ? 45 : -35) * i, 0.9, 0.1, parts.effects);
+    thump(now + long, 0.09, opens ? 150 : 118, 60, opens ? 0.14 : 0.3, parts.effects);
+    puff(now + long, 0.04, 'bandpass', opens ? 1900 : 1200, 1.6, opens ? 0.1 : 0.2, parts.effects);
+}
+
+/* The pen on the paper: the faster you write, the louder. It stops by itself. fast: from 0 to 1. rubs: it is the eraser. */
+export function scribble(fast, rubs = false) {
+    if (!ready()) return;
+    parts.pen ??= stream(parts.white, 'bandpass', 3000, 0.8, 0, parts.effects);
+    const now = audio.currentTime;
+    parts.pen.colour.setTargetAtTime((rubs ? 800 : 2500) + 1500 * fast, now, 0.03);
+    parts.pen.volume.cancelScheduledValues(now);
+    parts.pen.volume.setTargetAtTime(0.012 + 0.05 * fast, now, 0.012);
+    parts.pen.volume.setTargetAtTime(0, now + 0.05, 0.03);
 }
 
 
