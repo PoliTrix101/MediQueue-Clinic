@@ -12,8 +12,11 @@ use Throwable;
 
 class GoogleController extends Controller
 {
-    public function redirect()
+    public function redirect(Request $request)
     {
+        // Who comes from the door of the maze goes back there after the login.
+        $request->session()->put('login_for_maze', $request->query('to') === 'maze');
+
         if (! config('services.google.client_id') || ! config('services.google.client_secret')) {
             return $this->fail('Google login is not set up yet. Use a MediQueue password, or ask the admin for help.');
         }
@@ -61,7 +64,7 @@ class GoogleController extends Controller
         Auth::login($user);
         $request->session()->regenerate();
 
-        return redirect()->route($user->dashboardRoute());
+        return redirect()->route($request->session()->pull('login_for_maze') ? 'maze' : $user->dashboardRoute());
     }
 
     // "hd" is only sent for accounts that an organization manages. Without it,
@@ -91,6 +94,6 @@ class GoogleController extends Controller
 
     private function fail(string $message)
     {
-        return redirect()->route('login')->withErrors(['email' => $message]);
+        return redirect()->route(session()->pull('login_for_maze') ? 'maze' : 'login')->withErrors(['email' => $message]);
     }
 }

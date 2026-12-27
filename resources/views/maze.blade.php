@@ -1,0 +1,215 @@
+{{-- The horror game behind the front door of the school (public/js/pov.js leads here). Guests get only the login on the right.
+     The game is in resources/js/maze, and MazeController sends it only to accounts. --}}
+@php
+    $modes = [
+        'none' => ['No Ghost', 'Nobody else is in here. Find the way out.', 'No books'],
+        'easy' => ['Easy', 'She is slow, and she forgets you.', '7 books'],
+        'medium' => ['Medium', 'She listens better.', '8 books'],
+        'hard' => ['Hard', 'She hits harder, and rests less.', '9 books'],
+        'extreme' => ['Extreme', 'You cannot outrun her for long.', '10 books'],
+        'nightmare' => ['Nightmare', 'Almost no medicine. She knows.', '15 books'],
+    ];
+    $sliders = ['master' => ['Master volume', 0, 100], 'ambient' => ['Ambient and music', 0, 100], 'effects' => ['Sound effects', 0, 100], 'mouse' => ['Mouse speed', 10, 200], 'light' => ['Brightness', 60, 180]];
+@endphp
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+    <meta name="robots" content="noindex">
+    <title>The Nurse in the Maze - MediQueue</title>
+    <link rel="icon" href="{{ asset('favicon.svg') }}?v={{ filemtime(public_path('favicon.svg')) }}" type="image/svg+xml">
+    <link rel="stylesheet" href="{{ asset('css/maze.css') }}?v={{ filemtime(public_path('css/maze.css')) }}">
+</head>
+<body class="{{ $user ? 'is-checking' : 'is-guest' }}" @if($user) data-verify="{{ route('maze.verify') }}" data-game="{{ route('maze.game') }}" data-login="{{ route('maze') }}" @endif>
+<svg width="0" height="0" aria-hidden="true"><filter id="torn" x="-5%" y="-20%" width="110%" height="140%"><feTurbulence type="fractalNoise" baseFrequency=".035 .09" numOctaves="3" seed="4"/><feDisplacementMap in="SourceGraphic" scale="9" xChannelSelector="R" yChannelSelector="G"/></filter></svg>
+
+<div class="hall" aria-hidden="true"><i></i><i></i><i></i><i></i><b></b></div>
+
+@guest
+    <main class="gate">
+        <header class="gate-title">
+            <h1 class="torn">The Nurse<br>in the Maze</h1>
+            <p>The night shift never ended.</p>
+        </header>
+        <section class="slip" aria-labelledby="gateTitle">
+            <h2 id="gateTitle">Who goes in?</h2>
+            <p class="slip-note">Sign in first. She likes to know the names.</p>
+            <p class="slip-error" role="alert">{{ $errors->first() }}</p>
+            <a class="act" href="{{ route('google.redirect', ['to' => 'maze']) }}">Continue with Google</a>
+            <p class="slip-or"><span>or use a MediQueue password</span></p>
+            <form method="POST" action="{{ route('login') }}">
+                @csrf
+                <label for="email">Email</label>
+                <input type="email" id="email" name="email" autocomplete="username" required>
+                <label for="password">Password</label>
+                <input type="password" id="password" name="password" autocomplete="current-password" autocapitalize="none" spellcheck="false" required>
+                <button class="act act-main"><span>Sign in</span></button>
+            </form>
+            <a class="slip-back" href="{{ route('login') }}">Turn around and leave</a>
+        </section>
+    </main>
+    <script>
+        (() => {
+            const form = document.querySelector('.slip form');
+            const [button, error] = [form.querySelector('button'), document.querySelector('.slip-error')];
+            const say = (text, busy) => { button.disabled = busy; button.firstElementChild.textContent = busy ? text : 'Sign in'; if (!busy) error.textContent = text; };
+            form.addEventListener('submit', async (event) => {
+                event.preventDefault();
+                error.textContent = '';
+                document.body.classList.remove('is-refused');
+                say('Checking…', true);
+                try {
+                    const response = await fetch(form.action, { method: 'POST', body: new FormData(form), headers: { Accept: 'application/json' }, redirect: 'manual' });
+                    const answer = await response.json().catch(() => null);
+                    if (response.ok && answer?.redirect) {
+                        document.body.classList.add('is-let-in');
+                        setTimeout(() => location.replace(@json(route('maze'))), 900);
+                        return;
+                    }
+                    if (response.status === 419) return location.reload();
+                    say(answer?.errors ? Object.values(answer.errors)[0][0] : 'It did not work. Try again.', false);
+                } catch {
+                    say('No answer. Check your internet, then try again.', false);
+                }
+                document.body.classList.add('is-refused');
+                form.password.select();
+            });
+        })();
+    </script>
+@else
+    <canvas class="view" tabindex="-1" aria-label="The maze"></canvas>
+    <div class="veil" aria-hidden="true"></div>
+
+    {{-- Slides in on the right: who you are, and whether the clinic knows you --}}
+    <aside class="card" role="status" data-state="checking">
+        <p class="card-top">Patient admission</p>
+        <span class="card-face" aria-hidden="true">{{ Str::upper(Str::substr($user->name, 0, 1)) }}</span>
+        <dl>
+            <div><dt>Name</dt><dd data-card="name">&nbsp;</dd></div>
+            <div><dt>Account</dt><dd data-card="email">&nbsp;</dd></div>
+            <div><dt>Admitted as</dt><dd data-card="role">&nbsp;</dd></div>
+        </dl>
+        <p class="card-state"><i></i> <span>Checking your account…</span></p>
+        <b class="card-stamp" aria-hidden="true">Verified</b>
+    </aside>
+
+    <div class="hud" aria-hidden="true">
+        <div class="hud-top"><p class="hud-books"><span>Books collected</span> <b>0 / 0</b></p><p class="hud-mode"></p></div>
+        <p class="hud-goal"></p>
+        <div class="hud-bars">
+            @foreach(['health' => 'Health', 'stamina' => 'Stamina', 'sanity' => 'Sanity'] as $bar => $label)
+                <div class="bar bar-{{ $bar }}"><span>{{ $label }}</span><i><b></b></i></div>
+            @endforeach
+        </div>
+        <div class="hud-items">
+            <button type="button" data-use="medkit" tabindex="-1"><kbd>1</kbd> Health pack <b>0</b></button>
+            <button type="button" data-use="pills" tabindex="-1"><kbd>2</kbd> Insanity pills <b>0</b></button>
+            <button type="button" data-use="key" tabindex="-1"><kbd>E</kbd> Key <b>0</b></button>
+            <button type="button" data-use="map" tabindex="-1"><kbd>M</kbd> Map <b>0</b></button>
+            <button type="button" data-use="torch" tabindex="-1"><kbd>F</kbd> Flashlight <b>100%</b></button>
+        </div>
+        <i class="hud-dot"></i>
+        <p class="hud-prompt"></p>
+    </div>
+    <p class="note" role="status"></p>
+    <p class="whisper" aria-hidden="true"></p>
+    <canvas class="map" width="560" height="560" aria-hidden="true"></canvas>
+    <div class="slats" aria-hidden="true"></div>
+    <div class="touch" aria-hidden="true">
+        <div class="touch-stick"><i></i></div>
+        <div class="touch-acts"><button type="button" data-key="KeyM">Map</button><button type="button" data-key="KeyC">Low</button><button type="button" data-key="ShiftLeft">Run</button><button type="button" data-key="KeyE">Take</button></div>
+        <button type="button" class="touch-pause" data-key="Escape">Pause</button>
+    </div>
+
+    <section class="page" data-page="menu" aria-labelledby="menuTitle" hidden>
+        <h1 class="torn" id="menuTitle">The Nurse<br>in the Maze</h1>
+        <nav>
+            <button type="button" data-do="continue" hidden>Continue</button>
+            <button type="button" data-do="modes">New game</button>
+            <button type="button" data-do="options">Options</button>
+            <button type="button" data-do="controls">Controls</button>
+            <a href="{{ route($user->dashboardRoute()) }}">Leave</a>
+        </nav>
+        <p class="page-note">Flickering lights, loud sounds and jumpscares. Wear headphones. You can turn the flashing down in Options.</p>
+    </section>
+
+    <section class="page" data-page="modes" aria-labelledby="modesTitle" hidden>
+        <h2 class="torn" id="modesTitle">How brave are you?</h2>
+        <div class="modes">
+            @foreach($modes as $mode => [$title, $words, $books])
+                <button type="button" data-mode="{{ $mode }}"><b>{{ $title }}</b><span>{{ $words }}</span><em>{{ $books }}</em></button>
+            @endforeach
+        </div>
+        <button type="button" class="page-back" data-do="back">Back</button>
+    </section>
+
+    <section class="page" data-page="options" aria-labelledby="optionsTitle" hidden>
+        <h2 class="torn" id="optionsTitle">Options</h2>
+        <form class="options">
+            @foreach($sliders as $name => [$label, $min, $max])
+                <label>{{ $label }} <input type="range" name="{{ $name }}" min="{{ $min }}" max="{{ $max }}"><output></output></label>
+            @endforeach
+            <label>Graphics <select name="graphics"><option value="low">Low</option><option value="medium">Medium</option><option value="high">High</option></select></label>
+            <label class="tick"><input type="checkbox" name="calm"> Less flashing and shaking</label>
+        </form>
+        <button type="button" class="page-back" data-do="back">Back</button>
+    </section>
+
+    <section class="page" data-page="controls" aria-labelledby="controlsTitle" hidden>
+        <h2 class="torn" id="controlsTitle">Controls</h2>
+        <dl class="keys">
+            @foreach(['W A S D' => 'Walk', 'Mouse' => 'Look around', 'Shift' => 'Run. She hears it.', 'C' => 'Crouch. She hears almost nothing.', 'E' => 'Take things, open and close doors, or hide in a locker. A locked door needs a key.', 'F' => 'Flashlight', '1' => 'Use a health pack', '2' => 'Take insanity pills', 'M' => 'Hold to look at the map. You must find it first.', 'Esc' => 'Pause'] as $key => $what)
+                <div><dt><kbd>{{ $key }}</kbd></dt><dd>{{ $what }}</dd></div>
+            @endforeach
+        </dl>
+        <button type="button" class="page-back" data-do="back">Back</button>
+    </section>
+
+    <section class="page" data-page="pause" aria-labelledby="pauseTitle" hidden>
+        <h2 class="torn" id="pauseTitle">Paused</h2>
+        <nav>
+            <button type="button" data-do="resume">Go on</button>
+            <button type="button" data-do="options">Options</button>
+            <button type="button" data-do="controls">Controls</button>
+            <button type="button" data-do="menu">Main menu</button>
+        </nav>
+    </section>
+
+    <section class="page page-over" data-page="over" aria-labelledby="overTitle" hidden>
+        <h2 class="torn glitch" id="overTitle" data-text="GAME OVER">GAME OVER</h2>
+        <p class="over-words"></p>
+        <nav>
+            <button type="button" data-do="retry">Retry</button>
+            <button type="button" data-do="menu">Main menu</button>
+        </nav>
+    </section>
+
+    <section class="page page-end" data-page="end" aria-labelledby="endTitle" hidden>
+        <h2 class="torn glitch" id="endTitle" data-text="THANKS FOR PLAYING">THANKS FOR PLAYING</h2>
+        <p class="torn glitch" data-text="PLEASE SEND FEEDBACK TO OUR CLINIC">PLEASE SEND FEEDBACK TO OUR CLINIC</p>
+        <p class="torn glitch" data-text="TY &lt;3">TY &lt;3</p>
+        <p class="end-time"></p>
+        <nav><button type="button" data-do="menu">Main menu</button></nav>
+    </section>
+
+    <p class="loading" role="status">The doors are closing…</p>
+    <script type="module">
+        const body = document.body;
+        const lose = (text) => { const card = document.querySelector('.card'); card.dataset.state = 'refused'; card.querySelector('.card-state span').textContent = text; };
+        try {
+            const answer = await fetch(body.dataset.game);
+            if (!answer.ok) throw new Error(`The game: ${answer.status}`);
+            const files = await answer.json();
+            const ready = {};
+            const open = (name) => (ready[name] ??= URL.createObjectURL(new Blob([files[name].replace(/from '\.\/(\w+)\.js'/g, (all, other) => `from '${open(other)}'`)], { type: 'text/javascript' }))); // each file knows the address of the others
+            const { start } = await import(open('main'));
+            await start();
+        } catch (error) {
+            console.error(error);
+            lose(error.words ?? 'The game did not load. Check your internet, then reload the page.');
+        }
+    </script>
+@endguest
+</body>
+</html>

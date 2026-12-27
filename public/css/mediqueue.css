@@ -939,6 +939,10 @@ body:has(> .is-in) .auth { box-shadow: 0 0 0 16px var(--surface); } /* so that n
 .pov-monitor:hover span { scale: 1.08; }
 
 /* On the way into the monitor all buttons go away */
+/* Through the door of the school, into the dark */
+.pov::after { content: ""; position: absolute; inset: 0; z-index: 3000; background: #000; opacity: 0; pointer-events: none; transition: opacity 1s .1s; }
+.pov.is-entering-school::after { opacity: 1; }
+
 .is-through .pov-world { pointer-events: none; }
 .pov.is-through canvas { transition: none; }
 .is-through :is(.pov-person, .pov-good, .pov-way, .pov-monitor, .pov-ring) { opacity: 0; }

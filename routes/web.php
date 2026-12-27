@@ -12,6 +12,7 @@ use App\Http\Controllers\NurseClinicRecordController;
 use App\Http\Controllers\AuthController;
 use App\Http\Controllers\ExcuseLetterController;
 use App\Http\Controllers\GoogleController;
+use App\Http\Controllers\MazeController;
 use App\Http\Controllers\MedicineRoomController;
 use App\Http\Controllers\PasswordController;
 
@@ -73,6 +74,13 @@ Route::post('/login', [
 // The 3D storage room on the login page. A whole school can share one address, so the limit is high.
 Route::get('/clinic/medicines', MedicineRoomController::class)
     ->middleware('throttle:240,1')->name('clinic.medicines');
+
+// The horror game behind the door of the school. Guests see its login, and only accounts get the game.
+Route::get('/maze', [MazeController::class, 'show'])->name('maze');
+Route::middleware('auth')->group(function () {
+    Route::get('/maze/verify', [MazeController::class, 'verify'])->name('maze.verify');
+    Route::get('/maze/play', [MazeController::class, 'game'])->name('maze.game');
+});
 
 Route::post('/logout', [
     AuthController::class,

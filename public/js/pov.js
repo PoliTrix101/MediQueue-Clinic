@@ -68,7 +68,7 @@ PLACES.walk = {
         waiting: [0.58, 2.12, 0.1, 1.42, 'Talk to the student on the chair', 'My phone shows my queue number and how many are ahead of me.'],
         doctor: [6.2, -1.75, 0, 1.82, 'Talk to the doctor', 'Drink enough water, and get enough sleep!'],
     },
-    ways: { paper: [5.86, 0.82, 1.17], chair: [1.17, 2.3, 0.62], store: [9.36, 2.1, 1.2], out: [9.5, 2.1, 1.2], drawer: [0, 0, 0], book: [0, 0, 0], seat: [0, 0, 0] }, // the last three go where these things are
+    ways: { paper: [5.86, 0.82, 1.17], chair: [1.17, 2.3, 0.62], store: [9.36, 2.1, 1.2], out: [9.5, 2.1, 1.2], school: [5.5, -29.6, 1.55], drawer: [0, 0, 0], book: [0, 0, 0], seat: [0, 0, 0] }, // the last three go where these things are
 };
 const CLOCK = [3.83, 2.952, 2.335]; // on the wall behind the nurse. Its hands are drawn here, because they show the real time.
 
@@ -951,13 +951,14 @@ function hearDoctor(view) {
 /* The storage room: its door opens for you, and store.js puts the medicines on the shelves ----------------- */
 
 const doorButtons = dialog.querySelector('.pov-doors').content;
-const DOORS = { store: enterStore, out: leaveStore, paper: () => startWriting(), drawer: () => useThing('drawer'), book: () => useThing('book'), seat: () => useThing('seat') };
+const DOORS = { store: enterStore, out: leaveStore, school: enterSchool, paper: () => startWriting(), drawer: () => useThing('drawer'), book: () => useThing('book'), seat: () => useThing('seat') };
 const STAND = [10.55, 1.58]; // from here you see all shelves
 
 /* Whether you can use the button on the door from where you are: store is the one outside, and out the one inside */
 function doorNear(name, eye) {
     if (name in close) return Boolean(close[name]);
     if (name === 'paper') return nearPaper(eye);
+    if (name === 'school') return eye[1] > GATE.y && Math.hypot(eye[0] - 5.5, eye[1] - GATE.y) < 13;
     const [x, y] = clinic.store.door;
     if (clinic.stores(...eye)) return name === 'out';
     return name === 'store' && eye[0] > 0 && eye[0] < x && eye[1] > -2.5 && eye[1] < 3 && Math.hypot(eye[0] - x, eye[1] - y) < 8;
@@ -973,6 +974,37 @@ async function enterStore() {
 function leaveStore() {
     walkTo([7.9, 2.05]);
 }
+
+/* The front door of the school, where the walk ends (school in inside.py). Behind it is the horror game, which has its own page and login. */
+const GATE = { y: -29.65, from: 3.9, to: 7.1, high: 2.6 };
+function onGate(event) {
+    const { live, eye } = views.at(-1);
+    if (!live || !doorNear('school', eye)) return false;
+    const way = towards(event);
+    const long = (GATE.y - eye[1]) / way[1];
+    const [x, z] = [eye[0] + way[0] * long, eye[2] + way[2] * long];
+    return long > 0 && x > GATE.from && x < GATE.to && z > -0.1 && z < GATE.high;
+}
+
+async function enterSchool() {
+    if (busy) return;
+    busy = true;
+    const mine = visit;
+    speak();
+    rest();
+    sound?.door(true);
+    face([5.5, GATE.y, 1.3]);
+    views.at(-1).goal.zoom = 0.5; // the dark comes closer
+    dialog.classList.add('is-entering-school');
+    await pause(1100);
+    if (mine === visit) location.assign(dialog.dataset.maze);
+}
+addEventListener('pageshow', (event) => { // back from there with the button of the browser
+    if (!event.persisted || !dialog.classList.contains('is-entering-school')) return;
+    dialog.classList.remove('is-entering-school');
+    busy = false;
+    if (views.length) views.at(-1).goal.zoom = 1;
+});
 
 /* Turns you to a point */
 function face(point) {
@@ -1504,6 +1536,8 @@ world.addEventListener('click', (event) => {
         if (held.here && !onHeld(event)) putBack();
     } else if (event.target === canvas && views.length && onPaper(event)) {
         startWriting();
+    } else if (event.target === canvas && views.length && onGate(event)) {
+        enterSchool();
     } else if (event.target === canvas && views.length && onThing(event)) {
         speak();
     } else if (event.target === canvas && views.length) {
@@ -1688,7 +1722,7 @@ dialog.addEventListener('close', () => {
     card.inert = true;
     if (clinic) Object.assign(clinic.door, { open: false, share: 0 });
     shelfNote.classList.remove('is-on');
-    dialog.classList.remove('is-in', 'is-waiting', 'is-lost', 'is-walking', 'is-through', 'is-holding');
+    dialog.classList.remove('is-in', 'is-waiting', 'is-lost', 'is-walking', 'is-through', 'is-holding', 'is-entering-school');
     canvas.style.opacity = '';
     monitor.style.visibility = '';
     rest();

@@ -20,7 +20,7 @@
         'notes' => [['Notes', null, []], [null, null, []], [null, null, []], [null, null, []]],
     ];
 @endphp
-<dialog class="pov" id="inside" aria-label="Inside the clinic" data-script="{{ $script('pov') }}" data-walk="{{ $script('walk') }}" data-things="{{ $script('things') }}" data-store="{{ $script('store') }}" data-sound="{{ $script('sound') }}" data-pad="{{ $script('pad') }}" data-medicines="{{ route('clinic.medicines') }}" data-pictures="{{ asset('images/clinic') }}" data-version="{{ $version }}">
+<dialog class="pov" id="inside" aria-label="Inside the clinic" data-script="{{ $script('pov') }}" data-walk="{{ $script('walk') }}" data-things="{{ $script('things') }}" data-store="{{ $script('store') }}" data-sound="{{ $script('sound') }}" data-pad="{{ $script('pad') }}" data-medicines="{{ route('clinic.medicines') }}" data-maze="{{ route('maze') }}" data-pictures="{{ asset('images/clinic') }}" data-version="{{ $version }}">
     <div class="pov-world" tabindex="-1" role="group" aria-label="The clinic around you. Walk with the up and down arrow keys, and turn with left and right. Jump with the space bar, and hold C to crouch.">
         <canvas></canvas>
         <i class="pov-ring" aria-hidden="true"></i>
@@ -44,6 +44,7 @@
     <template class="pov-doors">
         <button type="button" class="pov-way" data-way="store"><x-icon name="door" /> <span>Open the storage room</span></button>
         <button type="button" class="pov-way" data-way="out"><x-icon name="back" /> <span>Back to the clinic</span></button>
+        <button type="button" class="pov-way" data-way="school"><x-icon name="door" /> <span>Go inside</span></button>
         <button type="button" class="pov-way" data-way="paper"><x-icon name="pen" /> <span>Write or draw</span></button>
         <button type="button" class="pov-way" data-way="drawer" data-off="Open the drawer" data-on="Close the drawer"><x-icon name="drawer" /> <span>Open the drawer</span></button>
         <button type="button" class="pov-way" data-way="book" data-off="Read the notebook"><x-icon name="book" /> <span>Read the notebook</span></button>

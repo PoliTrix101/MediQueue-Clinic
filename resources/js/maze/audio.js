@@ -1,0 +1,400 @@
+/* Everything you hear. There are no recordings: the browser makes it from noise and tones. What has a place in the maze comes from there,
+   gets quiet with the distance, dull behind walls, and echoes in the corridors. */
+
+let audio;
+let out; // { master, ambient, effects, echo }
+let noise;
+let volumes = { master: 0.8, ambient: 0.8, effects: 0.9 };
+const loops = {};
+const between = (low, high) => low + Math.random() * (high - low);
+const now = () => audio.currentTime;
+const glide = (value, goal, time = 0.1) => value.setTargetAtTime(goal, now(), time);
+
+function node(kind, values = {}, ...to) {
+    const made = audio[`create${kind}`]();
+    for (const [name, value] of Object.entries(values)) made[name] instanceof AudioParam ? made[name].value = value : made[name] = value;
+    to.forEach((one) => made.connect(one));
+    return made;
+}
+
+export function wake() {
+    if (!audio) {
+        audio = new AudioContext();
+        const press = node('DynamicsCompressor', { threshold: -16, ratio: 6, attack: 0.002, release: 0.2 }, audio.destination);
+        out = { master: node('Gain', { gain: 0 }, press) };
+        out.ambient = node('Gain', {}, out.master);
+        out.effects = node('Gain', {}, out.master);
+        // The echo of a long empty corridor
+        const long = audio.sampleRate * 2.6;
+        const hall = audio.createBuffer(2, long, audio.sampleRate);
+        for (let c = 0; c < 2; c++) { const data = hall.getChannelData(c); let last = 0; for (let i = 0; i < long; i++) { const t = i / long; last += ((Math.random() * 2 - 1) - last) * (0.75 - 0.62 * t); data[i] = last * (1 - t) ** 3.2; } }
+        out.echo = node('Convolver', { buffer: hall }, node('Gain', { gain: 0.55 }, out.effects));
+        noise = audio.createBuffer(1, audio.sampleRate * 4, audio.sampleRate);
+        const data = noise.getChannelData(0);
+        for (let i = 0; i < data.length; i++) data[i] = Math.random() * 2 - 1;
+        setVolumes(volumes);
+    }
+    if (audio.state === 'suspended') audio.resume().catch(() => {});
+}
+export function setVolumes(next) {
+    volumes = { ...volumes, ...next };
+    if (out) for (const name of Object.keys(volumes)) if (out[name]) glide(out[name].gain, volumes[name] ** 1.6, 0.05);
+}
+export const sleep = () => audio?.suspend();
+const ready = () => audio?.state === 'running';
+
+/* Where your ears are */
+export function listen([x, y, z], [ax, ay, az]) {
+    if (!ready()) return;
+    const { listener: l } = audio;
+    if (l.positionX) { [[l.positionX, x], [l.positionY, y], [l.positionZ, z], [l.forwardX, ax], [l.forwardY, ay], [l.forwardZ, az]].forEach(([value, to]) => glide(value, to, 0.03)); l.upY.value = 1; l.upZ.value = 0; }
+    else { l.setPosition(x, y, z); l.setOrientation(ax, ay, az, 0, 1, 0); }
+}
+
+/* A spot in the maze that sounds come from. behind: how much wall is in between, from 0 to 1. */
+function spot([x, y, z], { behind = 0, near = 1.6, fade = 1.5, gain = 1, wet = 0.5 } = {}) {
+    const dull = node('BiquadFilter', { type: 'lowpass', frequency: 14000 * (1 - behind) ** 2 + 420 });
+    const volume = node('Gain', { gain: gain * (1 - behind * 0.35) }, dull);
+    const place = node('Panner', { panningModel: 'HRTF', distanceModel: 'inverse', refDistance: near, rolloffFactor: fade, maxDistance: 60 }, out.effects, node('Gain', { gain: wet }, out.echo));
+    dull.connect(place);
+    [place.positionX.value, place.positionY.value, place.positionZ.value] = [x, y, z];
+    return { in: volume, place, dull, end: (after) => setTimeout(() => place.disconnect(), after * 1000) };
+}
+
+/* A burst of noise, and a tone that slides */
+function puff(to, at, long, type, frequency, Q, gain, end = frequency) {
+    const volume = node('Gain', { gain: 0 }, to);
+    const filter = node('BiquadFilter', { type, frequency, Q }, volume);
+    if (end !== frequency) filter.frequency.exponentialRampToValueAtTime(end, at + long);
+    const source = node('BufferSource', { buffer: noise, loop: true }, filter);
+    volume.gain.setValueAtTime(0, at);
+    volume.gain.linearRampToValueAtTime(gain, at + Math.min(0.012, long * 0.2));
+    volume.gain.exponentialRampToValueAtTime(0.0001, at + long);
+    source.start(at, Math.random() * 3);
+    source.stop(at + long + 0.02);
+}
+function tone(to, at, long, from, end, gain, type = 'sine', soft = 0.008) {
+    const volume = node('Gain', { gain: 0 }, to);
+    const one = node('Oscillator', { type }, volume);
+    one.frequency.setValueAtTime(from, at);
+    one.frequency.exponentialRampToValueAtTime(end, at + long);
+    volume.gain.setValueAtTime(0, at);
+    volume.gain.linearRampToValueAtTime(gain, at + soft);
+    volume.gain.exponentialRampToValueAtTime(0.0001, at + long);
+    one.start(at);
+    one.stop(at + long + 0.02);
+    return one;
+}
+
+
+/* What never stops: the building itself, and the music -------------------------------------------------------- */
+
+function stream(name, type, frequency, Q, to = out.ambient) {
+    const volume = node('Gain', { gain: 0 }, to);
+    const filter = node('BiquadFilter', { type, frequency, Q }, volume);
+    node('BufferSource', { buffer: noise, loop: true }, filter).start(0, Math.random() * 3);
+    return loops[name] = { volume: volume.gain, colour: filter.frequency };
+}
+
+export function begin() {
+    if (!audio || loops.drone) return;
+    // Low tones that nearly fit together, and beat against each other
+    const drone = node('Gain', { gain: 0 }, out.ambient);
+    const under = node('BiquadFilter', { type: 'lowpass', frequency: 190, Q: 2 }, drone);
+    for (const [frequency, type, gain] of [[36.7, 'sawtooth', 0.3], [38.9, 'sawtooth', 0.22], [55.2, 'triangle', 0.35], [73.1, 'sine', 0.2], [77.8, 'sine', 0.14]]) node('Oscillator', { frequency, type }, node('Gain', { gain }, under)).start();
+    node('Oscillator', { frequency: 0.05 }, node('Gain', { gain: 80 }, under.frequency)).start();
+    loops.drone = { volume: drone.gain, colour: under.frequency };
+    stream('wind', 'bandpass', 380, 3.2);
+    stream('machine', 'lowpass', 120, 1);
+    stream('breath', 'bandpass', 900, 1.1, out.effects);
+    // The music of the hunt: strings that scrape, and a drum
+    const hunt = node('Gain', { gain: 0 }, out.ambient);
+    const bow = node('BiquadFilter', { type: 'bandpass', frequency: 1300, Q: 0.8 }, hunt);
+    for (const frequency of [311, 329.6, 349, 466, 493.9, 622, 659]) { const string = node('Oscillator', { frequency, type: 'sawtooth' }, node('Gain', { gain: 0.05 }, bow)); node('Oscillator', { frequency: between(5, 8) }, node('Gain', { gain: 7 }, string.frequency)).start(); string.start(); }
+    loops.hunt = { volume: hunt.gain, colour: bow.frequency };
+    // The lamp that buzzes near you
+    const lamp = spot([0, 2.6, 0], { near: 0.9, fade: 2.2, gain: 0, wet: 0.1 });
+    for (const [frequency, gain] of [[120, 0.4], [240, 0.3], [3610, 0.018]]) node('Oscillator', { frequency, type: 'sawtooth' }, node('Gain', { gain }, lamp.in)).start();
+    loops.lamp = { volume: lamp.in.gain, place: lamp.place };
+    // And she breathes
+    const her = spot([0, 0.4, 0], { near: 1.3, fade: 1.6, gain: 0, wet: 0.4 });
+    const throat = node('BiquadFilter', { type: 'bandpass', frequency: 640, Q: 4 }, her.in);
+    node('BufferSource', { buffer: noise, loop: true }, throat).start();
+    const rattle = node('Gain', { gain: 0.35 }, her.in);
+    const croak = node('Oscillator', { frequency: 31, type: 'sawtooth' }, node('BiquadFilter', { type: 'bandpass', frequency: 780, Q: 3 }, rattle));
+    node('Oscillator', { frequency: 3.1 }, node('Gain', { gain: 9 }, croak.frequency)).start();
+    croak.start();
+    loops.her = { volume: her.in.gain, place: her.place, dull: her.dull.frequency, colour: throat.frequency };
+    Object.assign(next, { drum: 0, note: now() + 4, some: now() + 5, whisper: now() + 12 });
+}
+
+const next = {};
+const LULLABY = [0, 3, 7, 6, 3, 0, -1, 2, 5, 3, 2, -4]; // nearly a song for children
+let line = 0;
+
+/* Every frame. all from 0 to 1. her: { at, behind, near } or null. lamp: { at, power } or null. */
+export function mood({ fear, hunt, tired, her, lamp, final, still, at, calm }) {
+    if (!ready() || !loops.drone) return;
+    const t = now();
+    glide(loops.drone.volume, still ? 0.12 : 0.3 + 0.25 * fear + 0.2 * final, 0.8);
+    glide(loops.wind.volume, 0.05 + 0.05 * Math.sin(t * 0.23) + 0.03 * fear, 0.6);
+    glide(loops.wind.colour, 350 + 160 * Math.sin(t * 0.31) + 90 * Math.sin(t * 0.83), 0.4);
+    glide(loops.machine.volume, 0.1 + 0.03 * Math.sin(t * 0.9), 0.5);
+    glide(loops.hunt.volume, hunt * 0.34, hunt ? 0.25 : 1.4);
+    glide(loops.hunt.colour, 900 + 1200 * hunt + 300 * Math.sin(t * 7), 0.1);
+    const puffs = Math.max(0, Math.sin(t * (4 + 4 * tired))) ** 2;
+    glide(loops.breath.volume, tired * 0.3 * puffs, 0.05);
+    glide(loops.breath.colour, Math.cos(t * (4 + 4 * tired) * 0.5) > 0 ? 1250 : 720, 0.05);
+    if (lamp) { [loops.lamp.place.positionX.value, loops.lamp.place.positionZ.value] = lamp.at; }
+    glide(loops.lamp.volume, lamp ? lamp.power * 0.16 : 0, 0.03);
+    if (her) {
+        [loops.her.place.positionX.value, loops.her.place.positionY.value, loops.her.place.positionZ.value] = her.at;
+        glide(loops.her.dull, her.behind ? 700 : 9000, 0.1);
+        const draw = Math.abs(Math.sin(t * (1.5 + hunt * 2.4)));
+        glide(loops.her.volume, (0.25 + 0.95 * draw ** 2) * (0.7 + 0.8 * hunt), 0.06);
+        glide(loops.her.colour, 460 + 700 * draw, 0.08);
+    } else glide(loops.her.volume, 0, 0.2);
+
+    // Your heart: slow and far away, then faster and closer
+    const beat = Math.max(hunt, her ? her.near : 0, fear * 0.75);
+    let heart = 0;
+    if (beat > 0.2 && t > (next.heart ?? 0)) {
+        next.heart = t + 1.05 - 0.62 * beat;
+        for (const [wait, k] of [[0, 1], [0.15, 0.7]]) tone(out.effects, t + 0.01 + wait, 0.17, 72, 36, 0.75 * beat * k);
+        heart = 1;
+    }
+    if (hunt > 0.3 && t > next.drum) {
+        next.drum = t + (final ? 0.29 : 0.38);
+        next.bar = ((next.bar ?? 0) + 1) % 8;
+        if ([0, 3, 4, 6].includes(next.bar)) { tone(out.ambient, t, 0.34, 88, 30, 0.75 * hunt); puff(out.ambient, t, 0.06, 'lowpass', 900, 0.7, 0.2 * hunt); }
+        else puff(out.ambient, t, 0.05, 'highpass', 5200, 0.8, 0.05 * hunt);
+    }
+    if (hunt < 0.2 && t > next.note) { // a music box somewhere, slower and more wrong the more you lose your mind
+        const note = LULLABY[line++ % LULLABY.length];
+        const pitch = 523.25 * 2 ** ((note + (Math.random() < fear * 0.5 ? between(-0.7, 0.7) : 0)) / 12);
+        const far = node('Gain', { gain: 0.5 }, out.ambient, out.echo);
+        for (const [k, g] of [[1, 0.1], [2.01, 0.035], [5.4, 0.012]]) tone(far, t + 0.02, 2.2, pitch * k, pitch * k * 0.997, g * (still ? 1 : 0.6));
+        if (line % 4 === 1) for (const k of [0, 3, 6]) tone(far, t + 0.02, 6.5, 130.8 * 2 ** ((note + k) / 12), 129 * 2 ** ((note + k) / 12), 0.055, 'triangle', 2);
+        next.note = t + (line % LULLABY.length ? between(0.55, 0.8) : between(9, 24)) * (1 + fear * 0.5);
+    }
+    if (t > next.some && !still) {
+        next.some = t + between(7, 19) * (1 - 0.45 * fear);
+        const angle = Math.random() * 6.28;
+        const far = between(7, 15);
+        SOMEWHERE[Math.floor(Math.random() * SOMEWHERE.length)]([at[0] + Math.sin(angle) * far, between(0.4, 2), at[2] + Math.cos(angle) * far], calm);
+    }
+    if (t > next.whisper && fear > 0.22 && !still) {
+        next.whisper = t + between(5, 22) * (1.15 - fear);
+        const angle = Math.random() * 6.28;
+        whisper([at[0] + Math.sin(angle) * between(0.4, 2.5), 1.6, at[2] + Math.cos(angle) * between(0.4, 2.5)], 0.4 + fear * 0.6);
+    }
+    return heart;
+}
+
+/* Things that happen somewhere in the building, and nobody is there */
+const SOMEWHERE = [
+    (at) => { const s = spot(at, { behind: 0.6, near: 4, gain: 1.3, wet: 1.2 }); const t = now(); for (let i = 0, w = 0; i < between(1, 4); i++, w += between(0.35, 0.8)) for (const k of [1, 1.47, 2.09, 2.9]) tone(s.in, t + w, 1.3 / k, 170 * k, 165 * k, 0.28 / k, 'triangle'); s.end(6); },
+    (at) => { const s = spot(at, { behind: 0.35, near: 3, gain: 0.9, wet: 0.9 }); const t = now(); for (let i = 0; i < 9; i++) puff(s.in, t + i * between(0.09, 0.16), 0.11, 'bandpass', between(2100, 3600), 5, 0.35, between(1500, 2600)); s.end(4); },
+    (at) => { for (let i = 0; i < 6; i++) setTimeout(() => ready() && step([at[0] + i * 0.5, 0, at[2]], 'far', 0.55), i * 560); },
+    (at) => { // somebody hums, far away
+        const s = spot(at, { behind: 0.45, near: 5, gain: 0.6, wet: 1.4 });
+        const voice = node('BiquadFilter', { type: 'bandpass', frequency: 620, Q: 1.6 }, s.in);
+        [0, 3, 2, -1, 0, -4].forEach((n, i) => { const f = 311 * 2 ** (n / 12); const one = tone(voice, now() + i * 0.72, 0.85, f * 0.985, f, 0.5, 'triangle', 0.16); node('Oscillator', { frequency: 5.2 }, node('Gain', { gain: 5 }, one.frequency)).start(); });
+        s.end(8);
+    },
+    (at) => { const s = spot(at, { behind: 0.3, near: 4, wet: 1.2 }); const t = now(); const hinge = tone(s.in, t, 1.9, 96, 171, 0.3, 'sawtooth', 0.4); node('Oscillator', { frequency: 13, type: 'triangle' }, node('Gain', { gain: 26 }, hinge.frequency)).start(); tone(s.in, t + 2, 0.4, 110, 40, 1); puff(s.in, t + 2, 0.3, 'lowpass', 700, 1, 0.8); s.end(6); },
+    (at) => { const s = spot(at, { behind: 0.2, near: 4, wet: 1.1, gain: 0.8 }); for (let i = 0; i < 3; i++) { tone(s.in, now() + i * between(0.8, 1.3), 0.09, 1900, 900, 0.4); } s.end(6); }, // water drips
+];
+
+export function whisper(at, gain = 0.7) {
+    if (!ready()) return;
+    const s = spot(at, { near: 1, fade: 0.7, gain, wet: 0.7 });
+    let t = now() + 0.03;
+    for (let i = 0; i < between(4, 11); i++) {
+        const long = between(0.07, 0.2);
+        for (const [f, g] of [[between(700, 1200), 0.5], [between(1900, 2900), 0.32]]) puff(s.in, t, long, 'bandpass', f, 6, g * 1.6, f * between(0.8, 1.25));
+        if (Math.random() < 0.5) puff(s.in, t + long * 0.7, 0.08, 'highpass', 5200, 1, 0.12);
+        t += long * between(0.8, 1.7);
+    }
+    s.end(5);
+}
+
+
+/* What you and she do ---------------------------------------------------------------------------------------- */
+
+export function step(at, how = 'walk', gain = 1) {
+    if (!ready()) return;
+    const t = now();
+    const [strong, deep] = { walk: [0.34, 118], run: [0.72, 104], low: [0.1, 120], far: [0.8, 110] }[how];
+    const s = how === 'far' ? spot(at, { behind: 0.45, near: 3, wet: 0.9, gain }) : { in: node('Gain', { gain: strong }, out.effects, node('Gain', { gain: 0.35 }, out.echo)), end: () => {} };
+    const k = between(0.88, 1.12);
+    tone(s.in, t, 0.1, deep * k, 48, 0.8);
+    puff(s.in, t, 0.05, 'bandpass', 1500 * k, 1.2, 0.5);
+    puff(s.in, t + (how === 'run' ? 0.04 : 0.08), 0.06, 'bandpass', 950 * k, 1, 0.26);
+    s.end(2.5);
+}
+/* Her hands and feet: wet skin on tiles, and nails */
+export function crawl(at, fast, isHand, behind) {
+    if (!ready()) return;
+    const t = now();
+    const s = spot(at, { behind: behind ? 0.6 : 0, near: 2.2, fade: 1.5, gain: 0.7 + 0.6 * fast, wet: 0.5 });
+    tone(s.in, t, 0.09, between(130, 180), 55, 0.7);
+    puff(s.in, t, 0.07, 'lowpass', 1500, 1, 0.8);
+    puff(s.in, t + 0.02, 0.13, 'bandpass', between(420, 700), 3, 0.5, 1500); // wet
+    if (isHand) for (let i = 0; i < 4; i++) puff(s.in, t + i * between(0.008, 0.02), 0.014, 'bandpass', between(3200, 5200), 6, 0.5);
+    s.end(2.5);
+}
+export function crack(at, behind) {
+    if (!ready()) return;
+    const s = spot(at, { behind: behind ? 0.5 : 0, near: 2, gain: 0.8, wet: 0.6 });
+    let t = now();
+    for (let i = 0; i < between(2, 7); i++) { puff(s.in, t, 0.018, 'bandpass', between(900, 2600), 2.5, between(0.6, 1.5)); tone(s.in, t, 0.03, between(280, 500), 120, 0.4); t += between(0.02, 0.13); }
+    s.end(3);
+}
+export function scream(at, long = 1.6, gain = 1) {
+    if (!ready()) return;
+    const t = now();
+    const s = at ? spot(at, { near: 4, fade: 0.9, gain, wet: 0.9 }) : { in: node('Gain', { gain }, out.effects, node('Gain', { gain: 0.5 }, out.echo)), end: () => {} };
+    const rough = node('WaveShaper', { curve: Float32Array.from({ length: 257 }, (_, i) => Math.tanh((i / 128 - 1) * 5)) }, node('BiquadFilter', { type: 'bandpass', frequency: 1900, Q: 0.6 }, s.in));
+    for (const [f, g, type] of [[720, 0.3, 'sawtooth'], [763, 0.28, 'sawtooth'], [1130, 0.2, 'square'], [1490, 0.16, 'sawtooth'], [97, 0.35, 'sawtooth']]) {
+        const one = tone(rough, t, long, f * 0.72, f * 0.86, g, type, 0.05);
+        one.frequency.cancelScheduledValues(t);
+        one.frequency.setValueCurveAtTime(Float32Array.from({ length: 60 }, (_, i) => f * (0.72 + 0.55 * Math.sin(Math.min(1, i / 14) * 1.57) - 0.35 * (i / 60) ** 2 + (Math.random() - 0.5) * 0.12)), t, long);
+    }
+    puff(rough, t, long, 'bandpass', 2600, 0.9, 0.7, 1500);
+    s.end(long + 3);
+}
+/* A blow that comes from nowhere. For when you suddenly see her. */
+export function sting(gain = 1) {
+    if (!ready()) return;
+    const t = now();
+    const to = node('Gain', { gain }, out.effects, node('Gain', { gain: 0.6 }, out.echo));
+    tone(to, t, 1.6, 66, 27, 1);
+    for (const f of [587, 622, 659, 1244.5, 1318, 1396]) tone(to, t, 1.5, f, f * 0.985, 0.13, 'sawtooth', 0.01);
+    puff(to, t, 0.5, 'highpass', 2500, 0.7, 0.35);
+}
+/* All the air is pulled out of the room, and then nothing. What comes after it is loud. */
+export function gasp(long = 0.45) {
+    if (!ready()) return;
+    const t = now();
+    const volume = node('Gain', { gain: 0 }, out.effects);
+    const colour = node('BiquadFilter', { type: 'bandpass', frequency: 420, Q: 0.7 }, volume);
+    volume.gain.setValueCurveAtTime(Float32Array.from({ length: 40 }, (_, i) => 0.85 * (i / 39) ** 3), t, long);
+    colour.frequency.exponentialRampToValueAtTime(3600, t + long);
+    const air = node('BufferSource', { buffer: noise, loop: true }, colour);
+    air.start(t, Math.random() * 3);
+    air.stop(t + long);
+}
+/* She is in your face: a blow, a knife over glass, and her scream */
+export function scare(gain = 1) {
+    if (!ready()) return;
+    const t = now();
+    const to = node('Gain', { gain: 1.3 * gain }, out.effects, node('Gain', { gain: 0.5 }, out.echo));
+    tone(to, t, 1.3, 128, 23, 1.3);
+    tone(to, t, 0.5, 61, 31, 0.9, 'square');
+    puff(to, t, 0.4, 'lowpass', 1900, 0.7, 1.3);
+    puff(to, t, 1.1, 'highpass', 2700, 0.7, 0.45);
+    for (const f of [740, 784, 831, 1480, 1568, 1661, 2217, 2349]) tone(to, t, 1.4, f * 1.03, f * 0.9, 0.12, 'sawtooth', 0.004);
+    const glass = node('BiquadFilter', { type: 'bandpass', frequency: 2900, Q: 3 }, node('Gain', { gain: 0.5 }, to));
+    for (const f of [1870, 1985, 2630]) { const one = tone(glass, t + 0.03, 1.1, f, f * 1.24, 0.5, 'sawtooth', 0.02); const shake = node('Oscillator', { frequency: 27 }, node('Gain', { gain: 170 }, one.frequency)); shake.start(t); shake.stop(t + 1.2); }
+    scream(null, 1.5, 1.25 * gain);
+}
+/* Something drips out of a hole */
+export function drip(at, behind) {
+    if (!ready()) return;
+    const s = spot(at, { behind: behind ? 0.4 : 0, near: 1.8, gain: 0.8, wet: 1 });
+    tone(s.in, now(), 0.07, between(900, 1300), 2100, 0.5);
+    tone(s.in, now() + 0.06, 0.05, 1500, 700, 0.25);
+    s.end(3);
+}
+export function hurt() {
+    if (!ready()) return;
+    const t = now();
+    puff(out.effects, t, 0.2, 'lowpass', 900, 1, 1);
+    tone(out.effects, t, 0.25, 90, 34, 1);
+    const mouth = node('BiquadFilter', { type: 'bandpass', frequency: 760, Q: 2.4 }, node('Gain', { gain: 0.9 }, out.effects));
+    tone(mouth, t + 0.05, 0.42, 205, 118, 0.8, 'sawtooth', 0.03);
+    puff(mouth, t + 0.05, 0.45, 'bandpass', 1100, 1, 0.5);
+}
+/* A blade goes in, and comes out again */
+export function stab() {
+    if (!ready()) return;
+    const t = now();
+    const to = node('Gain', { gain: 1.25 }, out.effects, node('Gain', { gain: 0.25 }, out.echo));
+    puff(to, t, 0.09, 'bandpass', 5200, 5, 0.5, 7800); // steel
+    tone(to, t + 0.05, 0.22, 165, 38, 1.3);
+    puff(to, t + 0.05, 0.13, 'lowpass', 1300, 1, 1.3);
+    puff(to, t + 0.07, 0.24, 'bandpass', 480, 3.5, 1.2, 1500); // wet
+    for (let i = 0; i < 4; i++) puff(to, t + 0.24 + i * between(0.02, 0.05), 0.07, 'bandpass', between(500, 1500), 5, 0.6, between(300, 700));
+}
+export function thud() { // you, on the floor
+    if (!ready()) return;
+    tone(out.effects, now(), 0.35, 105, 34, 1.2);
+    puff(out.effects, now(), 0.16, 'lowpass', 700, 1, 0.9);
+}
+/* Teeth in your neck: skin, something that breaks, and how she drinks */
+export function bite() {
+    if (!ready()) return;
+    const t = now();
+    const to = node('Gain', { gain: 1.3 }, out.effects, node('Gain', { gain: 0.2 }, out.echo));
+    tone(to, t, 0.3, 120, 40, 1.1);
+    for (let i = 0; i < 9; i++) puff(to, t + i * between(0.012, 0.03), 0.03, 'bandpass', between(900, 3400), 3, between(0.6, 1.5)); // it cracks
+    puff(to, t + 0.05, 0.4, 'bandpass', 620, 2.5, 1.1, 1700);
+    const throat = node('BiquadFilter', { type: 'bandpass', frequency: 430, Q: 1.8 }, node('Gain', { gain: 1.1 }, to));
+    const growl = tone(throat, t + 0.05, 1, 74, 58, 1, 'sawtooth', 0.06);
+    const shake = node('Oscillator', { frequency: 23 }, node('Gain', { gain: 17 }, growl.frequency));
+    shake.start(t); shake.stop(t + 1.1);
+    for (let k = 0; k < 3; k++) for (let i = 0; i < 3; i++) puff(to, t + 0.3 + k * 0.21 + i * 0.03, 0.1, 'bandpass', between(350, 900), 4, 0.8, between(900, 1800));
+}
+export function take(kind) {
+    if (!ready()) return;
+    const t = now();
+    puff(out.effects, t, 0.12, 'bandpass', 1700, 1, 0.3);
+    if (kind === 'key') { for (let i = 0; i < 6; i++) { puff(out.effects, t + i * between(0.04, 0.07), 0.05, 'bandpass', between(3800, 6200), 11, 0.6); tone(out.effects, t + i * 0.055, 0.12, between(2400, 3900), 2300, 0.05); } return; }
+    if (kind === 'book' || kind === 'map') for (let i = 0; i < 5; i++) puff(out.effects, t + i * 0.07, 0.09, 'bandpass', between(2400, 4600), 1.3, 0.22); // paper
+    if (kind === 'map') return;
+    if (kind === 'book') { // and a voice under the floor
+        const to = node('Gain', { gain: 0.7 }, out.effects, out.echo);
+        for (const [f, k] of [[110, 0.5], [116.5, 0.45], [164.8, 0.3], [233, 0.22]]) tone(to, t + 0.2, 3.4, f, f * 0.94, k * 0.5, 'sawtooth', 0.7);
+    } else if (kind === 'pills') for (let i = 0; i < 9; i++) puff(out.effects, t + i * between(0.03, 0.06), 0.03, 'bandpass', between(2600, 4400), 7, 0.6);
+    else if (kind === 'medkit') { puff(out.effects, t + 0.12, 0.05, 'bandpass', 2300, 3, 0.7); puff(out.effects, t + 0.26, 0.24, 'bandpass', 3100, 0.8, 0.22, 1300); }
+    else if (kind === 'locker') { tone(out.effects, t, 0.7, 210, 330, 0.09, 'sawtooth', 0.1); tone(out.effects, t + 0.55, 0.3, 140, 52, 0.7); puff(out.effects, t + 0.55, 0.16, 'bandpass', 700, 1, 0.6); }
+    else puff(out.effects, t, 0.02, 'bandpass', 3000, 4, 0.8); // the switch of the flashlight
+}
+/* The doors in the maze. how: opens, shuts, thud, locked, unlock, knocks (she is behind it), bursts (she comes through) */
+export function hinge(at, how, behind) {
+    if (!ready()) return;
+    const t = now();
+    const s = spot(at, { behind: behind ? 0.45 : 0, near: how === 'knocks' || how === 'bursts' ? 4 : 2.2, gain: 0.9, wet: 0.8 });
+    const creak = (from, low, high, long, gain) => { const body = node('BiquadFilter', { type: 'bandpass', frequency: 900, Q: 1.4 }, s.in); const one = tone(body, from, long, low, high, gain, 'sawtooth', long * 0.3); const shake = node('Oscillator', { frequency: between(11, 17), type: 'triangle' }, node('Gain', { gain: low * 0.3 }, one.frequency)); shake.start(from); shake.stop(from + long); };
+    const click = (from, f, gain = 0.7) => { puff(s.in, from, 0.03, 'bandpass', f, 5, gain); tone(s.in, from, 0.04, f * 0.2, f * 0.1, gain * 0.5); };
+    const blow = (from, strong) => { tone(s.in, from, 0.28, 118, 42, strong); puff(s.in, from, 0.13, 'lowpass', 950, 1, strong); puff(s.in, from, 0.1, 'bandpass', 2100, 2, strong * 0.3); };
+    if (how === 'opens') { click(t, 1900); creak(t + 0.05, between(105, 150), between(190, 260), between(0.7, 1), 0.7); }
+    if (how === 'shuts') creak(t, between(200, 250), between(110, 140), 0.45, 0.5);
+    if (how === 'thud') { blow(t, 0.85); click(t + 0.03, 1700, 0.5); }
+    if (how === 'locked') for (let i = 0; i < 5; i++) { click(t + i * between(0.07, 0.1), between(1100, 2300), 0.8); if (i % 2) blow(t + i * 0.09, 0.3); }
+    if (how === 'unlock') { click(t, 3200, 0.5); click(t + 0.12, 2700, 0.6); blow(t + 0.24, 0.4); for (let i = 0; i < 14; i++) click(t + 0.35 + i * between(0.02, 0.045), between(2600, 5200), 0.35 * (1 - i / 18)); } // the chain falls
+    if (how === 'knocks') { for (const w of [0, 0.19, 0.33]) blow(t + w * between(0.9, 1.15), between(0.7, 1.1)); for (let i = 0; i < 8; i++) puff(s.in, t + 0.1 + i * 0.05, 0.05, 'bandpass', between(2600, 4800), 7, 0.35); } // and her nails
+    if (how === 'bursts') { blow(t, 1.6); puff(s.in, t, 0.4, 'bandpass', 1500, 0.8, 0.9, 500); blow(t + 0.16, 0.9); creak(t + 0.05, 240, 130, 0.5, 0.6); }
+    s.end(5);
+}
+export function shut(at) { // a heavy door that does not open, or does
+    if (!ready()) return;
+    const s = spot(at, { near: 3, wet: 0.9 });
+    for (const w of [0, 0.13]) { tone(s.in, now() + w, 0.3, 120, 46, 0.9); puff(s.in, now() + w, 0.09, 'bandpass', 1200, 1.4, 0.7); }
+    s.end(4);
+}
+/* The alarm over the way out, which leads you there at the end */
+export function bell(at, behind) {
+    if (!ready()) return;
+    const s = spot(at, { behind: behind ? 0.4 : 0, near: 7, fade: 0.9, gain: 0.55, wet: 0.8 });
+    for (const [f, g] of [[880, 0.4], [1318, 0.24], [2217, 0.12]]) tone(s.in, now(), 0.8, f, f * 0.995, g, 'triangle', 0.004);
+    s.end(4);
+}
+export function boom() {
+    if (!ready()) return;
+    const to = node('Gain', { gain: 1 }, out.effects, out.echo);
+    tone(to, now(), 3.6, 74, 22, 1);
+    puff(to, now(), 2.2, 'lowpass', 420, 1, 0.9, 60);
+    for (const f of [233, 246.9, 349, 370]) tone(to, now() + 0.1, 3.8, f, f * 0.7, 0.12, 'sawtooth', 0.9);
+}
