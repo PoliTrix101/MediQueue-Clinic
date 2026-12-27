@@ -1,14 +1,17 @@
 /* The horror game: it checks who you are, opens the menu, and runs the game.
    maze.js: the map. models.js: walls and things. engine.js: drawing. nurse.js: her body. ghost.js: her mind. sanity.js: your mind.
-   player.js: walking. audio.js: sounds. ui.js: menus and bars. */
+   kids.js: the three children. visit.js: what they want. voice.js: how they speak. gun.js: the tranq gun. player.js: walking. audio.js: sounds. ui.js: menus and bars. */
 
 import { makeMaze } from './maze.js';
 import { buildMaze, DOORS, ITEMS, paintMarks } from './models.js';
 import { aimed, makeEngine, place } from './engine.js';
-import { buildNurse, Nurse } from './nurse.js';
+import { breathe, buildNurse, Nurse } from './nurse.js';
+import { buildKid, Kid } from './kids.js';
+import { makeVisits, teach } from './visit.js';
 import { makeScare } from './scare.js';
 import { makeGhost, MODES } from './ghost.js';
 import { makeMind } from './sanity.js';
+import { DARTS, gunSpot, makeGun } from './gun.js';
 import { keys, listenTo, lock, makePlayer, movePlayer } from './player.js';
 import * as sound from './audio.js';
 import * as ui from './ui.js';
@@ -24,6 +27,8 @@ let engine;
 let shapes;
 let nurse; // her body, and the one that is only in your head
 let fake;
+let kids = {}; // the three children
+let making = null; // they are built while you look at the menu
 let user;
 export let game = null; // the run that is on, or the picture behind the menu
 let state = 'menu'; // or play, pause, dying, over, end
@@ -41,6 +46,7 @@ export async function start() {
     user = await who;
     listenTo(canvas, { press, touch: () => body.classList.add('is-touch'), lost: () => { if (state === 'play') pause(); } }, () => state === 'play');
     ui.options(() => {
+        if (engine.graphics !== settings.graphics) tries = [];
         engine.graphics = settings.graphics;
         sound.setVolumes({ master: settings.master / 100, ambient: settings.ambient / 100, effects: settings.effects / 100 });
     });
@@ -57,6 +63,16 @@ export async function start() {
     requestAnimationFrame(frame);
     body.classList.remove('is-checking');
     body.classList.add('is-ready');
+    making = makeKids().catch((error) => console.error('The children could not be made.', error)).then(() => { making = null; });
+}
+async function makeKids() {
+    for (const who of ['girl', 'boy', 'doll']) {
+        const [fine, coarse] = [await buildKid(who), await buildKid(who, true)];
+        const parts = Object.fromEntries(Object.entries(fine).map(([part, shape]) => [part, engine.upload(shape)]));
+        for (const [part, shape] of Object.entries(coarse)) Object.assign(parts[part], { rough: engine.upload(shape), near: 2 });
+        kids[who] = new Kid(who, parts); // now this one can stand in the picture behind the menu
+    }
+    await teach(breathe);
 }
 
 /* The graphics chip gave up. Your run is kept, and the page tries once more by itself, with less to draw. */
@@ -85,14 +101,16 @@ function forget() { try { sessionStorage.removeItem(saveName()); } catch { /* th
 function keep() {
     if (!game || game.title || !['play', 'pause'].includes(state)) return;
     const { you, maze, mode } = game;
-    const { x, z, turn, hp, stamina, sanity, battery, torch, medkit, pills, key, map } = you;
-    try { sessionStorage.setItem(saveName(), JSON.stringify({ mode: mode.id, seed: maze.seed, you: { x, z, turn, hp, stamina, sanity, battery, torch, medkit, pills, key, map }, doors: maze.doors.map((door) => door.want + (door.locked ? 2 : 0)), took: maze.loot.flatMap((one, i) => (one.took ? [i] : [])), been: [...game.been], exitSeen: game.exitSeen, dropped: game.dropped, time: game.time })); } catch { /* then it is only not kept */ }
+    const { x, z, turn, hp, stamina, sanity, battery, torch, medkit, pills, spare, inhaler, key, map, gun } = you;
+    const { near, ...gunAt } = maze.loot.find((one) => one.kind === 'gun') ?? {};
+    try { sessionStorage.setItem(saveName(), JSON.stringify({ mode: mode.id, seed: maze.seed, you: { x, z, turn, hp, stamina, sanity, battery, torch, medkit, pills, spare, inhaler, key, map, gun }, gunAt: gunAt.kind ? gunAt : null, doors: maze.doors.map((door) => door.want + (door.locked ? 2 : 0)), took: maze.loot.flatMap((one, i) => (one.took ? [i] : [])), been: [...game.been], exitSeen: game.exitSeen, dropped: game.dropped, time: game.time })); } catch { /* then it is only not kept */ }
 }
 
 function build(mode, seed, saved = {}) {
     const maze = makeMaze(mode.size, seed, mode);
     engine.load(buildMaze(maze), paintMarks(seed));
     const you = makePlayer(maze, saved.you);
+    if (saved.gunAt) maze.loot.push(saved.gunAt);
     for (const i of saved.took ?? []) maze.loot[i].took = true;
     (saved.doors ?? []).forEach((how, i) => { const door = maze.doors[i]; if (door && !door.gone) Object.assign(door, { open: how & 1, want: how & 1, locked: how > 1 }); });
     const inside = maze.room[maze.cellAt(you.x, you.z)];
@@ -101,6 +119,9 @@ function build(mode, seed, saved = {}) {
     const made = { mode, maze, you, ghost, been: new Set(saved.been), exitSeen: saved.exitSeen ?? false, dropped: saved.dropped ?? false, time: saved.time ?? 0, lamps: new Float32Array(252), hue: [0.86, 1, 0.9], hurt: 0, dark: 1, beat: 0, final: false, door: 0, clock: 0, fly: [] };
     made.mind = makeMind({ maze, you, fake, eyes: shapes.eyes, say: ui.say, name: user.name.split(' ')[0] });
     made.scare = makeScare(made, { nurse, fake, calm: () => settings.calm });
+    for (const kid of Object.values(kids)) kid.put(-50, -50);
+    made.visits = ghost && Object.keys(kids).length === 3 ? makeVisits(made, { kids, note: ui.note, say: ui.say }) : null;
+    made.gun = makeGun(made, { nurse, fake, note: ui.note });
     made.need = mode.books;
     made.count = () => maze.loot.filter(({ kind, took }) => kind === 'book' && took).length;
     // Which lamps shine on a spot
@@ -112,7 +133,7 @@ function build(mode, seed, saved = {}) {
     for (const one of maze.loot) one.near = made.near(one.x, one.z);
     made.exitNear = made.near(...maze.middle(maze.exit));
     for (const door of maze.doors) door.near = [-0.4, 0.4].map((off) => made.near(door.x + (door.along ? 0 : off), door.z + (door.along ? off : 0))); // on both sides
-    for (const one of [nurse, fake]) { Object.assign(one, { cling: 0, lift: 0, spread: 0, rear: 0, reach: 0 }); one.put(-50, -50); one.gone = 1; }
+    for (const one of [nurse, fake]) { Object.assign(one, { cling: 0, lift: 0, spread: 0, rear: 0, reach: 0, low: 0, limp: 0 }); one.put(-50, -50); one.gone = 1; }
     return made;
 }
 
@@ -123,7 +144,7 @@ async function begin(id, saved = null) {
     lock(canvas); // only a press may do this, so it comes before the waiting
     body.classList.add('is-veiled', 'is-loading');
     ui.show(null);
-    await wait(720);
+    await Promise.all([wait(720), making]);
     game = build({ ...MODES[id], id }, saved?.seed ?? Math.floor(Math.random() * 1e9), saved ?? {});
     if (game.need && game.count() >= game.need) finale(true);
     await wait(200);
@@ -155,7 +176,8 @@ function resume() {
     state = 'play';
 }
 
-/* The menu, and behind it: a corridor with her in it */
+/* The menu, and behind it: a corridor with all of them in it. The children: metres in front of you, and to the right. */
+const STANDS = { girl: [5, -0.5], boy: [4.5, 1.02], doll: [2.75, 1.16] };
 function menu() {
     keep();
     state = 'menu';
@@ -193,29 +215,60 @@ function press(code) {
     if (code === 'Escape' || code === 'KeyP') pause();
     else if (you.frozen) return;
     else if (code === 'KeyE') act();
-    else if (code === 'KeyF') { if (you.torch || you.battery > 4) you.torch = !you.torch; sound.take('switch'); }
+    else if (code === 'KeyF') {
+        if (!you.battery && you.spare) return change();
+        sound.take('switch');
+        if (you.battery) you.torch = !you.torch; else ui.note('The flashlight is empty. Find batteries.');
+    }
     else if (code === 'KeyM') { if (!you.map) ui.note('You have no map. There is one somewhere in here.'); }
+    else if (code === 'KeyR') { if (you.gun) game.gun.load(); else if (game.final) ui.note('The tranq gun is marked on your map.'); }
+    else if (code === 'Mouse' || code === 'Space') game.gun.shoot();
+    else if (code === 'Gun') { if (you.gun?.loaded) game.gun.shoot(); else game.gun.load(); }
     else if (code === 'Digit1') use('medkit');
     else if (code === 'Digit2') use('pills');
+    else if (code === 'Digit3') change();
+    else if (code === 'Digit4') use('inhaler');
 }
 
-function use(what) {
-    if (state !== 'play') return;
+/* New batteries for the flashlight */
+function change() {
     const { you } = game;
-    const [bar, full, gain, words] = what === 'medkit' ? ['hp', 'You are not hurt.', 45, 'Health pack used.'] : ['sanity', 'Your head is clear.', 50, 'You swallow the pills. The voices get quiet.'];
-    if (!you[what]) return ui.note(what === 'medkit' ? 'You have no health pack.' : 'You have no insanity pills.');
+    if (!you.spare) return ui.note('You have no batteries. They lie somewhere in the maze.');
+    if (you.battery > 90) return ui.note('The flashlight does not need them yet.');
+    you.spare--;
+    you.battery = 100;
+    if (you.hidden) you.lit = true; else you.torch = true; // no light in a locker
+    sound.take('insert');
+    ui.note('New batteries. The light is back.');
+    ui.flash('[data-use="torch"]', 'is-new');
+    keep();
+}
+
+/* What it fills, by how much, how it sounds, and what the game says: used, not needed, and none left */
+const USES = {
+    medkit: ['hp', 45, 'medkit', 'Health pack used.', 'You are not hurt.', 'You have no health pack.', '.bar-health'],
+    pills: ['sanity', 50, 'pills', 'You swallow the pills. The voices get quiet.', 'Your head is clear.', 'You have no insanity pills.', '.bar-sanity'],
+    inhaler: ['stamina', 35, 'breath', 'You can breathe again.', 'You are not out of breath.', 'You have no inhaler.', '.bar-stamina'],
+};
+function use(what) {
+    if (state !== 'play' || game.you.frozen) return;
+    if (what === 'spare') return change();
+    const { you } = game;
+    const [bar, gain, noise, used, full, none, box] = USES[what];
+    if (!you[what]) return ui.note(none);
     if (you[bar] > 96) return ui.note(full);
     you[what]--;
     you[bar] = Math.min(100, you[bar] + gain);
-    sound.take(what);
-    ui.note(words);
-    ui.flash(what === 'medkit' ? '.bar-health' : '.bar-sanity', 'is-up');
+    sound.take(noise);
+    ui.note(used);
+    ui.flash(box, 'is-up');
 }
 
 /* A press on your things, at the bottom right. That is how it works on a phone. */
 function pick(what) {
     if (what === 'torch') return press('KeyF');
     if (what === 'key') return act();
+    if (what === 'gun') return press('Gun');
     if (what !== 'map') return use(what);
     press('KeyM');
     if (!keys.delete('KeyM')) keys.add('KeyM'); // open until the next press
@@ -234,7 +287,7 @@ function reach() {
     const inside = [door.x + Math.sin(door.turn) * 0.1, door.z + Math.cos(door.turn) * 0.1];
     if (front(inside[0], 1.2, inside[1], 1.9, 0.6) < 9) return { words: 'Open the exit', act: leave };
     const near = maze.loot.filter((one) => !one.took).map((one) => [front(one.x, one.y, one.z, 1.75, 0.82), one]).sort((a, b) => a[0] - b[0])[0];
-    if (near?.[0] < 9) return { words: { book: 'Take the book', medkit: 'Take the health pack', pills: 'Take the insanity pills', map: 'Take the map', key: 'Take the key' }[near[1].kind], act: () => take(near[1]) };
+    if (near?.[0] < 9) return { words: { book: 'Take the book', medkit: 'Take the health pack', pills: 'Take the insanity pills', spare: 'Take the batteries', inhaler: 'Take the inhaler', map: 'Take the map', key: 'Take the key', gun: 'Take the tranq gun' }[near[1].kind], act: () => take(near[1]) };
     // How far away something flat is where you look at it, also when you stand right in front of it
     const [sn, cs] = [Math.sin(you.turn), Math.cos(you.turn)];
     const meets = (ax, az, bx, bz) => {
@@ -290,13 +343,20 @@ function take(one) {
     if (one.kind === 'map') {
         you.map = true;
         ui.flash('[data-use="map"]', 'is-new');
-        ui.note('A map of this floor. Hold M to look at it.', 4500);
+        ui.note('A map of this floor. The small one shows what is near you. Hold M to see all of it.', 5500);
+        return keep();
+    }
+    if (one.kind === 'gun') {
+        sound.gun('click');
+        you.gun = { loaded: 0, darts: DARTS };
+        ui.flash('[data-use="gun"]', 'is-new');
+        ui.note(`A tranq gun with ${DARTS} darts. It is not loaded. Press R to load it.`, 4500);
         return keep();
     }
     if (one.kind !== 'book') {
         you[one.kind]++;
         if (one.kind === 'key') ui.flash('[data-use="key"]', 'is-new');
-        ui.note({ medkit: 'Health pack. Press 1 to use it.', pills: 'Insanity pills. Press 2 to take them.', key: 'A key. It opens one of the locked rooms.' }[one.kind]);
+        ui.note({ medkit: 'Health pack. Press 1 to use it.', pills: 'Insanity pills. Press 2 to take them.', spare: 'Batteries. Press 3 to put them in your flashlight.', inhaler: 'An inhaler. Press 4 when you are out of breath.', key: 'A key. It opens one of the locked rooms.' }[one.kind]);
         return keep();
     }
     const [count, { need }] = [game.count(), game];
@@ -309,18 +369,25 @@ function take(one) {
     keep();
 }
 
-/* All books are found: the lights go mad, the door opens, and she comes */
+/* All books are found: the lights go mad, the door opens, and she comes. The tranq gun is there now, and your map shows it. */
 function finale(quiet = false) {
     game.final = true;
     game.exitSeen = true;
     game.bell = 2;
-    const { ghost, you } = game;
+    const { ghost, you, maze } = game;
     ghost.final = true;
+    if (!maze.loot.some((one) => one.kind === 'gun')) {
+        const one = gunSpot(maze, you);
+        maze.loot.push({ ...one, near: game.near(one.x, one.z) });
+    }
+    const found = you.map;
+    if (!found) { you.map = true; maze.loot.find((one) => one.kind === 'map').took = true; } // it was in the last book
     if (quiet) return;
     sound.boom();
     you.shake = 1;
     game.mind.black = 1.4;
-    ui.note('That was the last one. The way out is open. RUN.', 6000);
+    ui.note(`That was the last one. The way out is open. RUN. ${found ? '' : 'A map fell out of the book. '}Your map shows a tranq gun.`, 7500);
+    ui.flash('[data-use="map"]', 'is-new');
     setTimeout(() => { if (state !== 'play' || !game.final) return; ghost.appear(you, 5, 9); ghost.hunt(); sound.scream(null, 2.4, 0.8); }, 2600);
 }
 
@@ -333,8 +400,8 @@ function leave() {
 }
 
 function enterLocker(locker) {
-    const { you, ghost } = game;
-    Object.assign(you, { pulled: false, hidden: locker, lit: you.torch, back: [you.x, you.z], turn: locker.turn, height: 0, caught: Boolean(ghost && (ghost.sees || (ghost.state === 'hunt' && ghost.saw < 0.8 && ghost.far < 9))) });
+    const { you, ghost, visits } = game;
+    Object.assign(you, { pulled: false, spotted: Boolean(visits?.watches()), hidden: locker, lit: you.torch, back: [you.x, you.z], turn: locker.turn, height: 0, caught: Boolean(ghost && (ghost.sees || (ghost.state === 'hunt' && ghost.saw < 0.8 && ghost.far < 9))) });
     [you.x, you.z] = [locker.x, locker.z];
     you.torch = false;
     body.classList.add('is-hiding');
@@ -344,7 +411,7 @@ function enterLocker(locker) {
 function leaveLocker() {
     const { you } = game;
     [you.x, you.z] = you.back;
-    Object.assign(you, { hidden: null, caught: false, torch: you.lit && you.battery > 0 });
+    Object.assign(you, { hidden: null, caught: false, spotted: false, torch: you.lit && you.battery > 0 });
     body.classList.remove('is-hiding');
     sound.take('locker');
 }
@@ -352,8 +419,27 @@ function leaveLocker() {
 
 /* How it ends -------------------------------------------------------------------------------------------------- */
 
+/* One of the children got you */
+function caught(kid) {
+    const { you, mode, scare, visits } = game;
+    if (you.hidden) leaveLocker();
+    visits.only(kid);
+    you.hp -= Math.round(mode.hit * 0.6);
+    you.sanity = Math.max(0, you.sanity - 12 * mode.drain);
+    ui.flash('.bar-health', 'is-hit');
+    if (you.hp <= 0) dies();
+    scare.start('kid', kid);
+}
+function dies() {
+    game.you.hp = 0;
+    game.you.frozen = true;
+    state = 'dying';
+    forget();
+    body.classList.remove('is-playing', 'is-hiding', 'is-reading');
+}
 function hit() {
     const { you, ghost, mode } = game;
+    game.visits?.end();
     if (you.hidden) leaveLocker();
     you.hp -= mode.hit;
     game.hurt = 1;
@@ -362,12 +448,7 @@ function hit() {
     game.mind.tear = 1;
     ui.flash('.bar-health', 'is-hit');
     if (you.hp > 0) return game.scare.start('grab');
-    // The last thing you see
-    you.hp = 0;
-    state = 'dying';
-    you.frozen = true;
-    forget();
-    body.classList.remove('is-playing', 'is-hiding', 'is-reading');
+    dies(); // the last thing you see
     ghost.state = 'attack';
     game.scare.start('death');
 }
@@ -399,7 +480,8 @@ async function end() {
 /* Every picture ------------------------------------------------------------------------------------------------ */
 
 function light(s, time) {
-    const { maze, lamps, final, ghost, mind, you, hue } = game;
+    const { maze, lamps, final, ghost, mind, you, hue, visits } = game;
+    const cold = [...(ghost && !['away', 'vanish'].includes(ghost.state) ? [[nurse, 7]] : []), ...(visits?.all.map((kid) => [kid, 5]) ?? [])]; // the lamps do not like them
     const calm = settings.calm;
     const some = (x) => { const v = Math.sin(x * 127.1) * 43758.5453; return v - Math.floor(v); };
     maze.lamps.forEach((lamp, k) => {
@@ -407,7 +489,7 @@ function light(s, time) {
         const t = time * (calm ? 0.35 : 1) + lamp.beat;
         const fast = some(Math.floor(t * 13) + k);
         let goal = { on: 0.5 + 0.05 * fast, flicker: some(Math.floor(t * 0.7) + k) > 0.45 ? 0.52 : fast > 0.5 ? 0.46 : 0.05, dying: some(Math.floor(t * 0.9) + k) > 0.72 && fast > 0.35 ? 0.36 : 0.015, exit: 0.2 }[lamp.state];
-        if (ghost && ghost.state !== 'away' && ghost.state !== 'vanish') { const far = Math.hypot(lamp.x - nurse.x, lamp.z - nurse.z); if (far < 7) goal *= calm ? 0.45 : fast > 0.55 ? 0.6 : 0.08; } // they do not like her
+        if (cold.some(([one, far]) => Math.hypot(lamp.x - one.x, lamp.z - one.z) < far)) goal *= calm ? 0.45 : fast > 0.55 ? 0.6 : 0.08;
         if (final) goal = (lamp.state === 'exit' ? 1.1 : 0.62) * (calm ? 0.7 : 0.55 + 0.45 * Math.sin(time * 6.5 + (lamp.state === 'exit' ? 0 : lamp.beat)));
         if (mind.black) goal *= 0.03;
         lamps[k] = smooth(lamps[k], goal, s, calm ? 5 : 32);
@@ -415,12 +497,23 @@ function light(s, time) {
     const goal = final ? [1.25, 0.12, 0.07] : [0.86, 1, 0.9].map((v, i) => v + ([0.25, -0.35, -0.4][i] * mind.fear ** 2));
     goal.forEach((v, i) => { hue[i] = smooth(hue[i], v, s, 1.5); });
     game.clock -= s;
-    if (game.clock <= 0) { game.clock = 0.12; game.youNear = game.near(you.x, you.z); game.herNear = game.near(nurse.x, nurse.z); game.fakeNear = game.near(fake.x, fake.z); }
+    if (game.clock <= 0) { game.clock = 0.12; game.youNear = game.near(you.x, you.z); game.herNear = game.near(nurse.x, nurse.z); game.fakeNear = game.near(fake.x, fake.z); for (const kid of visits?.all ?? []) kid.near = null; }
     return { you: game.shine(game.youNear), her: game.shine(game.herNear), fake: game.shine(game.fakeNear) };
 }
 
+/* Too slow: the picture gets coarser. When three steps did not make it faster, that was not the reason (a screen with 30 pictures a second,
+   or saving power), and it gets sharp again. */
 let before = 0;
 let slow = 0;
+let pace = 16; // milliseconds from one picture to the next, on average
+let tries = []; // how fast it was at every step
+function tooSlow() {
+    slow = 0;
+    if (tries.length === 3 && pace > tries[0] * 0.88) { engine.sharp(); tries.push(Infinity); }
+    if (tries.at(-1) === Infinity) return;
+    tries.push(pace);
+    engine.slower();
+}
 function frame(time) {
     requestAnimationFrame(frame);
     const ms = time - before;
@@ -428,12 +521,19 @@ function frame(time) {
     if (['pause', 'over', 'end'].includes(state)) sound.mood({ fear: 0.3, hunt: 0, tired: 0, her: null, lamp: null, still: true, at: [0, 1.6, 0] }); // the music of the hunt ends
     if (!game || ['pause', 'loading', 'over', 'end', 'lost'].includes(state) || document.hidden) return;
     slow = Math.max(0, slow + (ms > 250 ? 0 : ms - 24));
-    if (slow > 450) { slow = 0; engine.slower(); }
+    const busy = making || game.scare.kind; // the computer has something else to do
+    if (busy) slow = 0;
+    if (ms < 250 && !busy) pace += (ms - pace) * 0.06;
+    if (slow > 450) tooSlow();
     step(Math.min(ms, 60) / 1000, time / 1000);
 }
 
+/* A scare with her other body, while the real one is somewhere else and waits */
+const inMind = () => ['drop', 'left'].includes(game.scare.kind);
+const waits = () => ['drop', 'left', 'kid'].includes(game.scare.kind);
+
 export function step(s, time) {
-    const { maze, you, ghost, mind, mode, final, scare } = game;
+    const { maze, you, ghost, mind, mode, final, scare, visits } = game;
     const playing = state === 'play';
     const lit = light(s, time);
     let torch = { at: [0, 0, 0], way: [0, 0, 1], power: 0 };
@@ -454,17 +554,38 @@ export function step(s, time) {
         nurse.jaw = 0.6 + 0.9 * Math.max(0, Math.sin(time * 0.5)) ** 6;
         nurse.speed = 0;
         nurse.pose(s * 1000, you.eye);
+        // The children come one after the other, as soon as they are made. Now and then one of them twitches.
+        Object.values(kids).forEach((kid, i) => {
+            if (kid.x < 0) {
+                const [far, right] = STANDS[kid.who];
+                kid.put(x + Math.sin(turn) * far - Math.cos(turn) * right, z + Math.cos(turn) * far + Math.sin(turn) * right, turn + Math.PI + right * 0.3);
+                kid.near = game.near(kid.x, kid.z);
+            }
+            const wild = !settings.calm && (time + i * 4.7) % 14.1 < 0.55;
+            Object.assign(kid, { gone: Math.max(0, kid.gone - s * 0.8), look: you.eye, twitch: wild ? 0.6 : 0, shiver: wild ? 0.03 : 0, knife: smooth(kid.knife, wild ? 1 : 0, s, 7) });
+            kid.pose(s);
+        });
         sound.mood({ fear: 0.25, hunt: 0, tired: 0, her: null, lamp: null, still: true, at: you.eye });
     } else {
         if (playing) game.time += s;
         for (const door of maze.swing(s)) sound.hinge([door.x, 1, door.z], 'thud', Math.hypot(door.x - you.x, door.z - you.z) > 2.5);
+        const charge = you.battery;
         movePlayer(you, maze, s, { mouse: settings.mouse / 100, calm: settings.calm }, (loud) => ghost?.hears(you.x, you.z, loud));
-        const hunt = Boolean(ghost && ['hunt', 'attack'].includes(ghost.state));
-        if (ghost && (playing || (state === 'dying' && ['flee', 'vanish'].includes(ghost.state))) && scare.kind !== 'drop' && ghost.live(s, you, game.need ? game.count() / game.need : 0, mind.fear) === 'hit') hit();
+        if (playing && charge && !you.battery) ui.note(you.spare ? 'The flashlight is empty. Press 3 for new batteries.' : 'The flashlight is empty. Find batteries.', 5000);
+        else if (playing && charge >= 14 && you.battery < 14) ui.note('Your flashlight gets weak.');
+        const hunt = Boolean(ghost && ['hunt', 'attack', 'leap'].includes(ghost.state));
+        if (ghost && (playing || (state === 'dying' && ['flee', 'vanish'].includes(ghost.state))) && !waits() && ghost.live(s, you, game.need ? game.count() / game.need : 0, mind.fear) === 'hit') hit();
         if (ghost?.began) { ghost.began = false; if (ghost.far < 12) { sound.sting(0.7); mind.tear = Math.max(mind.tear, 0.5); } }
+        // The children. In the last chase they come although she is after you.
+        if (visits && playing && !scare.kind) {
+            const kid = visits.live(s, { quiet: !you.frozen && !keys.has('KeyM') && (final ? !['attack', 'flee'].includes(ghost.state) : !hunt), final });
+            if (kid) caught(kid);
+        }
+        // When your mind is weak, your head turns by itself. Never while somebody is after you.
+        if (playing && scare.lefts(s, !hunt && !visits?.busy && !(ghost && ghost.far < 7 && ghost.state !== 'away') && !keys.has('KeyM'))) scare.start('left');
         // The hole in the ceiling: it drips, and then she falls out of it. Once.
         const { trap } = maze;
-        if (ghost && trap && playing && !game.dropped && !hunt) {
+        if (ghost && trap && playing && !game.dropped && !hunt && !visits?.busy) {
             const far = Math.hypot(trap.x - you.x, trap.z - you.z);
             game.drip = (game.drip ?? 0) - s;
             if (far < 9 && game.drip < 0) { game.drip = 1.1 + Math.random() * 1.4; sound.drip([trap.x, 0.1, trap.z], !maze.sees(you.x, you.z, trap.x, trap.z)); }
@@ -473,17 +594,20 @@ export function step(s, time) {
         if (!scare.kind) Object.assign(nurse, { lift: nurse.lift * Math.exp(-s * 9), spread: 0 });
         else {
             const { kind } = scare;
-            if (kind !== 'drop') you.torch = true;
+            if (!inMind()) you.torch = you.battery > 0;
             const now = scare.live(s);
             if (now === 'free') { game.gore = 1; nurse.lift *= 0.5; ghost.flee([you.ahead[0], you.ahead[2]]); } // she lets go of you, and is off
             if (now === 'over') {
-                if (kind === 'death') return over();
+                if (kind === 'death' || state === 'dying') return over();
+                if (kind === 'kid') { visits.end(); game.gore = 0.8; if (final) { ghost.appear(you, 5, 9); ghost.hunt(); } } // and she starts from far away again
                 if (kind === 'drop') { ui.note('She was in the ceiling.', 4200); if (ghost.state === 'away') ghost.wait = Math.min(ghost.wait, 9); }
             }
         }
         if (ghost && ghost.state !== 'away') nurse.pose(s * 1000, you.eye, sounds(nurse, true));
-        mind.live(s, { light: lit.you, her: ghost, hunt, drain: mode.drain, final, still: !playing || Boolean(scare.kind) });
-        if (mind.seen || scare.kind === 'drop') fake.pose(s * 1000, you.eye, sounds(fake, false));
+        mind.live(s, { light: lit.you, her: ghost, hunt, drain: mode.drain, final, still: !playing || Boolean(scare.kind) || Boolean(visits?.busy) });
+        if (mind.seen || inMind()) fake.pose(s * 1000, you.eye, sounds(fake, false));
+        game.gun.live(s, { frozen: you.frozen || !playing, light: lit.you });
+        if (game.gun.done) { game.gun.done = false; ui.flash('[data-use="gun"]', 'is-new'); keep(); }
 
         game.been.add(maze.cellAt(you.x, you.z));
         const { door } = maze;
@@ -493,16 +617,18 @@ export function step(s, time) {
         sound.listen(you.eye, you.ahead);
         const near = game.youNear.reduce((best, one) => (!best || one[1] > best[1] ? one : best), null);
         heart = sound.mood({
-            fear: mind.fear, hunt: hunt && playing ? clamp(1.25 - ghost.far / 22, 0.45, 1) : 0, tired: clamp((45 - you.stamina) / 45), final, still: !playing, at: you.eye,
+            fear: mind.fear, hunt: !playing ? 0 : Math.max(hunt ? clamp(1.25 - ghost.far / 22, 0.45, 1) : 0, visits?.chase ? 0.85 : 0), tired: clamp((45 - you.stamina) / 45), final, still: !playing, at: you.eye,
             her: ghost && ghost.state !== 'away' && ghost.far < 20 ? { at: nurse.headAt ?? [nurse.x, 0.4, nurse.z], behind: !ghost.open, near: clamp(1.1 - ghost.far / 11) } : null,
             lamp: near ? { at: [maze.lamps[near[0]].x, maze.lamps[near[0]].z], power: game.lamps[near[0]] } : null,
         }) ?? 0;
         if (playing) {
             const explored = Math.round(100 * game.been.size / maze.cells);
-            ui.hud({ you, books: game.count(), need: game.need, mode: mode.name, explored, prompt: reach()?.words ?? '', goal: final ? 'Get out. Follow the bell.' : game.need ? 'Find the books. Then find the way out.' : 'Explore. Find the way out.' });
+            ui.hud({ you, books: game.count(), need: game.need, mode: mode.name, explored, prompt: scare.kind ? null : reach()?.words ?? '', task: scare.kind ? null : visits?.bar, goal: final ? `Get out. Follow the bell.${you.gun ? '' : ' A tranq gun is marked on your map.'}` : game.need ? 'Find the books. Then find the way out.' : 'Explore. Find the way out.' });
+            ui.tape(scare.kind === 'kid' && !scare.black ? scare.time : null, scare.words);
             const reads = you.map && keys.has('KeyM');
             body.classList.toggle('is-reading', reads);
             if (reads) ui.drawMap(maze, game.been, you, game.exitSeen);
+            else if (you.map) ui.drawNear(maze, game.been, you, game.exitSeen);
             game.saved = (game.saved ?? 0) + s;
             if (game.saved > 4) { game.saved = 0; keep(); }
         }
@@ -532,7 +658,8 @@ export function step(s, time) {
     game.beat = heart ? 1 : smooth(game.beat, 0, s, 7);
     const { door } = maze;
     const things = maze.loot.filter((one) => !one.took && Math.hypot(one.x - you.x, one.z - you.z) < 26).map((one) => ({ shape: shapes[one.kind], home: place(one.x, one.y, one.z, one.turn), light: game.shine(one.near) }));
-    things.push({ shape: shapes.exit, home: place(door.x, 0, door.z, door.turn), light: game.shine(game.exitNear) }, ...mind.things);
+    for (const { at, turn, size, life } of visits?.shreds ?? []) things.push({ shape: shapes.shred, home: aimed(at, [Math.cos(turn), at[1] < 0.02 ? 0 : Math.sin(turn * 1.7), Math.sin(turn)], size), light: 0.5, gone: life < 0.3 ? 1 - life / 0.3 : 0 }); // of the balloon
+    things.push({ shape: shapes.exit, home: place(door.x, 0, door.z, door.turn), light: game.shine(game.exitNear) }, ...mind.things, ...game.gun.things.map(({ what, ...one }) => ({ shape: shapes[what], ...one })));
     game.fly = game.fly.filter((fly) => {
         fly.time += s * 2.6;
         const t = Math.min(fly.time, 1) ** 2;
@@ -554,7 +681,14 @@ export function step(s, time) {
     const nurses = [];
     const body_ = (one, shine) => { if (one.gone < 0.98) nurses.push({ shape: one.shape, bones: one.bones, jaw: one.wide, hair: one.hair, light: shine, gone: one.gone < 0.03 ? 0 : one.gone }); };
     if (game.title || (ghost && ghost.state !== 'away')) body_(nurse, lit.her);
-    if (mind.seen || scare.kind === 'drop') body_(fake, lit.fake);
+    if (mind.seen || inMind()) body_(fake, lit.fake);
+    for (const kid of game.title ? Object.values(kids) : visits?.all ?? []) {
+        if (kid.gone > 0.98) continue;
+        kid.near ??= game.near(kid.x, kid.z);
+        const shine = game.shine(kid.near);
+        nurses.push(...kid.drawn(shine));
+        if (kid.knifeAt) things.push({ shape: shapes.knife, home: kid.knifeAt, light: shine, gone: kid.gone });
+    }
     const calm = settings.calm ? 0.3 : 1;
-    engine.draw({ eye: you.eye, ahead: you.ahead, torch, lamps: game.lamps, hue: game.hue, things, nurses, fear: mind.fear, hurt: scare.kind ? Math.min(game.hurt, 0.3) : game.hurt, dark: game.dark, light: settings.light / 100 * 1.25, calm, beat: game.beat * mind.fear, tear: mind.tear * calm, gore: Math.max(game.gore ?? 0, scare.kind && scare.kind !== 'drop' ? scare.gore : 0), base: 0.005 + (final ? 0.01 : 0) + (you.hidden ? 0.035 : 0), roll: you.roll, zoom: scare.zoom * (1 + (you.running ? 0.06 : 0)) }, time % 1000);
+    engine.draw({ eye: you.eye, ahead: you.ahead, torch, lamps: game.lamps, hue: game.hue, things, nurses, fear: mind.fear, hurt: scare.kind ? Math.min(game.hurt, 0.3) : game.hurt, dark: game.dark, light: settings.light / 100 * 1.25, calm, beat: game.beat * mind.fear, tear: mind.tear * calm, tape: (scare.kind === 'kid' ? scare.tape ?? 0 : 0) * (settings.calm ? 0.45 : 1), snow: scare.kind === 'kid' ? scare.snow ?? 0 : 0, gore: Math.max(game.gore ?? 0, scare.kind && !inMind() ? scare.gore : 0), base: 0.005 + (final ? 0.01 : 0) + (you.hidden ? 0.035 : 0), roll: you.roll, zoom: scare.zoom * (1 + (you.running ? 0.06 : 0)) }, time % 1000);
 }

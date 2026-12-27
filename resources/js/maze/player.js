@@ -1,4 +1,4 @@
-/* You: keys, mouse and touch, walking, running, crouching, the flashlight, and hiding in a locker. */
+/* You: keys, mouse and touch, walking, running, crouching, the flashlight, and hiding in a locker. What you press goes to press() in main.js. */
 
 import * as sound from './audio.js';
 
@@ -24,6 +24,7 @@ export function listenTo(canvas, on, playing) {
     document.addEventListener('pointerlockchange', () => { if (!document.pointerLockElement) on.lost(); });
     const turn = (x, y) => { if (playing() && Math.abs(x) < 400) look = [look[0] + x, look[1] + y]; };
     addEventListener('mousemove', (event) => { if (document.pointerLockElement === canvas) turn(event.movementX, event.movementY); });
+    addEventListener('mousedown', (event) => { if (playing() && event.button === 0 && document.pointerLockElement === canvas) on.press('Mouse'); });
     // Without a locked mouse, and on touch screens: drag
     let finger = null;
     canvas.addEventListener('pointerdown', (event) => {
@@ -65,7 +66,7 @@ export function makePlayer(maze, saved = {}) {
     const [x, z] = maze.middle(maze.start);
     const way = [0, 1, 2, 3].find((k) => maze.edge(...maze.at(maze.start), k) !== 1) ?? 0;
     return {
-        x, z, turn: [Math.PI / 2, 0, -Math.PI / 2, Math.PI][way], height: 0, hp: 100, stamina: 100, sanity: 100, battery: 100, torch: true, medkit: 0, pills: 0, key: 0, map: false,
+        x, z, turn: [Math.PI / 2, 0, -Math.PI / 2, Math.PI][way], height: 0, hp: 100, stamina: 100, sanity: 100, battery: 100, torch: true, medkit: 0, pills: 0, spare: 0, inhaler: 0, key: 0, map: false, gun: null,
         ...saved, speed: [0, 0], tall: 0.5, gait: 0, side: 1, low: false, running: false, spent: false, hidden: null, caught: false, eye: [x, TALL, z], ahead: [0, 0, 1], bob: 0, roll: 0, shake: 0, forced: null,
     };
 }
@@ -134,6 +135,5 @@ export function movePlayer(you, maze, s, { mouse, calm }, noise) {
     const c = Math.cos(you.height);
     you.ahead = [Math.sin(you.turn) * c, Math.sin(you.height), Math.cos(you.turn) * c];
 
-    if (you.torch) { you.battery = Math.max(0, you.battery - s * 0.36); if (!you.battery) { you.torch = false; sound.take('switch'); } }
-    else you.battery = Math.min(100, you.battery + s * 1.1);
+    if (you.torch) { you.battery = Math.max(0, you.battery - s * 0.36); if (!you.battery) { you.torch = false; sound.take('switch'); } } // about four and a half minutes, and then you need new batteries
 }

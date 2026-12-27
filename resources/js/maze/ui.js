@@ -74,7 +74,7 @@ export function options(change) {
 /* The bars and counters. They only change when they have to. */
 const old = {};
 function put(name, value, act) { if (old[name] !== value) { old[name] = value; act(value); } }
-export function hud({ you, books, need, mode, goal, prompt, explored }) {
+export function hud({ you, books, need, mode, goal, prompt, explored, task }) {
     for (const [name, value] of [['health', you.hp], ['stamina', you.stamina], ['sanity', you.sanity]]) {
         put(name, Math.round(value * 2) / 2, (v) => { find(`.bar-${name} b`).style.transform = `scaleX(${v / 100})`; });
         put(`${name} low`, value < 28 || (name === 'stamina' && you.spent), (low) => find(`.bar-${name}`).classList.toggle('is-low', low));
@@ -82,12 +82,36 @@ export function hud({ you, books, need, mode, goal, prompt, explored }) {
     put('books', need ? `${books} / ${need}` : `${explored}%`, (text) => { find('.hud-books b').textContent = text; });
     put('what', need ? 'Books collected' : 'Explored', (text) => { find('.hud-books span').textContent = text; });
     put('mode', mode, (text) => { find('.hud-mode').textContent = text; });
+    put('task', task?.words ?? '', (words) => { find('.hud-task').hidden = !words; find('.hud-task span').textContent = words; }); // what a child wants from you, and how long
+    if (task) { put('part', Math.round(task.part * 100) / 100, (part) => { find('.hud-task b').style.transform = `scaleX(${part})`; }); put('good', Boolean(task.good), (good) => find('.hud-task').classList.toggle('is-good', good)); }
     put('goal', goal, (text) => { find('.hud-goal').textContent = text; });
-    put('prompt', prompt, (text) => { find('.hud-prompt').innerHTML = ''; if (text) find('.hud-prompt').append(Object.assign(document.createElement('kbd'), { textContent: 'E' }), ` ${text}`); });
-    for (const name of ['medkit', 'pills', 'key']) put(name, you[name], (many) => { const box = find(`[data-use="${name}"]`); box.lastElementChild.textContent = many; box.classList.toggle('is-none', !many); });
-    put('map', you.map, (has) => { const box = find('[data-use="map"]'); box.lastElementChild.textContent = has ? 1 : 0; box.classList.toggle('is-none', !has); });
-    put('torch', `${Math.ceil(you.battery)}%`, (text) => { find('[data-use="torch"] b').textContent = text; });
+    const { gun } = you;
+    const free = prompt === ''; // null: something is in your face, and no words may lie over it
+    const loads = free && gun?.darts && !gun.loaded && !you.hidden;
+    const empty = free && !you.battery && you.spare && !you.hidden;
+    put('prompt', loads ? 'R|Load the tranq gun' : empty ? '3|Put in new batteries' : prompt ? `E|${prompt}` : '', (text) => { const [key, words] = text.split('|'); find('.hud-prompt').innerHTML = ''; if (words) find('.hud-prompt').append(Object.assign(document.createElement('kbd'), { textContent: key }), ` ${words}`); });
+    put('gun', gun ? `${gun.loaded} / ${gun.darts}` : '', (text) => { // loaded, and still to load
+        const box = find('[data-use="gun"]');
+        box.hidden = !text;
+        box.lastElementChild.textContent = text;
+        box.classList.toggle('is-none', text === '0 / 0');
+        const button = find('[data-key="Gun"]');
+        button.hidden = !text || text === '0 / 0';
+        button.textContent = gun?.loaded ? 'Shoot' : 'Load';
+    });
+    for (const name of ['medkit', 'pills', 'spare', 'inhaler', 'key']) put(name, you[name], (many) => { const box = find(`[data-use="${name}"]`); box.lastElementChild.textContent = many; box.classList.toggle('is-none', !many); });
+    put('map', you.map, (has) => { const box = find('[data-use="map"]'); box.lastElementChild.textContent = has ? 1 : 0; box.classList.toggle('is-none', !has); body.classList.toggle('has-map', has); });
+    put('torch', Math.ceil(you.battery / 34), (level) => { find('.cell').dataset.level = level; }); // 3 is full, 0 is empty
+    put('weak', you.torch && you.battery < 14, (weak) => find('.cell').classList.toggle('is-weak', weak));
     put('lit', you.torch, (lit) => find('[data-use="torch"]').classList.toggle('is-none', !lit));
+}
+/* What a video recorder writes over its picture. t: seconds, or null when there is no tape. */
+export function tape(t, words) {
+    put('tape', t !== null, (is) => body.classList.toggle('is-taped', is));
+    if (t === null) return;
+    const two = (v) => String(Math.floor(v)).padStart(2, '0');
+    put('tape words', words, (text) => { find('.tape b').textContent = text; });
+    put('tape time', `AM 3:33:${two(7 + t)}:${two((t % 1) * 25)}`, (text) => { find('.tape time').textContent = text; });
 }
 /* Makes a part of it move once */
 export function flash(selector, name) {
@@ -106,15 +130,76 @@ export function note(words, long = 3200) {
 }
 export function hush() {
     clearTimeout(quiet);
-    find('.note').classList.remove('is-on');
+    for (const name of ['.note', '.whisper']) find(name).classList.remove('is-on');
 }
-export function say(words) {
+/* Words that come and go somewhere. from: not higher than this, in percent. */
+export function say(words, from = 15) {
     const box = find('.whisper');
     box.textContent = words;
     box.style.left = `${8 + Math.random() * 45}%`;
-    box.style.top = `${15 + Math.random() * 55}%`;
+    box.style.top = `${from + Math.random() * (70 - from)}%`;
     box.style.rotate = `${(Math.random() - 0.5) * 14}deg`;
     flash('.whisper', 'is-on');
+}
+
+/* The small round one at the top right, when you have the map. It only shows what is near you, and the way you look is up. */
+export function drawNear(maze, been, you, exitSeen) {
+    const pen = find('.near').getContext('2d');
+    const [middle, each] = [112, 13.5]; // pixels, and pixels for a metre
+    const turn = you.turn - Math.PI;
+    pen.setTransform(1, 0, 0, 1, 0, 0);
+    pen.clearRect(0, 0, 224, 224);
+    pen.save();
+    pen.beginPath(); pen.arc(middle, middle, 106, 0, 7); pen.clip();
+    pen.fillStyle = '#b9ab8a';
+    pen.fillRect(0, 0, 224, 224);
+    pen.translate(middle, middle);
+    pen.rotate(turn);
+    pen.scale(each, each);
+    pen.translate(-you.x, -you.z);
+    pen.lineCap = 'round';
+    pen.strokeStyle = '#2a1a12';
+    const [a, b] = maze.at(maze.cellAt(you.x, you.z));
+    for (let j = Math.max(0, b - 3); j <= Math.min(maze.size - 1, b + 3); j++) for (let i = Math.max(0, a - 3); i <= Math.min(maze.size - 1, a + 3); i++) {
+        const known = been.has(maze.id(i, j));
+        pen.globalAlpha = known ? 1 : 0.35;
+        pen.lineWidth = known ? 0.22 : 0.13;
+        for (let way = 0; way < 4; way++) {
+            const what = maze.edge(i, j, way);
+            if (!what) continue;
+            const [dx, dz] = WAYS[way];
+            const [x, z] = [(i + 0.5 + dx / 2) * 3, (j + 0.5 + dz / 2) * 3];
+            pen.beginPath();
+            for (const [from, to] of what === 1 ? [[-1.5, 1.5]] : [[-1.5, -0.7], [0.7, 1.5]]) { pen.moveTo(x + dz * from, z + dx * from); pen.lineTo(x + dz * to, z + dx * to); } // with a gap for a door
+            pen.stroke();
+        }
+    }
+    pen.globalAlpha = 1;
+    for (const door of maze.doors) {
+        if (door.gone || Math.hypot(door.x - you.x, door.z - you.z) > 9 || !(door.locked || maze.shut(door))) continue;
+        pen.strokeStyle = door.locked ? '#a3170f' : '#6d5236';
+        pen.lineWidth = door.locked ? 0.42 : 0.2;
+        pen.beginPath(); pen.moveTo(door.x - (door.along ? 0.55 : 0), door.z - (door.along ? 0 : 0.55)); pen.lineTo(door.x + (door.along ? 0.55 : 0), door.z + (door.along ? 0 : 0.55)); pen.stroke();
+    }
+    pen.restore();
+    // What you look for stays at the edge while it is far away
+    const mark = (x, z, colour) => {
+        const [dx, dz] = [(x - you.x) * each, (z - you.z) * each];
+        const far = Math.hypot(dx, dz) || 1;
+        const k = Math.min(1, 94 / far);
+        const [c, s] = [Math.cos(turn), Math.sin(turn)];
+        pen.fillStyle = colour;
+        pen.beginPath(); pen.arc(middle + (dx * c - dz * s) * k, middle + (dx * s + dz * c) * k, 8, 0, 7); pen.fill();
+        pen.lineWidth = 2; pen.strokeStyle = '#e9dfc6'; pen.stroke();
+    };
+    if (exitSeen) mark(maze.door.x, maze.door.z, '#a3170f');
+    const gun = maze.loot.find((one) => one.kind === 'gun' && !one.took);
+    if (gun) mark(gun.x, gun.z, '#123f63');
+    pen.fillStyle = '#8f120c';
+    pen.beginPath(); pen.moveTo(middle, middle - 12); pen.lineTo(middle + 8, middle + 9); pen.lineTo(middle, middle + 4); pen.lineTo(middle - 8, middle + 9); pen.fill();
+    pen.strokeStyle = '#1a0f0a';
+    pen.lineWidth = 6;
+    pen.beginPath(); pen.arc(middle, middle, 107, 0, 7); pen.stroke();
 }
 
 /* The map that lies somewhere in the maze: faint walls everywhere, dark ones where you have been, and the way out when you have seen it */
@@ -171,6 +256,20 @@ export function drawMap(maze, been, you, exitSeen) {
     pen.textBaseline = 'middle';
     pen.font = `700 ${Math.max(13, each * 0.62)}px Georgia`;
     if (exitSeen) pen.fillText('EXIT', ...spot(maze.exit));
+    const gun = maze.loot.find((one) => one.kind === 'gun' && !one.took);
+    if (gun) { // a ring around it that somebody drew with a pen
+        const [a, b] = [gun.x / 3 * each, gun.z / 3 * each];
+        const wide = 13 + 2 * Math.sin(performance.now() / 260);
+        pen.fillStyle = pen.strokeStyle = '#123f63';
+        pen.lineWidth = 3;
+        pen.beginPath(); pen.ellipse(a, b, wide, wide * 0.86, 0.4, 0, 7); pen.stroke();
+        pen.beginPath(); pen.rect(a - 7, b - 4, 14, 4); pen.rect(a - 6, b - 1, 4, 7); pen.fill();
+        pen.font = '700 15px Georgia';
+        const words = 'TRANQ GUN';
+        const half = pen.measureText(words).width / 2;
+        pen.fillText(words, Math.min(Math.max(a, half - 14), 514 - half), b > 470 ? b - 24 : b + 25);
+        pen.fillStyle = pen.strokeStyle = '#8f120c';
+    }
     const [x, y] = [you.x / 3 * each, you.z / 3 * each];
     pen.lineWidth = 3;
     pen.beginPath();

@@ -52,7 +52,7 @@ class MazeTest extends TestCase
     public function test_the_game_comes_in_one_answer_and_only_once(): void
     {
         $answer = $this->actingAs(User::factory()->create())->get('/maze/play')->assertOk()
-            ->assertJsonStructure(['main', 'maze', 'doors', 'models', 'engine', 'nurse', 'ghost', 'scare', 'sanity', 'player', 'audio', 'ui']);
+            ->assertJsonStructure(['main', 'maze', 'doors', 'models', 'engine', 'nurse', 'ghost', 'scare', 'kids', 'visit', 'voice', 'gun', 'sanity', 'player', 'audio', 'ui']);
 
         // The numbers of books that the menu promises are the numbers in the game
         foreach (['none' => 0, 'easy' => 7, 'medium' => 8, 'hard' => 9, 'extreme' => 10, 'nightmare' => 15] as $mode => $books) {

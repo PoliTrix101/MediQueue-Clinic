@@ -1,19 +1,28 @@
-/* The moments when she is right in your face. Three of them:
+/* The moments when somebody is right in your face. Five of them:
    grab: she got you, but you live. death: she got you, and this is the last thing you see. In both she screams, stabs you twice, bites your
    neck, and is off at once. drop: she waits in a hole in the ceiling, and
-   falls out of it with her head down when you walk under it. First everything goes black and quiet for a moment. That makes the rest worse. */
+   falls out of it with her head down when you walk under it. First everything goes black and quiet for a moment. That makes the rest worse.
+   left: your mind does this one, and it does not hurt. When it is weak, your head turns to the left by itself, and her face is there.
+   kid: one of the children got you. First you see its face, very close, like on an old video tape. Then that flies open like a flower, and a worse one is in it. */
 
 import * as sound from './audio.js';
+import { POPS, SHUT } from './petals.js';
 import { hush } from './ui.js';
+import { rewind } from './voice.js';
 
 const UP = [0, 1, 0];
 const mix = (from, to, t) => from + (to - from) * Math.min(Math.max(t, 0), 1);
+const KID = { tape: 0.08, dark: 0.24, looks: 0.8, cracks: 0.85, opens: 0.2, bites: 1, ends: 1.75 }; // seconds: when the tape starts, noise, a child, its face cracks and flies open. And from there: the bite, and the end
+const BACKWARDS = { girl: 'find', boy: 'still', doll: 'play' }; // what is on the tape
+const SCREAMS = { girl: 'late', boy: 'moved', doll: 'laugh' };
+const CAUGHT = { girl: 'TOO LATE', boy: 'YOU MOVED', doll: "LET'S PLAY" };
 const DARK = { grab: 0.07, death: 0.5, drop: 0.2 }; // seconds of black before it
 const STILL = { grab: 0, death: 0.34, drop: 0 }; // how long she only looks at you
 const LOUD = { grab: 2.3, death: 2.45, drop: 1.3 };
 // Counted from her scream:
 const STABS = [0.66, 1.02];
 const BITE = 1.5;
+const LEFT = { weak: 45, turn: 0.5, face: 0.75, gone: 0.16, first: [3, 9], again: [32, 62] }; // weak: how much sanity. The rest are seconds.
 const FALL = 2.3; // after a death: how long you lie there and see her go
 const plus = (at, ...more) => more.reduce((sum, [way, far]) => sum.map((v, i) => v + way[i] * far), at);
 
@@ -22,8 +31,143 @@ export function makeScare({ maze, you, mind, mode }, { nurse, fake, calm }) {
     const scare = { kind: null, time: 0, black: 0, zoom: 1, torch: 1, above: false, face: null };
     let [body, way, last, high, near, over] = [nurse, [0, 1], 0, 0, 0, 0];
 
-    scare.start = (kind) => {
+    /* Your head turns to the left, and there she is */
+    let from = 0;
+    let soon = null; // seconds until it happens
+    const between = ([low, high]) => low + Math.random() * (high - low);
+    scare.lefts = (s, quiet) => {
+        if (you.sanity >= LEFT.weak) { if (soon !== null) soon = Math.max(soon, 12); return false; } // pills help, but it is not over
+        soon ??= between(LEFT.first);
+        soon -= s;
+        if (soon > 0 || !quiet || scare.kind || you.hidden || you.frozen) return false;
+        const [x, z] = [you.x + Math.cos(you.turn) * 0.75, you.z - Math.sin(you.turn) * 0.75];
+        const spot = maze.push(x, z, 0.2);
+        if (!maze.sees(you.x, you.z, x, z) || Math.hypot(spot[0] - x, spot[1] - z) > 0.12) return false; // no room for her there
+        soon = between(LEFT.again) * (0.6 + 0.4 * you.sanity / LEFT.weak);
+        return true;
+    };
+    function turnsLeft(s) {
+        const before = scare.time;
+        const t = scare.time += s;
+        const { turn, face, gone } = LEFT;
+        const k = Math.min(1, t / turn);
+        const look = from + Math.PI / 2 * k * k * (3 - 2 * k);
+        const there = [Math.sin(from + Math.PI / 2), Math.cos(from + Math.PI / 2)];
+        const loud = t >= turn;
+        if (before < turn && loud) { sound.scare(0.7); you.shake = 0.8; mind.tear = 0.7; }
+        const far = mix(0.72, 0.43, (t - turn) * 6);
+        const jolt = loud ? 0.007 : 0;
+        const fresh = !last;
+        last = 1;
+        const spot = [you.x + there[0] * far + (Math.random() - 0.5) * jolt, you.z + there[1] * far + (Math.random() - 0.5) * jolt];
+        Object.assign(body, { cling: 0, climb: 0, fly: 0, low: 0, limp: 0 });
+        if (fresh) body.put(...spot);
+        Object.assign(body, { x: spot[0], z: spot[1], turn: Math.atan2(-there[0], -there[1]), speed: 0, gone: 0, rear: 1, reach: loud ? 1 : 0.2, spread: 1, jaw: loud ? 2.3 + 0.4 * Math.sin(t * 47) : 0.15, look: you.eye });
+        if (body.headAt && !fresh) high = Math.min(Math.max(high - (body.headAt[1] - you.eye[1] + 0.03) * (1 - Math.exp(-s * 26)), -1.6), 1);
+        body.lift = high;
+        scare.face = k > 0.5 && body.headAt && !fresh ? body.headAt : null;
+        you.forced = { at: loud && body.headAt ? body.headAt : [you.eye[0] + Math.sin(look), you.eye[1], you.eye[2] + Math.cos(look)], left: 0.15 };
+        scare.black = t > turn + face ? 1 : 0;
+        scare.torch = loud ? 1.05 : 0.75;
+        scare.zoom = loud ? mix(1.08, 0.86, (t - turn) * 5) : 1;
+        if (t < turn + face + gone) return null;
+        Object.assign(scare, { kind: null, black: 0, zoom: 1, torch: 1, face: null });
+        Object.assign(body, { spread: 0, lift: 0, reach: 0, rear: 0, gone: 1 });
+        Object.assign(you, { frozen: false, forced: null });
+        mind.tear = 1;
+        return 'over';
+    }
+
+    /* The child is lifted to your eyes. You see it like on an old tape. It twitches, its face cracks, plate after plate, and then all of it flies open. */
+    let kid = null;
+    let kick = 0; // a plate has just cracked
+    let snaps = 0;
+    function shifts(s) {
+        const before = scare.time;
+        const t = scare.time += s;
+        const first = (moment) => before < moment && t >= moment;
+        const turns = KID.dark + KID.looks;
+        const loud = turns + KID.cracks;
+        const end = loud + KID.ends;
+        const steel = kid.who === 'doll';
+        if (first(KID.tape)) sound.tape('in', end - KID.tape);
+        if (first(KID.dark)) { sound.crack([you.eye[0] + way[0] * 0.5, 1.5, you.eye[2] + way[1] * 0.5]); rewind(BACKWARDS[kid.who], { back: true, rate: 0.82, gain: 0.55, rough: 2, to: sound.taped() }); }
+        POPS.forEach((open) => { if (first(turns + KID.cracks * open / SHUT)) { sound.plate(steel, 0.75 + 0.5 * open / SHUT); kick = 1; mind.tear = Math.max(mind.tear, 0.4); you.shake = Math.max(you.shake, 0.25); if (kid.jerk) kid.jerk.wait = 0; } });
+        if (first(loud)) { sound.spread(steel); sound.scare(0.8, true); rewind(SCREAMS[kid.who], { rate: 0.62, gain: 1.5, rough: 9, to: sound.taped() }); you.shake = 1; mind.tear = 0.8; kick = 1; }
+        if (first(loud + KID.bites)) { if (steel) sound.stab(); else sound.bite(); sound.hurt(); you.shake = 1; scare.gore = 1; kick = 1; }
+        if (first(end)) sound.tape('out');
+        kick = Math.max(0, kick - s * 6);
+        const k = Math.min(Math.max((t - loud) / KID.opens, 0), 1);
+        const since = t - loud;
+        const bites = Math.max(0, 1 - Math.abs(since - KID.bites) / 0.17);
+        const still = calm() ? 0.35 : 1;
+        // First you see all of it. Then it comes for you.
+        const far = mix(mix(0.6, 0.45, (t - KID.dark) / (loud - KID.dark)), mix(0.45, 0.35, (since - KID.bites + 0.25) * 4), since * 9) - 0.09 * bites - 0.02 * kick;
+        const jolt = (since > 0 ? 0.008 : 0.003 + 0.008 * kick) * still;
+        const skips = !calm() && since > 0.25 && (t * 2.3) % 1 < 0.12; // the tape hangs for a moment
+        if (!skips) {
+            const [x, z] = maze.push(you.x + way[0] * far, you.z + way[1] * far, 0.05);
+            Object.assign(kid, {
+                x: x + (Math.random() - 0.5) * jolt, z: z + (Math.random() - 0.5) * jolt, turn: Math.atan2(-way[0], -way[1]), gone: 0, speed: 0, lies: 0, look: you.eye, smooth: true,
+                evil: t < turns ? 0 : t < loud ? SHUT * (t - turns) / KID.cracks : SHUT + (1 - SHUT) * k,
+                twitch: (t < turns ? mix(0.12, 0.45, (t - KID.dark) / KID.looks) : t < loud ? mix(0.5, 0.8, (t - turns) / KID.cracks) : since < 0.3 ? 0.35 : 1) * still, // while it opens you should see it well
+                big: 1 + 0.16 * k + 0.04 * (since > 0 ? Math.sin(t * 43) : 0), shiver: (since > 0 ? 0.035 : 0.05 * kick) * still, reach: since > 0 && !steel ? Math.min(0.55, since * 8) : 0,
+                knife: steel ? (since > KID.bites - 0.1 ? 0.35 : Math.min(1, Math.max(0, since * 5))) : 0,
+            });
+            kid.pose(s);
+        }
+        if (kid.jerk && kid.jerk.hits !== snaps) { snaps = kid.jerk.hits; if (t > KID.dark) sound.snap(steel, 0.35 + 0.5 * kid.twitch); }
+        const want = kid.lift + you.eye[1] - 0.025 - 0.05 * k - kid.headAt[1]; // to the height of your eyes. Not with every twitch: you should see those.
+        kid.lift = Math.min(Math.max(t < KID.dark ? want : kid.lift + (want - kid.lift) * (1 - Math.exp(-s * 9)), -0.4), 1.4);
+        kid.home();
+        scare.face = kid.headAt;
+        scare.from = t < KID.dark ? kid.headAt.slice() : scare.from.map((v, i) => v + (kid.headAt[i] - v) * (1 - Math.exp(-s * 10)));
+        you.forced = { at: [scare.from[0], scare.from[1] - (kid.who === 'girl' ? 0.045 : 0.02) * k, scare.from[2]], left: 0.15 }; // her jaw hangs very low
+        // What the tape does. snow: nothing but noise, at the start, when it flies open, and at the end
+        scare.tape = t < KID.tape ? 0 : Math.min(1, (since > 0 ? 0.78 : t < turns ? 0.5 : mix(0.5, 0.72, (t - turns) / KID.cracks)) + 0.4 * kick);
+        const cut = t > KID.tape && t < KID.dark + 0.06 || t > end;
+        scare.snow = calm() ? 0 : cut ? 1 : since > 0 && since < 0.07 ? 0.75 : kick > 0.75 ? 0.3 : 0;
+        scare.black = t < KID.tape || (calm() && (t < KID.dark || t > end)) ? 1 : 0;
+        scare.words = since > 0 ? CAUGHT[kid.who] : t < turns ? 'PLAY' : 'TRACKING';
+        scare.torch = t < KID.dark ? 0 : t > turns && since < 0 && !calm() ? 0.7 + 0.3 * Math.sin(t * 70) * kick : since > 0 ? 1 : 0.75;
+        scare.zoom = since > 0 ? mix(1.06, mix(0.94, 0.8, (since - KID.bites + 0.25) * 4), since * 5) + (calm() ? 0 : 0.016 * Math.sin(t * 53)) : mix(1, 0.86, (t - KID.dark) / (loud - KID.dark));
+        if (since > 0) you.shake = Math.max(you.shake, 0.22);
+        if (t < end + 0.2) return null;
+        Object.assign(scare, { kind: null, black: 0, zoom: 1, torch: 1, face: null, tape: 0, snow: 0 });
+        Object.assign(you, { frozen: false, forced: null });
+        kid.smooth = false;
+        kid.put(-50, -50);
+        return 'over';
+    }
+
+    scare.start = (kind, who = null) => {
         const { trap } = maze;
+        if (kind === 'kid') {
+            kid = who;
+            const [dx, dz] = [kid.x - you.x, kid.z - you.z];
+            const long = Math.hypot(dx, dz);
+            way = long > 0.2 && long < 3 && maze.sees(you.x, you.z, kid.x, kid.z) ? [dx / long, dz / long] : [Math.sin(you.turn), Math.cos(you.turn)];
+            Object.assign(scare, { kind, time: 0, black: 1, zoom: 1, torch: 0, face: null, above: false, gore: 0, knife: null });
+            kid.lift = 0.55;
+            [kick, snaps] = [0, kid.jerk?.hits ?? 0];
+            mind.seen = null;
+            hush();
+            you.frozen = true;
+            you.speed = [0, 0];
+            sound.gasp(KID.dark);
+            return;
+        }
+        if (kind === 'left') {
+            Object.assign(scare, { kind, time: 0, black: 0, zoom: 1, torch: 0.75, face: null, above: false, gore: 0, knife: null });
+            [body, from, last, high] = [fake, you.turn, 0, 0];
+            mind.seen = null;
+            hush();
+            you.frozen = true;
+            you.speed = [0, 0];
+            sound.gasp(LEFT.turn);
+            sound.crack([you.eye[0] + Math.cos(from) * 0.6, 1.5, you.eye[2] - Math.sin(from) * 0.6]);
+            return;
+        }
         body = kind === 'drop' ? fake : nurse;
         way = [Math.sin(you.turn), Math.cos(you.turn)];
         if (kind === 'drop') { // she comes out of the hole
@@ -44,6 +188,8 @@ export function makeScare({ maze, you, mind, mode }, { nurse, fake, calm }) {
     scare.live = (s) => {
         const { kind } = scare;
         if (!kind) return null;
+        if (kind === 'left') return turnsLeft(s);
+        if (kind === 'kid') return shifts(s);
         const before = scare.time;
         const t = scare.time += s;
         const [dark, loud] = [DARK[kind], DARK[kind] + STILL[kind]];

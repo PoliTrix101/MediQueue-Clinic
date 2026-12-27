@@ -3,11 +3,11 @@
 @php
     $modes = [
         'none' => ['No Ghost', 'Nobody else is in here. Find the way out.', 'No books'],
-        'easy' => ['Easy', 'She is slow, and she forgets you.', '7 books'],
-        'medium' => ['Medium', 'She listens better.', '8 books'],
-        'hard' => ['Hard', 'She hits harder, and rests less.', '9 books'],
-        'extreme' => ['Extreme', 'You cannot outrun her for long.', '10 books'],
-        'nightmare' => ['Nightmare', 'Almost no medicine. She knows.', '15 books'],
+        'easy' => ['Easy', 'She is slow, and she forgets you. The children are patient.', '7 books'],
+        'medium' => ['Medium', 'She listens better. The children want more from you.', '8 books'],
+        'hard' => ['Hard', 'She hits harder, and rests less. The doll runs faster.', '9 books'],
+        'extreme' => ['Extreme', 'You cannot outrun her for long. The children come often.', '10 books'],
+        'nightmare' => ['Nightmare', 'Almost no medicine. She knows. The children do not let go.', '15 books'],
     ];
     $sliders = ['master' => ['Master volume', 0, 100], 'ambient' => ['Ambient and music', 0, 100], 'effects' => ['Sound effects', 0, 100], 'mouse' => ['Mouse speed', 10, 200], 'light' => ['Brightness', 60, 180]];
 @endphp
@@ -97,6 +97,8 @@
     <div class="hud" aria-hidden="true">
         <div class="hud-top"><p class="hud-books"><span>Books collected</span> <b>0 / 0</b></p><p class="hud-mode"></p></div>
         <p class="hud-goal"></p>
+        <div class="hud-task" hidden><span></span><i><b></b></i></div>
+        <canvas class="near" width="224" height="224"></canvas>
         <div class="hud-bars">
             @foreach(['health' => 'Health', 'stamina' => 'Stamina', 'sanity' => 'Sanity'] as $bar => $label)
                 <div class="bar bar-{{ $bar }}"><span>{{ $label }}</span><i><b></b></i></div>
@@ -105,20 +107,24 @@
         <div class="hud-items">
             <button type="button" data-use="medkit" tabindex="-1"><kbd>1</kbd> Health pack <b>0</b></button>
             <button type="button" data-use="pills" tabindex="-1"><kbd>2</kbd> Insanity pills <b>0</b></button>
+            <button type="button" data-use="spare" tabindex="-1"><kbd>3</kbd> Batteries <b>0</b></button>
+            <button type="button" data-use="inhaler" tabindex="-1"><kbd>4</kbd> Inhaler <b>0</b></button>
             <button type="button" data-use="key" tabindex="-1"><kbd>E</kbd> Key <b>0</b></button>
+            <button type="button" data-use="gun" tabindex="-1" hidden><kbd>R</kbd> Tranq gun <b>0 / 2</b></button>
             <button type="button" data-use="map" tabindex="-1"><kbd>M</kbd> Map <b>0</b></button>
-            <button type="button" data-use="torch" tabindex="-1"><kbd>F</kbd> Flashlight <b>100%</b></button>
+            <button type="button" data-use="torch" tabindex="-1"><kbd>F</kbd> Flashlight <b class="cell" data-level="3"><i></i><i></i><i></i></b></button>
         </div>
         <i class="hud-dot"></i>
         <p class="hud-prompt"></p>
     </div>
+    <div class="tape" aria-hidden="true"><b>PLAY</b><i>SP</i><span>WARD 3<br>OCT. 31 1994</span><time></time></div>
     <p class="note" role="status"></p>
     <p class="whisper" aria-hidden="true"></p>
     <canvas class="map" width="560" height="560" aria-hidden="true"></canvas>
     <div class="slats" aria-hidden="true"></div>
     <div class="touch" aria-hidden="true">
         <div class="touch-stick"><i></i></div>
-        <div class="touch-acts"><button type="button" data-key="KeyM">Map</button><button type="button" data-key="KeyC">Low</button><button type="button" data-key="ShiftLeft">Run</button><button type="button" data-key="KeyE">Take</button></div>
+        <div class="touch-acts"><button type="button" class="touch-gun" data-key="Gun" hidden>Load</button><button type="button" data-key="KeyM">Map</button><button type="button" data-key="KeyC">Low</button><button type="button" data-key="ShiftLeft">Run</button><button type="button" data-key="KeyE">Take</button></div>
         <button type="button" class="touch-pause" data-key="Escape">Pause</button>
     </div>
 
@@ -159,7 +165,7 @@
     <section class="page" data-page="controls" aria-labelledby="controlsTitle" hidden>
         <h2 class="torn" id="controlsTitle">Controls</h2>
         <dl class="keys">
-            @foreach(['W A S D' => 'Walk', 'Mouse' => 'Look around', 'Shift' => 'Run. She hears it.', 'C' => 'Crouch. She hears almost nothing.', 'E' => 'Take things, open and close doors, or hide in a locker. A locked door needs a key.', 'F' => 'Flashlight', '1' => 'Use a health pack', '2' => 'Take insanity pills', 'M' => 'Hold to look at the map. You must find it first.', 'Esc' => 'Pause'] as $key => $what)
+            @foreach(['W A S D' => 'Walk', 'Mouse' => 'Look around', 'Shift' => 'Run. She hears it.', 'C' => 'Crouch. She hears almost nothing.', 'E' => 'Take things, open and close doors, or hide in a locker. A locked door needs a key.', 'F' => 'Flashlight. It does not charge itself.', '1' => 'Use a health pack', '2' => 'Take insanity pills', '3' => 'Put new batteries in the flashlight. Find them first.', '4' => 'Use an inhaler. It gives you breath to run.', 'M' => 'Hold to look at the map. You must find it first.', 'R' => 'Load the tranq gun. It is there after the last book.', 'Click' => 'Shoot. Space works too. A dart stops her or a child for 3 seconds.', 'Esc' => 'Pause'] as $key => $what)
                 <div><dt><kbd>{{ $key }}</kbd></dt><dd>{{ $what }}</dd></div>
             @endforeach
         </dl>

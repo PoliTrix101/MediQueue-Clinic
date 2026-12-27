@@ -8,16 +8,16 @@ import { HEAD } from './engine.js';
 import { CELL, HIGH, THIN } from './maze.js';
 
 const [min, max, abs, hypot] = [Math.min, Math.max, Math.abs, Math.hypot];
-const soft = (a, b, k) => { const h = max(k - abs(a - b), 0) / k; return min(a, b) - h * h * k * 0.25; }; // joins two shapes smoothly
-const dig = (a, b, k) => -soft(-a, b, k); // takes the second one away
-function rod(x, y, z, ax, ay, az, bx, by, bz, r, end = r) {
+export const soft = (a, b, k) => { const h = max(k - abs(a - b), 0) / k; return min(a, b) - h * h * k * 0.25; }; // joins two shapes smoothly
+export const dig = (a, b, k) => -soft(-a, b, k); // takes the second one away
+export function rod(x, y, z, ax, ay, az, bx, by, bz, r, end = r) {
     const dx = bx - ax, dy = by - ay, dz = bz - az;
     const px = x - ax, py = y - ay, pz = z - az;
     const t = min(max((px * dx + py * dy + pz * dz) / (dx * dx + dy * dy + dz * dz), 0), 1);
     const u = px - dx * t, v = py - dy * t, w = pz - dz * t;
     return Math.sqrt(u * u + v * v + w * w) - r - (end - r) * t;
 }
-const egg = (x, y, z, a, b, c) => { const u = x / a, v = y / b, w = z / c; return (Math.sqrt(u * u + v * v + w * w) - 1) * min(a, b, c); };
+export const egg = (x, y, z, a, b, c) => { const u = x / a, v = y / b, w = z / c; return (Math.sqrt(u * u + v * v + w * w) - 1) * min(a, b, c); };
 
 /* Her bones while she stands: from where to where, in metres. She has x to her left. */
 const L = [[0.155, 1.395, 0], [0.225, 1.125, 0], [0.265, 0.86, 0.01], [0.275, 0.7, 0.015]];
@@ -122,7 +122,7 @@ const tongue = (x, y, z) => min(rod(x * 0.6, y, z, 0, -0.083, 0.02, 0, -0.0835, 
    player, so it is written to be fast: it only looks at the blocks of cubes that the skin can be in. */
 const PAIRS = [0, 1, 2, 3, 4, 5, 6, 7].flatMap((c) => [1, 2, 4].filter((bit) => !(c & bit)).map((bit) => [c, bit])).flat();
 const B = 5;
-function net(form, [x0, y0, z0, x1, y1, z1], s, put, faces) {
+export function net(form, [x0, y0, z0, x1, y1, z1], s, put, faces) {
     const nx = Math.ceil((x1 - x0) / s) + 1, ny = Math.ceil((y1 - y0) / s) + 1, nz = Math.ceil((z1 - z0) / s) + 1;
     const values = new Float32Array(nx * ny * nz);
     const number = new Int32Array(values.length).fill(-1);
@@ -173,7 +173,7 @@ function net(form, [x0, y0, z0, x1, y1, z1], s, put, faces) {
     });
 }
 
-const breathe = () => new Promise((go) => { setTimeout(go); }); // so that the page does not stand still
+export const breathe = () => new Promise((go) => { setTimeout(go); }); // so that the page does not stand still
 
 /* rough: with fewer faces, for her shadow and for when she is far away */
 export async function buildNurse(rough = false) {
@@ -283,14 +283,14 @@ export class Nurse {
         this.shape = shape;
         this.bones = new Float32Array(17 * 16);
         this.limbs = [0, 1, 2, 3].map(() => ({ spot: [0, 0, 0], from: [0, 0, 0], to: [0, 0, 0], step: 1 }));
-        Object.assign(this, { x: 0, z: 0, turn: 0, speed: 0, rear: 0, jaw: 0.2, wide: 0.2, gone: 1, light: 0, roll: 0, rollTo: 0, twist: 0, twistTo: 0, look: [0, 1, 0], face: [0, 0, 1], life: Math.random() * 99, next: 0, reach: 0, spread: 0, lift: 0, cling: 0, climb: 0, hang: 0 }); // cling: where she wants to be. 0 the floor, 1 the wall to her left, -1 the one to her right, 2 the ceiling. climb: how far she is.
-        // spread: her arms go around you and not at you
+        Object.assign(this, { x: 0, z: 0, turn: 0, speed: 0, rear: 0, jaw: 0.2, wide: 0.2, gone: 1, light: 0, roll: 0, rollTo: 0, twist: 0, twistTo: 0, look: [0, 1, 0], face: [0, 0, 1], life: Math.random() * 99, next: 0, reach: 0, spread: 0, lift: 0, cling: 0, climb: 0, hang: 0, fly: 0, low: 0, limp: 0 }); // cling: where she wants to be. 0 the floor, 1 the wall to her left, -1 the one to her right, 2 the ceiling. climb: how far she is.
+        // spread: her arms go around you and not at you. fly: metres in the air. low: 1 when she is about to leap. limp: 1 when a dart put her down.
         this.makeHair();
     }
 
     /* She is somewhere else at once */
     put(x, z, turn = this.turn) {
-        Object.assign(this, { x, z, turn, speed: 0, fresh: true, climb: this.cling });
+        Object.assign(this, { x, z, turn, speed: 0, fresh: true, climb: this.cling, fly: 0 });
     }
 
     /* Turns what was worked out on the floor to the wall or to the ceiling: [three axes, and a spot] */
@@ -320,12 +320,14 @@ export class Nurse {
         const fast = min(this.speed / 3.5, 1.3);
         let rest = ((this.cling - this.climb + 10) % 4) - 2; // the short way around
         if (rest === -2) rest *= -(this.via || -1); // both ways are as long: along the wall that is there
-        const most = s * (this.cling ? 2.6 : 2.6 + 1.5 * this.speed); // down is faster: she falls
+        const most = s * (this.cling ? 2.6 : 2.6 + 1.5 * this.speed + 5 * this.limp); // down is faster: she falls
         this.climb = this.fresh ? this.cling : ((this.climb + min(max(rest, -most), most) + 10) % 4) - 2;
         const on = abs(this.climb) > 0.001 ? this.surface(f, side) : null;
         const real = eye;
-        const aim = on ? on.in(this.look) : this.look;
+        let aim = on ? on.in(this.look) : this.look;
         if (on) eye = on.in(eye);
+        const { fly, low, limp } = this;
+        if (fly) [aim, eye] = [add(aim, UP, -fly), add(eye, UP, -fly)]; // all of her is lifted at the end
 
         // Suddenly a part of her turns, as no body should
         if (life > this.next) {
@@ -342,9 +344,9 @@ export class Nurse {
         // Feet and hands first: where they stand, and where they should
         this.limbs.forEach((limb, k) => {
             const sign = k % 2 ? -1 : 1;
-            const [ahead, out] = k < 2 ? [0.36, 0.23] : [-0.52 + 0.42 * rear, 0.19 - 0.06 * rear];
+            const [ahead, out] = k < 2 ? [0.36 + 0.1 * limp - 0.1 * low, 0.23 + 0.3 * limp] : [-0.52 + 0.42 * rear - 0.12 * limp + 0.12 * low - (fly > 0.05 ? 0.55 : 0), 0.19 - 0.06 * rear + 0.24 * limp]; // in the air her legs hang behind her
             const home = [this.x + f[0] * (ahead + this.speed * 0.09) + side[0] * out * sign, 0, this.z + f[2] * (ahead + this.speed * 0.09) + side[2] * out * sign];
-            if (this.fresh) Object.assign(limb, { spot: home, from: home, to: home, step: 1 });
+            if (this.fresh || this.fly > 0.05) Object.assign(limb, { spot: home, from: home, to: home, step: 1 }); // nothing to stand on
             const away = hypot(home[0] - limb.spot[0], home[2] - limb.spot[2]);
             const others = ORDER.find((pair) => !pair.includes(k)).some((o) => this.limbs[o].step < 0.6);
             if (limb.step >= 1 && away > 0.13 + 0.17 * fast && !others) Object.assign(limb, { from: limb.spot, step: 0 });
@@ -365,16 +367,16 @@ export class Nurse {
         const B = add(UP.map((v) => v * Math.cos(tip)), f, -Math.sin(tip)); // where her belly is
         const sway = (lean[0] - lean[1]) * 0.35;
         const bob = 0.012 * Math.sin(life * 2.3) + (lean[0] + lean[1]) * 0.12;
-        const hips = add([this.x - f[0] * 0.26 * (1 - rear), 0.43 + 0.46 * rear + bob * 0.6 + (lean[2] + lean[3]) * 0.1 + this.lift, this.z - f[2] * 0.26 * (1 - rear)], side, -sway * 0.3);
+        const hips = add([this.x - f[0] * 0.26 * (1 - rear), (0.43 + 0.46 * rear) * (1 - 0.42 * low - 0.68 * limp) + bob * 0.6 + (lean[2] + lean[3]) * 0.1 + this.lift, this.z - f[2] * 0.26 * (1 - rear)], side, -sway * 0.3);
         const bend = [0.36, 0.1, -0.26]; // she is arched like a bridge
         const spine = [hips];
-        [0.15, 0.17, 0.19].forEach((long, i) => spine.push(add(spine[i], unit(add(add(F, B, bend[i] * (1 - rear * 1.5)), side, sway * (i - 1))), long)));
+        [0.15, 0.17, 0.19].forEach((long, i) => spine.push(add(spine[i], unit(add(add(F, B, bend[i] * (1 - rear * 1.5) * (1 - 0.8 * limp)), side, sway * (i - 1))), long)));
         const bellies = [0, 0.4, 1].map((k) => spin(B, F, this.twist * k + sway));
         for (let i = 0; i < 3; i++) this.set(i, spine[i], add(spine[i + 1], spine[i], -1), bellies[i]);
         const across = unit(cross(unit(add(spine[3], spine[2], -1)), bellies[2])); // to her left
 
         // Her head looks where she wants, but not through her own back
-        const neck = add(spine[3], unit(add(add(F, B, -0.62 * (1 - rear)), side, 0.2 * Math.sin(life * 0.9))), 0.1);
+        const neck = add(spine[3], unit(add(add(F, B, (-0.62 + 0.75 * limp) * (1 - rear)), side, 0.2 * Math.sin(life * 0.9))), 0.1);
         this.set(3, spine[3], add(neck, spine[3], -1), bellies[2]);
         let want = unit(add(aim, neck, -1));
         const ahead = dot(want, f);
@@ -392,14 +394,14 @@ export class Nurse {
                 const root = add(add(spine[3], F, -0.045), across, 0.152 * sign);
                 const claw = add(add(add(root, unit(add(eye, root, -1)), 0.46), UP, -0.04 - 0.1 * this.spread + 0.05 * Math.sin(life * 27 + k * 2)), side, (0.34 * this.spread - 0.05) * sign);
                 const goal = this.hands?.[k] ?? mix(add(spot, UP, 0.034), claw, this.reach);
-                const elbow = this.limb(5 + k * 3, root, goal, UPPER, FORE, add(add(UP, side, 0.75 * sign), f, 0.45), 1);
+                const elbow = this.limb(5 + k * 3, root, goal, UPPER, FORE, add(add(UP.map((v) => v * (1 - 0.8 * limp)), side, (0.75 + limp) * sign), f, 0.45), 1);
                 const flat = unit(mix(add(f, side, 0.5 * sign), unit(add(eye, root, -1)), this.reach));
                 const way = unit(add(flat, UP, -spot[1] * 2.2));
                 this.set(7 + k * 3, elbow.end, way, cross(k ? UP : [0, -1, 0], way));
                 if (k) this.palm = add(elbow.end, unit(way), 0.075);
             } else {
                 const root = add(hips, across, 0.085 * sign);
-                const ankle = this.limb(11 + (k - 2) * 3, root, add(spot, UP, 0.075), THIGH, SHIN, add(add(UP.map((v) => v * (1 - rear)), side, 0.42 * sign), B, 0.8 * rear), -1);
+                const ankle = this.limb(11 + (k - 2) * 3, root, add(spot, UP, 0.075), THIGH, SHIN, add(add(UP.map((v) => v * (1 - rear) * (1 - 0.8 * limp)), side, (0.42 + limp) * sign), B, 0.8 * rear), -1);
                 this.set(13 + (k - 2) * 3, ankle.end, add(add(f.map((v) => -v), UP, -0.3 - spot[1] * 3), side, 0.25 * sign), UP);
             }
         }
@@ -410,6 +412,11 @@ export class Nurse {
                 m.set(on.out([m[k * 16 + 12], m[k * 16 + 13], m[k * 16 + 14]]), k * 16 + 12);
             }
             this.headAt = on.out(this.headAt);
+        }
+        this.hipsAt = on ? on.out(hips) : hips;
+        if (fly) { // in the air
+            for (let k = 0; k < BONES.length; k++) this.bones[k * 16 + 13] += fly;
+            for (const at of ['headAt', 'hipsAt']) this[at] = add(this[at], UP, fly);
         }
         this.moveHair(s, real);
         this.fresh = false;

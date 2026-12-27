@@ -4,7 +4,8 @@
 import { CELL, HIGH, THIN, GAP, WAYS, SIZES, dice } from './maze.js';
 
 /* What a surface is made of. The shader (engine.js) paints it. */
-export const M = { wall: 0, floor: 1, ceiling: 2, metal: 3, cloth: 4, lamp: 5, decal: 6, wood: 7, glow: 8, face: 10, skin: 11, dress: 12, hair: 13, eye: 14, teeth: 15, book: 16, cap: 17, mouth: 18 };
+export const M = { wall: 0, floor: 1, ceiling: 2, metal: 3, cloth: 4, lamp: 5, decal: 6, wood: 7, glow: 8, face: 10, skin: 11, dress: 12, hair: 13, eye: 14, teeth: 15, book: 16, cap: 17, mouth: 18,
+    child: 20, gown: 21, stripes: 22, china: 23, black: 24, plush: 25, spark: 26, dead: 27, rubber: 28, rot: 29, wax: 30, human: 31, enamel: 32, meat: 33, steel: 34 }; // from 20: the three children
 export const STRIDE = 32;
 
 export class Shape {
@@ -394,7 +395,37 @@ export const DOORS = {
         return s;
     },
 };
+/* The tranq gun, along z, and one of its darts */
+function pistol(s) {
+    s.look(M.metal, 0x24282a).tube([0, 0.03, 0.03], [0, 0.03, 0.27], 0.0115, 0.0115, 12).tube([0, 0.03, 0.255], [0, 0.03, 0.275], 0.015, 0.015, 12);
+    s.look(M.metal, 0x8d9294).tube([0, 0.004, 0.03], [0, 0.004, 0.2], 0.0125, 0.0125, 12).tube([0, 0.004, 0.2], [0, 0.004, 0.212], 0.0125, 0.004, 12);
+    s.look(M.metal, 0x38453b).box(-0.017, -0.014, -0.075, 0.017, 0.046, 0.055).look(M.metal, 0x1b1e1f).box(-0.004, 0.046, -0.07, 0.004, 0.054, -0.058).box(-0.0025, 0.041, 0.25, 0.0025, 0.053, 0.262);
+    s.look(M.glow, 0xb98d12).box(-0.0176, 0.012, -0.055, 0.0176, 0.022, 0.035).look(M.glow, 0xa3170f).tube([0, 0.03, 0.225], [0, 0.03, 0.24], 0.0122, 0.0122, 12);
+    s.look(M.metal, 0x77736a).tube([0.017, 0.032, -0.04], [0.034, 0.032, -0.046], 0.005).tube([0.034, 0.032, -0.046], [0.042, 0.032, -0.046], 0.008);
+    s.look(M.cloth, 0x1c1a18).tube([0, -0.01, -0.045], [0, -0.115, -0.078], 0.0175, 0.02, 9).tube([0, -0.113, -0.077], [0, -0.12, -0.079], 0.021, 0.012, 9);
+    s.look(M.metal, 0x1b1e1f).path([[0, -0.014, 0.022], [0, -0.042, 0.016], [0, -0.05, -0.012], [0, -0.042, -0.036]], 0.0028).path([[0, -0.012, -0.004], [0, -0.034, -0.002]], 0.0028);
+    return s;
+}
+const dart = (s) => s.look(M.cloth, 0xd8d2c0).tube([0, 0, -0.012], [0, 0, 0.03], 0.0068, 0.0068, 9).look(M.glow, 0x2f8a4c).tube([0, 0, -0.004], [0, 0, 0.02], 0.0071, 0.0071, 9)
+    .look(M.metal, 0xc9cdcf).tube([0, 0, 0.03], [0, 0, 0.038], 0.0068, 0.0015, 9).tube([0, 0, 0.036], [0, 0, 0.062], 0.0012, 0.0006, 5).look(M.glow, 0xb3122c).tube([0, 0, -0.045], [0, 0, -0.01], 0.013, 0.003, 9);
+
 export const ITEMS = {
+    gun() { // it lies on its side, and the darts lie next to it
+        const s = new Shape();
+        pistol(s.at(-0.09, 0.02, -0.05, Math.PI / 2, 0, Math.PI / 2));
+        dart(s.at(-0.03, 0.009, 0.115, 1.75));
+        dart(s.at(0.09, 0.009, 0.125, 1.4));
+        return s;
+    },
+    pistol() { // and this is how you hold it
+        const s = pistol(new Shape());
+        s.look(M.cloth, 0x8a604a);
+        for (let i = 0; i < 4; i++) { const [y, z] = [-0.032 - i * 0.021, -0.051 - i * 0.0068]; s.path([[0.024, y, z - 0.012], [0.022, y, z + 0.018], [0.004, y - 0.001, z + 0.03], [-0.02, y - 0.002, z + 0.02]], 0.0102 - i * 0.0006); }
+        s.path([[0.02, -0.02, -0.075], [-0.012, -0.012, -0.07], [-0.024, -0.008, -0.03]], 0.0105).tube([0.012, -0.03, -0.075], [0.012, -0.1, -0.1], 0.024, 0.028, 10).tube([0.012, -0.075, -0.085], [0.02, -0.155, -0.17], 0.03, 0.03, 10);
+        s.look(M.cloth, 0x23282d).tube([0.018, -0.135, -0.15], [0.034, -0.25, -0.31], 0.042, 0.055, 12);
+        return s;
+    },
+    dart: () => dart(new Shape()),
     book() {
         const s = new Shape();
         s.look(M.book, 0x5e0f0c).box(-0.115, 0, -0.16, 0.115, 0.012, 0.16).box(-0.115, 0.055, -0.16, 0.115, 0.067, 0.16).box(-0.122, 0, -0.16, -0.108, 0.067, 0.16);
@@ -412,6 +443,26 @@ export const ITEMS = {
         s.look(M.glow, 0x9a4310).tube([0, 0.002, 0], [0, 0.12, 0], 0.036, 0.036, 14).look(M.cloth, 0xcfc8b6).tube([0, 0.028, 0], [0, 0.09, 0], 0.0372, 0.0372, 14);
         s.look(M.metal, 0xd8d5cc).tube([0, 0.115, 0], [0, 0.15, 0], 0.04, 0.04, 14).sheet([-0.028, 0.15, -0.028], [0.056, 0, 0], [0, 0, 0.056], [0, 1, 0]);
         s.look(M.glow, 0x7d1a12).box(-0.02, 0.05, 0.036, 0.02, 0.066, 0.0385);
+        return s;
+    },
+    inhaler() { // lies on its back, with the mouthpiece up
+        const s = new Shape();
+        s.look(M.glow, 0x1c5f9c).tube([-0.052, 0.019, 0], [0.03, 0.019, 0], 0.019, 0.0185, 16).tube([-0.052, 0.019, 0], [-0.0535, 0.019, 0], 0.019, 0.004, 16);
+        s.look(M.glow, 0x174f84).tube([-0.034, 0.024, 0], [-0.048, 0.066, 0], 0.0155, 0.0135, 14).look(M.black, 0x020202).tube([-0.0478, 0.0655, 0], [-0.0484, 0.0672, 0], 0.0112, 0.0108, 14);
+        s.look(M.metal, 0xc9ccd0).tube([0.03, 0.019, 0], [0.058, 0.019, 0], 0.0135, 0.0135, 16).tube([0.058, 0.019, 0], [0.063, 0.019, 0], 0.0135, 0.0075, 16);
+        s.look(M.cloth, 0xd8d4c8).box(-0.03, 0.03, -0.0115, 0.02, 0.0386, 0.0115); // the label
+        return s;
+    },
+    shred() { const s = new Shape(); s.look(M.rubber, 0xa8110d).ball(0, 0.004, 0, 0.03, 0.004, 0.021, 8); return s; }, // of the red balloon
+    spare() { // two batteries for the flashlight: one stands, one has rolled over
+        const s = new Shape();
+        const one = (from, way) => {
+            const at = (far) => from.map((v, i) => v + way[i] * far);
+            s.look(M.metal, 0x1b1d20).tube(at(0), at(0.078), 0.025, 0.025, 16).look(M.metal, 0xc98a3c).tube(at(0.078), at(0.112), 0.0252, 0.0252, 16);
+            s.look(M.glow, 0xd9b13a).tube(at(0.071), at(0.078), 0.0254, 0.0254, 16).look(M.metal, 0xd8dadb).tube(at(0.112), at(0.114), 0.025, 0.009, 16).tube(at(0.113), at(0.121), 0.009, 0.0085, 10).tube(at(0), at(-0.001), 0.025, 0.002, 16);
+        };
+        one([-0.045, 0.002, -0.01], [0, 1, 0]);
+        one([-0.005, 0.026, 0.055], [0.94, 0, -0.342]);
         return s;
     },
     key() { // with a red tag, so that you find it

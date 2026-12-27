@@ -1,16 +1,16 @@
 /* Everything you hear. There are no recordings: the browser makes it from noise and tones. What has a place in the maze comes from there,
    gets quiet with the distance, dull behind walls, and echoes in the corridors. */
 
-let audio;
-let out; // { master, ambient, effects, echo }
+export let audio;
+export let out; // { master, ambient, effects, echo }
 let noise;
 let volumes = { master: 0.8, ambient: 0.8, effects: 0.9 };
 const loops = {};
 const between = (low, high) => low + Math.random() * (high - low);
-const now = () => audio.currentTime;
+export const now = () => audio.currentTime;
 const glide = (value, goal, time = 0.1) => value.setTargetAtTime(goal, now(), time);
 
-function node(kind, values = {}, ...to) {
+export function node(kind, values = {}, ...to) {
     const made = audio[`create${kind}`]();
     for (const [name, value] of Object.entries(values)) made[name] instanceof AudioParam ? made[name].value = value : made[name] = value;
     to.forEach((one) => made.connect(one));
@@ -41,7 +41,7 @@ export function setVolumes(next) {
     if (out) for (const name of Object.keys(volumes)) if (out[name]) glide(out[name].gain, volumes[name] ** 1.6, 0.05);
 }
 export const sleep = () => audio?.suspend();
-const ready = () => audio?.state === 'running';
+export const ready = () => audio?.state === 'running';
 
 /* Where your ears are */
 export function listen([x, y, z], [ax, ay, az]) {
@@ -52,7 +52,7 @@ export function listen([x, y, z], [ax, ay, az]) {
 }
 
 /* A spot in the maze that sounds come from. behind: how much wall is in between, from 0 to 1. */
-function spot([x, y, z], { behind = 0, near = 1.6, fade = 1.5, gain = 1, wet = 0.5 } = {}) {
+export function spot([x, y, z], { behind = 0, near = 1.6, fade = 1.5, gain = 1, wet = 0.5 } = {}) {
     const dull = node('BiquadFilter', { type: 'lowpass', frequency: 14000 * (1 - behind) ** 2 + 420 });
     const volume = node('Gain', { gain: gain * (1 - behind * 0.35) }, dull);
     const place = node('Panner', { panningModel: 'HRTF', distanceModel: 'inverse', refDistance: near, rolloffFactor: fade, maxDistance: 60 }, out.effects, node('Gain', { gain: wet }, out.echo));
@@ -286,10 +286,10 @@ export function gasp(long = 0.45) {
     air.stop(t + long);
 }
 /* She is in your face: a blow, a knife over glass, and her scream */
-export function scare(gain = 1) {
+export function scare(gain = 1, taped = false) {
     if (!ready()) return;
     const t = now();
-    const to = node('Gain', { gain: 1.3 * gain }, out.effects, node('Gain', { gain: 0.5 }, out.echo));
+    const to = node('Gain', { gain: 1.3 * gain }, (taped && deck) || out.effects, node('Gain', { gain: 0.5 }, out.echo));
     tone(to, t, 1.3, 128, 23, 1.3);
     tone(to, t, 0.5, 61, 31, 0.9, 'square');
     puff(to, t, 0.4, 'lowpass', 1900, 0.7, 1.3);
@@ -353,6 +353,29 @@ export function take(kind) {
     if (kind === 'key') { for (let i = 0; i < 6; i++) { puff(out.effects, t + i * between(0.04, 0.07), 0.05, 'bandpass', between(3800, 6200), 11, 0.6); tone(out.effects, t + i * 0.055, 0.12, between(2400, 3900), 2300, 0.05); } return; }
     if (kind === 'book' || kind === 'map') for (let i = 0; i < 5; i++) puff(out.effects, t + i * 0.07, 0.09, 'bandpass', between(2400, 4600), 1.3, 0.22); // paper
     if (kind === 'map') return;
+    if (kind === 'spare') { for (const w of [0, 0.07, 0.19]) { tone(out.effects, t + w, 0.07, between(900, 1300), 700, 0.35); puff(out.effects, t + w, 0.03, 'bandpass', 3400, 5, 0.6); } return; }
+    if (kind === 'inhaler') { puff(out.effects, t + 0.02, 0.05, 'bandpass', 2100, 4, 0.5); tone(out.effects, t + 0.02, 0.06, 700, 320, 0.3); return; }
+    if (kind === 'breath') { // a press, the cloud, and one deep breath in and out
+        puff(out.effects, t, 0.03, 'bandpass', 1900, 4, 0.9);
+        puff(out.effects, t + 0.03, 0.42, 'highpass', 3600, 0.7, 0.55, 2400);
+        for (const [w, long, from, to, gain] of [[0.12, 1.1, 700, 2300, 0.4], [1.35, 0.9, 1500, 500, 0.24]]) {
+            const volume = node('Gain', { gain: 0 }, out.effects);
+            const mouth = node('BiquadFilter', { type: 'bandpass', frequency: from, Q: 1.3 }, volume);
+            volume.gain.setValueCurveAtTime(Float32Array.from({ length: 24 }, (_, i) => gain * Math.sin(Math.PI * i / 23) ** 0.8), t + w, long);
+            mouth.frequency.setValueAtTime(from, t + w);
+            mouth.frequency.exponentialRampToValueAtTime(to, t + w + long);
+            const air = node('BufferSource', { buffer: noise, loop: true }, mouth);
+            air.start(t + w, Math.random() * 3);
+            air.stop(t + w + long);
+        }
+        return;
+    }
+    if (kind === 'insert') { // the lid, two batteries, the lid
+        for (let i = 0; i < 4; i++) puff(out.effects, t + i * 0.07, 0.05, 'bandpass', 2600 + i * 260, 6, 0.35);
+        for (const w of [0.42, 0.6]) { tone(out.effects, t + w, 0.09, 330, 150, 0.6); puff(out.effects, t + w, 0.03, 'bandpass', 2200, 4, 0.7); }
+        puff(out.effects, t + 0.84, 0.03, 'bandpass', 3000, 4, 0.9);
+        return;
+    }
     if (kind === 'book') { // and a voice under the floor
         const to = node('Gain', { gain: 0.7 }, out.effects, out.echo);
         for (const [f, k] of [[110, 0.5], [116.5, 0.45], [164.8, 0.3], [233, 0.22]]) tone(to, t + 0.2, 3.4, f, f * 0.94, k * 0.5, 'sawtooth', 0.7);
@@ -360,6 +383,112 @@ export function take(kind) {
     else if (kind === 'medkit') { puff(out.effects, t + 0.12, 0.05, 'bandpass', 2300, 3, 0.7); puff(out.effects, t + 0.26, 0.24, 'bandpass', 3100, 0.8, 0.22, 1300); }
     else if (kind === 'locker') { tone(out.effects, t, 0.7, 210, 330, 0.09, 'sawtooth', 0.1); tone(out.effects, t + 0.55, 0.3, 140, 52, 0.7); puff(out.effects, t + 0.55, 0.16, 'bandpass', 700, 1, 0.6); }
     else puff(out.effects, t, 0.02, 'bandpass', 3000, 4, 0.8); // the switch of the flashlight
+}
+/* When a child gets you, it is like an old video. What is on the tape goes through its deck: few highs, too loud, and a motor that does not run evenly. */
+let deck = null;
+export const taped = () => deck ?? out?.effects;
+const hard = (k) => Float32Array.from({ length: 257 }, (_, i) => Math.tanh((i / 128 - 1) * k));
+export function tape(what, long = 4) {
+    if (!ready()) return;
+    const t = now();
+    const clunk = (at, k = 1) => { tone(out.effects, at, 0.07, 170 * k, 52, 1.2); puff(out.effects, at, 0.03, 'bandpass', 2300 * k, 2, 1.1); puff(out.effects, at + 0.012, 0.05, 'lowpass', 700, 1, 0.9); };
+    const buzz = (at, far, gain) => { puff(deck ?? out.effects, at, far, 'bandpass', 3400, 0.4, gain); puff(deck ?? out.effects, at, far, 'highpass', 6500, 0.5, gain * 0.6); tone(deck ?? out.effects, at, far, 119, 121, gain * 0.35, 'sawtooth', 0.004); };
+    if (what === 'in') { // somebody presses play
+        deck = node('Delay', { delayTime: 0.02 }, node('BiquadFilter', { type: 'highpass', frequency: 85 }, node('BiquadFilter', { type: 'lowpass', frequency: 7200, Q: 0.6 }, node('WaveShaper', { curve: hard(1.7) }, node('Gain', { gain: 1.05 }, out.effects, node('Gain', { gain: 0.35 }, out.echo))))));
+        for (const [f, gain] of [[0.8, 0.0042], [5.7, 0.0011], [12.4, 0.0004]]) { const wow = node('Oscillator', { frequency: f }, node('Gain', { gain }, deck.delayTime)); wow.start(t); wow.stop(t + long + 3); }
+        clunk(t); clunk(t + 0.075, 0.7);
+        buzz(t + 0.02, 0.32, 0.9);
+        const hiss = node('Gain', { gain: 0 }, out.effects);
+        hiss.gain.setValueAtTime(0.0001, t); hiss.gain.linearRampToValueAtTime(0.085, t + 0.2); hiss.gain.setValueAtTime(0.085, t + long - 0.1); hiss.gain.linearRampToValueAtTime(0, t + long);
+        const air = node('BufferSource', { buffer: noise, loop: true }, node('BiquadFilter', { type: 'highpass', frequency: 3900 }, hiss));
+        const hum = node('Oscillator', { type: 'sawtooth', frequency: 60 }, node('BiquadFilter', { type: 'lowpass', frequency: 260 }, node('Gain', { gain: 1.3 }, hiss)));
+        const motor = node('Oscillator', { type: 'triangle' }, node('Gain', { gain: 0.5 }, hiss));
+        motor.frequency.setValueAtTime(40, t); motor.frequency.exponentialRampToValueAtTime(236, t + 0.35);
+        for (const one of [air, hum, motor]) { one.start(t); one.stop(t + long); }
+        for (let at = 0.3; at < long; at += between(0.04, 0.3)) puff(out.effects, t + at, 0.008, 'highpass', between(1500, 5000), 1, between(0.1, 0.4)); // dust
+    }
+    if (what === 'snow') buzz(t, long, 1.1);
+    if (what === 'out') { // it stops, and everything sinks
+        for (const [f, gain] of [[620, 0.3], [415, 0.35], [208, 0.4]]) tone(deck ?? out.effects, t, 0.42, f, f / 14, gain, 'sawtooth', 0.01);
+        buzz(t, 0.24, 1.2); clunk(t + 0.3, 0.8);
+        deck = null;
+    }
+}
+/* One plate of the face cracks out of its place. steel: it is the doll. */
+export function plate(steel, gain = 1) {
+    if (!ready()) return;
+    const t = now();
+    const to = node('Gain', { gain: 1.2 * gain }, taped(), node('Gain', { gain: 0.35 }, out.echo));
+    const k = between(0.85, 1.2);
+    if (steel) for (const [f, g, far] of [[1730, 0.4, 0.22], [2590, 0.3, 0.17], [4130, 0.22, 0.1], [610, 0.5, 0.12]]) tone(to, t, far, f * k, f * k * 0.985, g, 'sine', 0.001);
+    else for (let i = 0; i < 4; i++) { const at = t + i * between(0.008, 0.02); puff(to, at, 0.016, 'bandpass', between(1100, 3000), 3.5, between(1, 2)); tone(to, at, 0.028, between(320, 560), 120, 0.6); }
+    tone(to, t, 0.08, 190 * k, 60, 1.1);
+    puff(to, t, 0.02, 'highpass', 2600, 1, 1.1);
+    puff(to, t + 0.02, 0.15, 'bandpass', 520 * k, 4, 0.9, 1700); // wet
+    const motor = tone(node('BiquadFilter', { type: 'bandpass', frequency: 1500, Q: 1.4 }, to), t + 0.015, 0.16, 210 * k, 700 * k, steel ? 0.55 : 0.25, 'sawtooth', 0.02); // a small motor
+    motor.frequency.setValueAtTime(700 * k, t + 0.14);
+}
+/* And then all of it flies open */
+export function spread(steel) {
+    if (!ready()) return;
+    const t = now();
+    const to = node('Gain', { gain: 1.25 }, taped(), node('Gain', { gain: 0.5 }, out.echo));
+    tone(to, t, 0.7, 96, 24, 1.6);
+    puff(to, t, 0.12, 'lowpass', 1600, 0.8, 1.6);
+    puff(to, t, 0.34, 'bandpass', 650, 1.6, 2.1, 5200); // it tears
+    puff(to, t + 0.05, 0.42, 'bandpass', 2800, 1.2, 1.3, 420);
+    puff(to, t + 0.02, 0.7, 'highpass', 4200, 0.7, 0.5); // air
+    for (let i = 0; i < 8; i++) {
+        const at = t + 0.015 + i * 0.021 + between(0, 0.012);
+        if (steel) for (const f of [1480, 2310, 3720]) tone(to, at, between(0.12, 0.4), f * between(0.8, 1.25), f, 0.26, 'sine', 0.001);
+        puff(to, at, 0.024, 'bandpass', between(900, 3200), 3, 1.6);
+        tone(to, at, 0.05, between(240, 420), 70, 0.7);
+    }
+    for (let i = 0; i < 9; i++) puff(to, t + 0.2 + i * between(0.05, 0.13), between(0.05, 0.12), 'bandpass', between(320, 900), 5, between(0.4, 0.9), between(900, 2100)); // slime
+    // What screams there has no throat of a child
+    const throat = node('WaveShaper', { curve: hard(7) }, node('BiquadFilter', { type: 'bandpass', frequency: 980, Q: 0.8 }, node('Gain', { gain: 0.8 }, to)));
+    for (const [f, end, gain] of [[88, 61, 0.8], [93, 58, 0.7], [181, 117, 0.5], [534, 380, 0.35], [811, 560, 0.3]]) {
+        const one = tone(throat, t, 1.7, f, end, gain, 'sawtooth', 0.03);
+        for (const [speed, far] of [[31, 0.16], [6.1, 0.09]]) { const shake = node('Oscillator', { type: 'square', frequency: speed }, node('Gain', { gain: f * far }, one.frequency)); shake.start(t); shake.stop(t + 1.75); }
+    }
+    puff(throat, t, 1.6, 'bandpass', 1900, 0.8, 0.9, 900);
+    if (steel) for (let i = 0; i < 26; i++) tone(to, t + 0.3 + i * between(0.03, 0.06), 0.03, between(1900, 4400), 1700, 0.24, 'square', 0.001); // it rattles
+    else for (let i = 0; i < 30; i++) puff(to, t + 0.3 + i * between(0.025, 0.05), 0.012, 'bandpass', between(2300, 3600), 7, 1.3); // teeth
+}
+/* A bone in a neck that snaps to the side */
+export function snap(steel, gain = 1) {
+    if (!ready()) return;
+    const [t, k] = [now(), between(0.8, 1.3)];
+    const to = node('Gain', { gain }, taped());
+    puff(to, t, 0.014, 'bandpass', 1900 * k, 4, 1.8);
+    puff(to, t + between(0.012, 0.03), 0.02, 'bandpass', 1050 * k, 4, 1.5);
+    tone(to, t, 0.03, 430 * k, 130, 0.6);
+    if (steel) tone(to, t, 0.12, 2900 * k, 2850 * k, 0.25, 'sine', 0.001);
+    puff(to, t, 0.05, 'bandpass', 5200, 2, 0.35, 2100);
+}
+/* The three children. what: sob, pop (the balloon), patter (bare feet, or the hard ones of the doll), shift (the face falls away), gone */
+export function child(what, at, behind, hard) {
+    if (!ready()) return;
+    const t = now();
+    const s = at ? spot(at, { behind: behind ? 0.35 : 0, near: what === 'pop' ? 6 : 3.2, fade: 1, wet: 0.7 }) : { in: node('Gain', { gain: 1.1 }, out.effects, node('Gain', { gain: 0.4 }, out.echo)), end: () => {} };
+    if (what === 'sob') { // three short breaths in, and one long one out that has a voice
+        const nose = node('BiquadFilter', { type: 'bandpass', frequency: 1050, Q: 1.8 }, s.in);
+        for (let i = 0; i < 3; i++) { puff(nose, t + i * 0.19, 0.12, 'bandpass', 1900, 1.2, 0.8, 2600); tone(nose, t + i * 0.19, 0.1, 520 + i * 30, 640 + i * 30, 0.16, 'triangle', 0.03); }
+        const cry = tone(nose, t + 0.66, 1.05, 560, 370, 0.9, 'sawtooth', 0.16);
+        const shake = node('Oscillator', { frequency: 6.5 }, node('Gain', { gain: 22 }, cry.frequency));
+        shake.start(t + 0.66); shake.stop(t + 1.8);
+        puff(nose, t + 0.66, 0.9, 'bandpass', 1500, 1, 0.35, 900);
+    }
+    if (what === 'pop') { puff(s.in, t, 0.035, 'highpass', 900, 0.7, 3.2); puff(s.in, t, 0.16, 'bandpass', 1300, 0.7, 2.2, 260); tone(s.in, t, 0.09, 420, 60, 1.8); for (let i = 0; i < 6; i++) puff(s.in, t + 0.05 + i * between(0.02, 0.05), 0.03, 'bandpass', between(1500, 3800), 3, 0.4); }
+    if (what === 'patter') { const k = between(0.9, 1.15); if (hard) { tone(s.in, t, 0.035, 1500 * k, 900, 0.5); puff(s.in, t, 0.02, 'bandpass', 3300 * k, 5, 0.9); tone(s.in, t, 0.06, 260 * k, 120, 0.4); } else { tone(s.in, t, 0.07, 190 * k, 80, 0.6); puff(s.in, t, 0.045, 'lowpass', 1700, 1, 0.7); } }
+    if (what === 'shift') { // skin that tears and burns, and something big that breathes in
+        for (let i = 0; i < 12; i++) puff(s.in, t + i * between(0.018, 0.034), 0.03, 'bandpass', between(700, 3600), 3, between(0.7, 1.7));
+        puff(s.in, t, 0.55, 'bandpass', 700, 1.2, 1.2, 4200);
+        const chest = node('WaveShaper', { curve: Float32Array.from({ length: 257 }, (_, i) => Math.tanh((i / 128 - 1) * 6)) }, node('BiquadFilter', { type: 'lowpass', frequency: 900, Q: 1.5 }, s.in));
+        for (const f of [58, 61.5, 87]) { const one = tone(chest, t, 0.7, f, f * 1.9, 0.6, 'sawtooth', 0.2); const shake = node('Oscillator', { frequency: 27 }, node('Gain', { gain: 14 }, one.frequency)); shake.start(t); shake.stop(t + 0.75); }
+    }
+    if (what === 'gone') { puff(s.in, t, 1.1, 'bandpass', 2400, 1, 0.5, 260); tone(s.in, t, 1.2, 300, 90, 0.18, 'triangle', 0.2); }
+    s.end(5);
 }
 /* The doors in the maze. how: opens, shuts, thud, locked, unlock, knocks (she is behind it), bursts (she comes through) */
 export function hinge(at, how, behind) {
@@ -377,6 +506,40 @@ export function hinge(at, how, behind) {
     if (how === 'knocks') { for (const w of [0, 0.19, 0.33]) blow(t + w * between(0.9, 1.15), between(0.7, 1.1)); for (let i = 0; i < 8; i++) puff(s.in, t + 0.1 + i * 0.05, 0.05, 'bandpass', between(2600, 4800), 7, 0.35); } // and her nails
     if (how === 'bursts') { blow(t, 1.6); puff(s.in, t, 0.4, 'bandpass', 1500, 0.8, 0.9, 500); blow(t + 0.16, 0.9); creak(t + 0.05, 240, 130, 0.5, 0.6); }
     s.end(5);
+}
+/* what: load, click, shot, hit (it is in her), wall */
+export function gun(what, at) {
+    if (!ready()) return;
+    const t = now();
+    const s = at ? spot(at, { near: 4, wet: 0.7 }) : { in: node('Gain', { gain: 0.9 }, out.effects, node('Gain', { gain: 0.3 }, out.echo)), end: () => {} };
+    const click = (from, f, gain) => { puff(s.in, from, 0.025, 'bandpass', f, 6, gain); tone(s.in, from, 0.05, f * 0.16, f * 0.08, gain * 0.5); };
+    if (what === 'load') { click(t + 0.12, 1500, 0.9); for (const w of [0.42, 0.72]) { click(t + w, 3300, 0.6); puff(s.in, t + w + 0.03, 0.08, 'bandpass', 1200, 3, 0.35, 700); } click(t + 1.12, 1900, 0.9); click(t + 1.22, 1250, 1.1); puff(s.in, t + 1.3, 0.22, 'highpass', 3800, 0.8, 0.2); }
+    if (what === 'click') click(t, 2300, 0.6);
+    if (what === 'shot') { puff(s.in, t, 0.16, 'bandpass', 1700, 0.7, 1.5, 420); puff(s.in, t, 0.05, 'highpass', 3200, 0.8, 0.8); tone(s.in, t, 0.12, 210, 60, 1); puff(s.in, t + 0.05, 0.3, 'highpass', 5200, 0.7, 0.14); }
+    if (what === 'wall') { click(t, 3900, 0.8); tone(s.in, t, 0.16, 1900, 1500, 0.12); }
+    if (what === 'hit') { // her breath stops, and she falls
+        tone(s.in, t, 0.14, 190, 60, 1);
+        const throat = node('BiquadFilter', { type: 'bandpass', frequency: 1100, Q: 1.5 }, s.in);
+        tone(throat, t + 0.04, 0.9, 780, 130, 0.9, 'sawtooth', 0.03);
+        tone(throat, t + 0.04, 0.9, 823, 120, 0.7, 'sawtooth', 0.03);
+        puff(s.in, t + 0.1, 0.8, 'bandpass', 1500, 1.5, 0.5, 300);
+        for (const w of [0.38, 0.5]) { tone(s.in, t + w, 0.26, 112, 38, 1.1); puff(s.in, t + w, 0.12, 'lowpass', 800, 1, 0.9); }
+    }
+    s.end(4);
+}
+/* what: crouch (this is your warning), leap, land */
+export function pounce(what, at, behind) {
+    if (!ready()) return;
+    const t = now();
+    const s = spot(at, { behind: behind ? 0.35 : 0, near: 5, fade: 1, wet: 0.9 });
+    if (what === 'crouch') {
+        for (let i = 0; i < 6; i++) { puff(s.in, t + i * 0.05, 0.02, 'bandpass', between(1000, 2600), 3, 1.1); tone(s.in, t + i * 0.05, 0.03, between(280, 460), 120, 0.4); }
+        const rough = node('WaveShaper', { curve: Float32Array.from({ length: 257 }, (_, i) => Math.tanh((i / 128 - 1) * 5)) }, node('BiquadFilter', { type: 'bandpass', frequency: 1700, Q: 0.8 }, node('Gain', { gain: 0.6 }, s.in)));
+        for (const f of [310, 331]) tone(rough, t + 0.05, 0.5, f, f * 2.9, 0.5, 'sawtooth', 0.2); // it goes up and up
+    }
+    if (what === 'leap') { puff(s.in, t, 0.7, 'bandpass', 500, 0.9, 1, 2100); tone(s.in, t, 0.2, 140, 50, 1); }
+    if (what === 'land') { for (const w of [0, 0.05, 0.11]) { tone(s.in, t + w, 0.3, 120, 36, 1.2); puff(s.in, t + w, 0.14, 'lowpass', 900, 1, 1.1); } for (let i = 0; i < 7; i++) puff(s.in, t + 0.03 + i * 0.025, 0.03, 'bandpass', between(3000, 5200), 6, 0.6); }
+    s.end(4);
 }
 export function shut(at) { // a heavy door that does not open, or does
     if (!ready()) return;

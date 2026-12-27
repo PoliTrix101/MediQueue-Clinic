@@ -162,6 +162,50 @@ const FRAGMENT = `#version 300 es
             vec4 a = cloud(uv, 3.), b = cloud(uv, 12.); vec2 q = abs(uv - vec2(0, .029)); paint = vec3(.31, .295, .24) * (.6 + .6 * a.r);
             if (min(q.x, q.y) < .0046 && max(q.x, q.y) < .0145) paint = vec3(.17, .006, .005);
             paint = mix(paint, vec3(.12, .09, .05), smoothstep(.48, .62, a.g) * .7); float gore = smoothstep(.5, .57, b.r * .3 + a.r * .5 + uv.x * 2. + .06); paint = mix(paint, vec3(.065, .003, .002), gore * .95); gloss = .03 + .5 * gore; h = b.r * .0016;
+        } else if (made == ${M.child}) { // pale, cold, with thin veins
+            vec4 a = cloud(uv, 3.2), b = cloud(uv, 11.), f = cloud(uv, 46.); paint = tint * (.8 + .34 * a.r) * (.92 + .16 * f.r);
+            paint = mix(paint, paint * vec3(.5, .55, .78), smoothstep(.026, 0., abs(a.a - .5)) * .5 + smoothstep(.02, 0., abs(b.a - .5)) * .16); paint = mix(paint, paint * vec3(.52, .46, .52), smoothstep(.5, .68, a.g) * .5);
+            h = f.r * .0002 + b.r * .0005; gloss = .11 + .06 * f.r; hard = 22.; flesh = .75;
+        } else if (made == ${M.gown} || made == ${M.stripes}) {
+            vec4 a = cloud(uv, 1.7), b = cloud(uv, 7.); paint = tint * (.55 + .62 * a.r) * (.84 + .32 * cloud(uv, 40.).b);
+            if (made == ${M.stripes}) paint = mix(paint, paint * vec3(.2, .26, .42), smoothstep(.27, .21, abs(fract(uv.x * 26.) - .5)));
+            paint = mix(paint, paint * vec3(.5, .39, .27), smoothstep(.44, .66, b.g * .5 + a.g * .5) * .85); h = cloud(uv * vec2(1., .3), 4.).r * .009 + b.r * .001; gloss = .02; hard = 20.;
+        } else if (made == ${M.china}) {
+            vec4 a = cloud(uv, 2.4), b = cloud(uv, 8.); float crack = smoothstep(.009, .002, abs(a.a - .5)) * smoothstep(.42, .56, a.g) + smoothstep(.012, .003, abs(b.a - .5)) * smoothstep(.54, .66, a.r) * .8;
+            paint = tint * (.86 + .2 * a.r); paint = mix(paint, paint * vec3(.62, .52, .4), smoothstep(.5, .7, b.g) * .45); paint *= 1. - .92 * min(crack, 1.); h = -crack * .0008; gloss = .85 * (1. - crack); hard = 90.;
+        } else if (made == ${M.rot} || made == ${M.wax}) { // the faces of the children. uv: metres. tint is no colour here: how pale, how sore, and how torn
+            float pale = sqrt(tint.r), sore = sqrt(tint.g), rip = sqrt(tint.b); bool wet = made == ${M.rot}; vec3 skin = wet ? vec3(.225, .245, .262) : vec3(.29, .262, .2);
+            vec4 a = cloud(uv, 4.4), b = cloud(uv, 13.), c = cloud(uv + .37, 1.9), f = cloud(uv, 52.), w = cloud(uv * vec2(1., .3), 21.);
+            float old = smoothstep(.4, .64, c.r); paint = skin * pale * (.5 + .92 * a.r) * (.78 + .44 * f.r);
+            paint = mix(paint, skin * pale * vec3(.42, .46, .3), old * .75); paint = mix(paint, vec3(.06, .026, .05), smoothstep(.47, .66, a.g) * .7);
+            float vein = smoothstep(.024, .002, abs(a.a - .5)) * .8 + smoothstep(.03, 0., abs(b.a - .5)) * .4 * old; paint = mix(paint, vec3(.03, .016, .042), vein * .85);
+            paint *= 1. - .5 * smoothstep(.52, .7, w.g);
+            float s = sore + (a.r - .5) * .55 + (b.g - .5) * .3; paint = mix(paint, mix(vec3(.1, .016, .02), vec3(.004, .002, .003), smoothstep(.42, .85, s)), smoothstep(.1, .5, s) * step(.02, sore));
+            float t = a.r * .42 + b.r * .42 + f.r * .16 + rip * .32 - .69, raw = smoothstep(0., .018, t), rim = smoothstep(-.045, 0., t) * (1. - raw);
+            paint = mix(paint, vec3(.016, .008, .009), rim * .85); paint = mix(paint, mix(vec3(.2, .017, .012), vec3(.03, .003, .004), smoothstep(.36, .62, b.g)) * (.6 + .8 * f.r), raw);
+            h = f.r * .0004 + b.r * .001 + w.r * .0013 + rim * .0008 - raw * .0022 - vein * .0003; gloss = (wet ? .24 : .13) + .14 * f.r + raw * .8 + .3 * min(sore, 1.); hard = mix(26., 80., raw); flesh = .5 * (1. - raw);
+        } else if (made == ${M.dead}) {
+            float r = length(uv), turn = atan(uv.y, uv.x); vec4 a = cloud(uv, .16); paint = mix(vec3(.27, .255, .235), vec3(.16, .05, .045), smoothstep(.45, 1., r) * .8 + smoothstep(.06, 0., abs(a.a - .5)) * smoothstep(.35, .8, r) * .7) * tint;
+            float iris = smoothstep(.5, .45, r); paint = mix(paint, mix(vec3(.2, .23, .24), vec3(.1, .12, .13), smoothstep(.2, .45, r)) * (.6 + .8 * cloud(vec2(turn * .35, r * .12), 1.3).r) * tint, iris); paint = mix(paint, vec3(.001), smoothstep(.13, .1, r)); paint *= smoothstep(.62, .1, uv.y); gloss = 2.2; hard = 260.; crease = 1.;
+        } else if (made == ${M.human}) { // a real eye in a child. uv: from the middle of the iris. tint: its colour. No two eyes move together.
+            float now = floor(time * 1.9 + tint.g * 90.); vec2 g = uv + (vec2(hash(vec2(now, tint.r * 9.)), hash(vec2(now, tint.b * 9. + 3.))) - .5) * .13; float r = length(g), out_ = length(uv); vec4 a = cloud(uv, .16), b = cloud(uv, .42);
+            paint = mix(vec3(.31, .285, .235), vec3(.15, .035, .03), smoothstep(.5, 1., out_ + (a.r - .5) * .5) * .85); paint = mix(paint, vec3(.2, .02, .016), (smoothstep(.06, 0., abs(a.a - .5)) * .9 + smoothstep(.045, 0., abs(b.a - .5)) * .5) * smoothstep(.38, .75, r));
+            float thread = cloud(g / max(r, .01) * .5 + r * .04, 1.3).r; vec3 ring = tint * (.3 + 1.8 * thread) * mix(1.7, .8, smoothstep(.14, .3, r)) * (1. - .88 * smoothstep(.3, .385, r));
+            paint = mix(paint, ring, smoothstep(.405, .38, r)); paint = mix(paint, vec3(.0012), smoothstep(.118, .1, r)); paint *= (.18 + .82 * smoothstep(.6, .1, uv.y)) * shade; gloss = .8; hard = 320.; crease = 1.;
+        } else if (made == ${M.enamel}) { // uv.y: from the edge of the tooth to the gum
+            paint = mix(vec3(.34, .32, .27), vec3(.19, .15, .1), smoothstep(.3, .9, uv.y)) * tint * (.5 + .85 * cloud(uv, .3).r); vec4 a = cloud(uv * vec2(1., .16), .9);
+            paint = mix(paint, vec3(.035, .02, .01), smoothstep(.5, .64, a.g) * .85); paint = mix(paint, vec3(.12, .009, .007), smoothstep(.62, 1.05, uv.y + (a.r - .5) * .9) * .9); gloss = .9; hard = 110.;
+        } else if (made == ${M.meat}) { // what is under a face. uv: metres, with the fibres along y. No colour: how much film is on it, how old its blood is, and how much fat a cut shows
+            float film = sqrt(tint.r), old = sqrt(tint.g), fat = sqrt(tint.b); vec4 a = cloud(uv, 6.), b = cloud(uv, 19.), t = cloud(uv * vec2(1., .13), 36.), f = cloud(uv, 64.); float cord = smoothstep(.34, .66, t.r);
+            paint = mix(vec3(.06, .004, .005), vec3(.3, .03, .022), cord) * (.5 + 1. * a.r); paint = mix(paint, vec3(.29, .15, .12) * (.7 + .6 * f.r), smoothstep(.5, .66, t.g * .55 + b.r * .45 + film * .2 - .12) * (.3 + .55 * film));
+            float vein = min(smoothstep(.024, .003, abs(a.a - .5)) + .6 * smoothstep(.03, 0., abs(b.a - .5)), 1.); paint = mix(paint, vec3(.018, .004, .026), vein * .85);
+            paint = mix(paint, vec3(.007, .0012, .0018), smoothstep(.5, .64, b.g * .5 + a.g * .5 + old * .16 - .07) * .92); paint = mix(paint, mix(vec3(.36, .27, .12), vec3(.2, .03, .02), smoothstep(.44, .6, b.b)) * (.6 + .7 * f.r), fat * .9);
+            h = cord * .0007 + b.r * .0006 + vein * .0005 + fat * f.g * .0004; gloss = .34 + .3 * b.b; hard = 46.; flesh = .55; paint *= shade;
+        } else if (made == ${M.steel}) { vec4 a = cloud(uv, 9.), f = cloud(uv, 50.); float rust = smoothstep(.46, .64, a.r * .6 + f.r * .4); paint = mix(tint * (.5 + .3 * f.g), vec3(.085, .03, .012), rust * .9); paint = mix(paint, vec3(.05, .002, .002), smoothstep(.54, .62, a.g) * .9); h = rust * f.r * .0006; gloss = mix(1.1, .1, rust); hard = 60.;
+        } else if (made == ${M.black}) { paint = tint; gloss = tint.r < .0009 ? 1.2 : .05; hard = 220.;
+        } else if (made == ${M.plush}) { vec4 b = cloud(uv, 16.); paint = tint * (.35 + 1.1 * b.r) * (.7 + .6 * cloud(uv, 3.).r); h = b.r * .004; gloss = .02;
+        } else if (made == ${M.spark}) { shine += tint * 1.6;
+        } else if (made == ${M.rubber}) { paint = tint * (.7 + .5 * (1. - max(dot(n, see), 0.))); gloss = 1.5; hard = 130.; flesh = .6;
         } else { paint = vec3(.006, .0055, .0055); gloss = .12; } // her scalp
         paint *= mix(.18, 1., crease); gloss *= crease;
         #else
@@ -244,7 +288,8 @@ const DUST = { vertex: `#version 300 es
 const POST = { vertex: `#version 300 es
     layout(location = 0) in vec2 at; out vec2 here; void main() { here = at; gl_Position = vec4(at, 0, 1); }`, fragment: `#version 300 es
     precision highp float; in vec2 here; out vec4 colour;
-    uniform sampler2D scene, deep, noise; uniform vec3 eye, ahead, right, up; uniform float time, fear, hurt, dark, light, calm, beat, tear, gore; uniform int steps; ${TORCH}
+    uniform sampler2D scene, deep, noise; uniform vec3 eye, ahead, right, up; uniform float time, fear, hurt, dark, light, calm, beat, tear, gore, tape, snow; uniform int steps; ${TORCH}
+    float dice(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
     float far_(vec2 at) { float z = texture(deep, at).r * 2. - 1.; return 2. * ${NEAR} * ${FAR}. / (${FAR}. + ${NEAR} - z * (${FAR}. - ${NEAR})); }
     vec3 tone(vec3 x) { x *= light; return clamp((x * (2.51 * x + .03)) / (x * (2.43 * x + .59) + .14), 0., 1.); }
     void main() {
@@ -252,6 +297,13 @@ const POST = { vertex: `#version 300 es
         at += strong * .010 * vec2(sin(at.y * 9. + time * 1.7) + sin(at.y * 23. - time * 2.3) * .4, cos(at.x * 8. + time * 1.3));
         at = (at - .5) * (1. - strong * .05 * (1. + .5 * sin(time * .9)) * r2 - .016 * beat * calm) + .5;
         if (tear > 0.) { float row = floor(at.y * 26. + time * 9.); float some = fract(sin(row * 91.7 + floor(time * 17.)) * 4375.5); at.x += (some > 1. - tear * .5 ? some - .6 : 0.) * .16 * tear; }
+        // An old video tape. band: where the head loses the track. It wanders up through the picture. foot: the torn lines at the lower edge.
+        float row = floor(gl_FragCoord.y / 2.), frame = floor(time * 25.), band = 0., foot = 0.;
+        if (tape > 0.) {
+            band = smoothstep(.085, 0., abs(fract(here.y * .5 - time * .37) - .5)) + smoothstep(.02, 0., abs(fract(here.y * .5 + time * .83) - .5)) * .7; foot = smoothstep(.06, .015, at.y);
+            float jump = step(.93, dice(vec2(frame, 3.))) * tape; at.y = fract(at.y + jump * (dice(vec2(frame, 7.)) - .5) * .12);
+            at.x += tape * ((dice(vec2(row, frame)) - .5) * .0034 + sin(at.y * 6. + time * 2.3) * .0018 + band * (dice(vec2(floor(row / 3.), frame)) - .32) * .075 + foot * (.05 + .06 * dice(vec2(row, frame + 9.))));
+        }
         float apart = (.0009 + .0065 * strong + .012 * tear + .004 * hurt) * (.3 + r2); vec2 off = p * apart;
         vec3 seen = vec3(texture(scene, at + off).r, texture(scene, at).g, texture(scene, at - off).b);
         vec3 soft = vec3(0); for (int i = 0; i < 6; i++) { float a = float(i) * 1.047; soft += max(texture(scene, at + vec2(cos(a), sin(a) * 1.7) * .012).rgb - .5, 0.); }
@@ -275,8 +327,21 @@ const POST = { vertex: `#version 300 es
             float shine = textureLod(noise, q * .8 + wet * .4, 0.).r;
             seen = mix(seen, vec3(.075, .0015, .0015) * (1.25 - 1.05 * smoothstep(.0, .13, wet) + .8 * smoothstep(.62, .8, shine)), smoothstep(0., .03, wet) * .95);
         }
+        if (tape > 0.) { // its colours are blurred and run to the right, and every edge has a ghost
+            vec3 run = vec3(0); for (int i = 0; i < 6; i++) run += tone(texture(scene, at - vec2(.0025 + float(i) * .0034, 0)).rgb) / 6.;
+            const vec3 grey_ = vec3(.3, .59, .11); float edge = dot(seen - tone(texture(scene, at - vec2(.005, 0)).rgb), grey_);
+            seen = mix(seen, max(vec3(dot(seen, grey_)) + (run - dot(run, grey_)) * vec3(1.5, 1.2, 1.35) + edge * .3, 0.), tape);
+        }
         seen = pow(max(seen, 0.), vec3(.4545)); seen += (grain - .5) * (.05 + .07 * strong);
-        colour = vec4(seen * (1. - dark), 1);
+        seen *= 1. - dark;
+        if (tape + snow > 0.) {
+            vec2 dots = vec2(floor(gl_FragCoord.x / 2.), row); float n = dice(dots + frame * 1.7), long_ = dice(vec2(floor(gl_FragCoord.x / 70. + dice(vec2(row, frame)) * 9.), row + frame * 3.));
+            seen = mix(seen, seen * .84 + vec3(.05, .055, .066), tape * .8); seen *= 1. - tape * .2 * mod(row, 2.);
+            seen += tape * (n - .5) * .1; seen = mix(seen, vec3(.78, .8, .84) * n, min(tape * (band * .55 * step(.38, long_) + foot * .75), 1.));
+            seen = mix(seen, vec3(.86), tape * step(.9965 - .012 * band, long_) * (.5 + .5 * n)); // lines where the tape has lost its skin
+            seen = mix(seen, vec3(.72, .75, .8) * (n * .75 + .35 * long_) * (.75 + .25 * sin(here.y * 5. - time * 31.)), snow);
+        }
+        colour = vec4(seen, 1);
     }` };
 
 /* Matrices are lists of 16, column after column */
@@ -290,7 +355,7 @@ function camera(eye, ahead, right, up, wide, high, near, far) {
     return m;
 }
 /* Something that points somewhere */
-export const aimed = (at, to) => { const w = to.map((v) => v / Math.hypot(...to)); const [r, u] = aim(w); return new Float32Array([...r.map((v) => -v), 0, ...u, 0, ...w, 0, ...at, 1]); };
+export const aimed = (at, to, size = 1) => { const w = to.map((v) => v / Math.hypot(...to)); const [r, u] = aim(w); return new Float32Array([...r.map((v) => -v * size), 0, ...u.map((v) => v * size), 0, ...w.map((v) => v * size), 0, ...at, 1]); };
 /* Right and up for a direction */
 export function aim(ahead) {
     const long = Math.hypot(ahead[0], ahead[2]) || 1;
@@ -398,10 +463,10 @@ export function makeEngine(canvas) {
         gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.DEPTH_ATTACHMENT, gl.TEXTURE_2D, map, 0);
         shadow = { map, frame, size: how.shadow };
     }
-    function resize() {
-        const scale = Math.min(devicePixelRatio, 1.5) * how.scale * fine;
+    function resize(tape) {
+        const scale = Math.min(Math.min(devicePixelRatio, 1.5) * how.scale * fine, tape ? 500 / canvas.clientHeight : 9); // a video has few lines. That also leaves the time for a face this close.
         const [w, h] = [canvas.clientWidth, canvas.clientHeight].map((pixels) => Math.max(2, Math.round(pixels * scale)));
-        if (target?.w === w && target.h === h && target.level === level) return;
+        if (target?.w === w && target.h === h && target.level === level && target.tape === tape) return;
         if (target) { [target.colour, target.depth].forEach((one) => gl.deleteTexture(one)); [target.frame, target.many].forEach((one) => one && gl.deleteFramebuffer(one)); target.buffers.forEach((one) => gl.deleteRenderbuffer(one)); }
         [canvas.width, canvas.height] = [w, h];
         const format = floats ? gl.RGBA16F : gl.RGBA8;
@@ -413,7 +478,7 @@ export function makeEngine(canvas) {
         gl.bindFramebuffer(gl.FRAMEBUFFER, frame);
         gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, colour, 0);
         gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.DEPTH_ATTACHMENT, gl.TEXTURE_2D, depth, 0);
-        const most = how.smooth ? Math.min(how.smooth, gl.getInternalformatParameter(gl.RENDERBUFFER, format, gl.SAMPLES)[0] ?? 0) : 0;
+        const most = how.smooth && !tape ? Math.min(how.smooth, gl.getInternalformatParameter(gl.RENDERBUFFER, format, gl.SAMPLES)[0] ?? 0) : 0;
         const buffers = [];
         let many = null;
         if (most > 1) {
@@ -427,7 +492,7 @@ export function makeEngine(canvas) {
                 buffers.push(one);
             }
         }
-        target = { w, h, level, colour, depth, frame, many, buffers };
+        target = { w, h, level, tape, colour, depth, frame, many, buffers };
     }
     shadows();
 
@@ -443,15 +508,17 @@ export function makeEngine(canvas) {
             gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false);
             gl.generateMipmap(gl.TEXTURE_2D);
         },
+        get graphics() { return level; },
         set graphics(next) { if (next === level) return; level = next; how = GRAPHICS[next]; fine = 1; shadows(); },
         slower() { if (fine > 0.5) fine *= 0.85; },
+        sharp() { fine = 1; },
         check, // throws when this computer cannot draw it
         lens: () => { const shape = canvas.clientWidth / canvas.clientHeight; const high = shape > 1 ? 0.72 : 0.95; return [high * shape, high]; },
 
-        /* world: eye, ahead, torch { at, way, power }, lamps, hue, things [{ shape, home, light, gone }], nurses [{ shape, bones, jaw, hair, light, gone }],
-           fear, hurt, dark, light, calm, beat, tear, gore, base, zoom, roll */
+        /* world: eye, ahead, torch { at, way, power }, lamps, hue, things [{ shape, home, light, gone }], nurses [{ shape, bones, jaw, hair, hairHome, light, gone }],
+           fear, hurt, dark, light, calm, beat, tear, gore, tape, snow, base, zoom, roll */
         draw(world, time) {
-            resize();
+            resize(world.tape > 0 || world.snow > 0);
             const { eye, ahead, torch } = world;
             const lens = this.lens().map((v) => v * (world.zoom ?? 1));
             let [right, up] = aim(ahead);
@@ -484,19 +551,20 @@ export function makeEngine(canvas) {
                     gl.drawElements(gl.TRIANGLES, shape.count, gl.UNSIGNED_INT, 0);
                 }
                 gl.disable(gl.CULL_FACE);
-                gl.uniformMatrix4fv(at.home, false, IDENTITY);
-                for (const { hair, light, gone = 0 } of world.nurses) if (hair) {
+                for (const { hair, hairHome = IDENTITY, light, gone = 0 } of world.nurses) if (hair) {
+                    gl.uniformMatrix4fv(at.home, false, hairHome);
                     gl.uniform4f(at.own, light, 1, 0, gone);
                     gl.bindVertexArray(hair.vao);
                     gl.drawElements(gl.TRIANGLES, hair.count, gl.UNSIGNED_INT, 0);
                 }
                 if (world.nurses.length) ({ at } = use('nurse'));
                 for (const { shape, bones, jaw, light, gone = 0 } of world.nurses) {
+                    if (!near && gone > 0.5) continue; // too thin for a shadow
                     gl.uniform4f(at.own, light, 1, 0, gone);
                     gl.uniformMatrix4fv(at.bones, false, bones);
                     gl.uniform1f(at.jaw, jaw);
                     const head = [0, 1, 2].map((r) => bones[64 + r] * HEAD[0] + bones[68 + r] * HEAD[1] + bones[72 + r] * HEAD[2] + bones[76 + r] - from[r]);
-                    const body = shape.rough && Math.hypot(...head) > near ? shape.rough : shape;
+                    const body = shape.rough && Math.hypot(...head) > Math.min(near, shape.near ?? near) ? shape.rough : shape;
                     gl.bindVertexArray(body.vao);
                     gl.drawElements(gl.TRIANGLES, body.count, gl.UNSIGNED_INT, 0);
                 }
@@ -587,7 +655,7 @@ export function makeEngine(canvas) {
             gl.uniform3fv(post.ahead, ahead);
             gl.uniform3fv(post.right, right.map((v) => v * lens[0]));
             gl.uniform3fv(post.up, up.map((v) => v * lens[1]));
-            for (const name of ['fear', 'hurt', 'dark', 'light', 'calm', 'beat', 'tear', 'gore']) gl.uniform1f(post[name], world[name] ?? 0);
+            for (const name of ['fear', 'hurt', 'dark', 'light', 'calm', 'beat', 'tear', 'gore', 'tape', 'snow']) gl.uniform1f(post[name], world[name] ?? 0);
             gl.bindVertexArray(screen);
             gl.drawArrays(gl.TRIANGLES, 0, 3);
             for (const unit of [gl.TEXTURE3, gl.TEXTURE4]) { gl.activeTexture(unit); gl.bindTexture(gl.TEXTURE_2D, null); }

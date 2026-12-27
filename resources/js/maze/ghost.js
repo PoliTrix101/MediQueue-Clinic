@@ -1,22 +1,28 @@
 /* What the nurse wants. She wanders through the maze, listens, comes to look, hunts you when she sees you, and searches when she has lost you.
-   A locker is safe when she did not see you go in: she comes, searches for a few seconds, and then goes far away, also in the last hunt. The more books you have, the better she sees and hears, and the faster she is. */
+   A locker is safe when she did not see you go in: she comes, searches for a few seconds, and then goes far away, also in the last hunt. The more books you have, the better she sees and hears, and the faster she is.
+   In the last hunt she can leap at you, far and high, every five seconds. A dart of the tranq gun puts her down for a moment, also in the air. */
 
 import { CELL, WAYS } from './maze.js';
 import * as sound from './audio.js';
 
-/* see and hear: metres. patrol, hunt: metres a second. keeps: seconds she still knows where you went. rest: seconds after she got you.
-   stalk: how often she comes near you on purpose. drain: how fast you lose your mind. */
+/* see and hear: metres. patrol, hunt: metres a second. keeps: seconds she still knows where you went. rest: seconds after she got you. hit: how much of your 100 health she takes. A child takes 60% of it.
+   stalk: how often she comes near you on purpose. drain: how fast you lose your mind. visits: seconds between two visits of the children.
+   kids: what the children want. Seconds to find the girl, seconds of light on her face, how many cells away she is, seconds to stand still for the boy,
+   seconds that the doll runs after you, how fast (metres a second: a little faster than "hunt", but you run 4.1 and must be able to get away), and seconds of one attack of all three in the last chase. */
 export const MODES = {
-    none: { name: 'No Ghost', size: 15, books: 0, medkits: 2, pills: 4, locks: 2, drain: 0.55 },
-    easy: { name: 'Easy', size: 15, books: 7, medkits: 5, pills: 5, locks: 2, drain: 0.7, see: 8, hear: 0.7, patrol: 1.15, hunt: 2.9, keeps: 2.5, rest: 16, hit: 25, stalk: 0.25 },
-    medium: { name: 'Medium', size: 17, books: 8, medkits: 5, pills: 5, locks: 2, drain: 0.9, see: 10, hear: 0.9, patrol: 1.4, hunt: 3.3, keeps: 3.5, rest: 12, hit: 30, stalk: 0.4 },
-    hard: { name: 'Hard', size: 19, books: 9, medkits: 4, pills: 5, locks: 3, drain: 1.05, see: 12, hear: 1.05, patrol: 1.6, hunt: 3.6, keeps: 4.5, rest: 9, hit: 35, stalk: 0.55 },
-    extreme: { name: 'Extreme', size: 21, books: 10, medkits: 4, pills: 4, locks: 3, drain: 1.25, see: 14, hear: 1.2, patrol: 1.9, hunt: 3.95, keeps: 5.5, rest: 7, hit: 40, stalk: 0.7 },
-    nightmare: { name: 'Nightmare', size: 23, books: 15, medkits: 3, pills: 3, locks: 4, drain: 1.8, see: 17, hear: 1.4, patrol: 2.2, hunt: 4.2, keeps: 7, rest: 5, hit: 50, stalk: 0.85 },
+    none: { name: 'No Ghost', size: 15, books: 0, medkits: 2, pills: 4, spares: 4, inhalers: 3, locks: 2, drain: 0.55 },
+    easy: { name: 'Easy', size: 15, books: 7, medkits: 5, pills: 5, spares: 5, inhalers: 5, locks: 2, drain: 0.7, visits: [60, 95], kids: { find: 10, light: 3, away: [2, 3], still: 3, chase: 5, fast: 3.2, wave: 6 }, see: 8, hear: 0.7, patrol: 1.15, hunt: 2.9, keeps: 2.5, rest: 16, hit: 25, stalk: 0.25 },
+    medium: { name: 'Medium', size: 17, books: 8, medkits: 5, pills: 5, spares: 5, inhalers: 5, locks: 2, drain: 0.9, visits: [55, 85], kids: { find: 9.5, light: 3.5, away: [2, 3], still: 3.5, chase: 5.5, fast: 3.55, wave: 6.5 }, see: 10, hear: 0.9, patrol: 1.4, hunt: 3.3, keeps: 3.5, rest: 12, hit: 40, stalk: 0.4 },
+    hard: { name: 'Hard', size: 19, books: 9, medkits: 4, pills: 5, spares: 5, inhalers: 4, locks: 3, drain: 1.05, visits: [48, 75], kids: { find: 9, light: 4, away: [2, 4], still: 4, chase: 6, fast: 3.8, wave: 7 }, see: 12, hear: 1.05, patrol: 1.6, hunt: 3.6, keeps: 4.5, rest: 9, hit: 50, stalk: 0.55 },
+    extreme: { name: 'Extreme', size: 21, books: 10, medkits: 4, pills: 4, spares: 5, inhalers: 4, locks: 3, drain: 1.25, visits: [42, 66], kids: { find: 8.5, light: 4.5, away: [3, 4], still: 5, chase: 7, fast: 3.9, wave: 7.5 }, see: 14, hear: 1.2, patrol: 1.9, hunt: 3.95, keeps: 5.5, rest: 7, hit: 65, stalk: 0.7 },
+    nightmare: { name: 'Nightmare', size: 23, books: 15, medkits: 3, pills: 3, spares: 4, inhalers: 3, locks: 4, drain: 1.8, visits: [36, 58], kids: { find: 8, light: 5, away: [3, 4], still: 6, chase: 8, fast: 3.97, wave: 8 }, see: 17, hear: 1.4, patrol: 2.2, hunt: 4.2, keeps: 7, rest: 5, hit: 80, stalk: 0.85 },
 };
 
+/* The leap. near, far: how far away you must be, in metres. crouch: seconds that warn you. fast: metres a second. high: metres. cool: seconds until the next one. */
+export const LEAP = { near: 3, far: 11, crouch: 0.6, fast: 10.5, high: 1.4, cool: 5 };
+
 export function makeGhost(maze, mode, body) {
-    const her = { body, state: 'away', time: 0, way: [], goal: -1, knows: 0, last: null, wait: 14, angry: 0, final: false, sees: false, far: 99, steps: 99, stare: 0, saw: 99, leaves: false };
+    const her = { body, state: 'away', time: 0, way: [], goal: -1, knows: 0, last: null, wait: 14, angry: 0, final: false, sees: false, far: 99, steps: 99, stare: 0, saw: 99, leaves: false, cool: 0, jump: null };
     let steps = maze.spread(maze.start); // how many cells every cell is away from you
     let mine = -1;
     let think = 0;
@@ -78,6 +84,83 @@ export function makeGhost(maze, mode, body) {
         body.speed = 2.5;
     };
 
+    /* A dart is in her. Returns false when there was nobody to hit. */
+    her.stun = (long) => {
+        if (['away', 'vanish', 'attack'].includes(her.state)) return false;
+        const gone = her.state === 'flee';
+        set('stun');
+        Object.assign(her, { down: long, gone, fall: 0, jump: null, way: [], sees: false, knows: 0 });
+        return true;
+    };
+    function lies(s, player, seen) {
+        drive(s, null, 0);
+        her.fall += 13 * s;
+        body.fly = Math.max(0, body.fly - her.fall * s);
+        if (!body.fly) [body.x, body.z] = maze.push(body.x, body.z, 0.24);
+        const jerk = Math.sin(her.time * 9) > 0.93 ? 1 : 0; // now and then something in her moves
+        Object.assign(body, { cling: 0, limp: Math.min(1, body.limp + s * 6), rear: body.rear * Math.exp(-s * 9), reach: Math.max(0, body.reach - s * 6), jaw: 1.1 + 0.7 * jerk, look: [body.x + Math.sin(body.turn) * 1.5, 2.6, body.z + Math.cos(body.turn) * 1.5] });
+        if (her.time < her.down) return;
+        if (her.gone) return vanish(rest());
+        if (!player.hidden) her.last = [player.x, player.z];
+        her.last ??= [body.x, body.z];
+        her.lost = 0;
+        her.cool = Math.max(her.cool, 2);
+        set('hunt');
+        sound.scream([body.x, 0.5, body.z], 1.5, 0.9);
+    }
+
+    /* Nothing is in her way to you, and she fits through */
+    function clear(x, z) {
+        const far = Math.hypot(x - body.x, z - body.z) || 1;
+        const [a, b] = [(z - body.z) / far * 0.22, (body.x - x) / far * 0.22];
+        return [-1, 0, 1].every((k) => maze.sees(body.x + a * k, body.z + b * k, x + a * k * 0.5, z + b * k * 0.5));
+    }
+    const lead = 0.4 + 0.5 * Math.min(1, Math.max(0, (mode.hunt - 2.9) / 1.3)); // how well she knows where you will be
+    function leaps(s, player, seen) {
+        const turn = (x, z, fast) => { const off = Math.atan2(x - body.x, z - body.z) - body.turn; body.turn += Math.atan2(Math.sin(off), Math.cos(off)) * (1 - Math.exp(-s * fast)); };
+        body.look = player.eye;
+        if (!her.jump) { // she crouches, and screams
+            drive(s, null, 0);
+            turn(player.x, player.z, 12);
+            Object.assign(body, { cling: 0, low: Math.min(1, body.low + s * 5), reach: Math.max(0, body.reach - s * 4), rear: body.rear * Math.exp(-s * 8), jaw: 2.1 });
+            if (!seen || player.hidden || her.time > 1.8) { her.cool = 1.2; set('hunt'); return null; }
+            if (her.time < LEAP.crouch || Math.abs(body.climb) > 0.12) return null;
+            const long = Math.min(1, Math.max(0.42, her.far / LEAP.fast));
+            let to = player.speed.map((v, i) => [player.x, player.z][i] + v * long * lead);
+            if (!maze.sees(player.x, player.z, ...to) || !clear(...to)) to = [player.x, player.z];
+            to = maze.push(...to, 0.24);
+            let high = Math.min(LEAP.high, 0.5 + her.far * 0.15);
+            for (let i = 0, last = cell(); i <= 24; i++) { // under the top of a doorway she must stay lower
+                const c = maze.cellAt(body.x + (to[0] - body.x) * i / 24, body.z + (to[1] - body.z) * i / 24);
+                if (c !== last && maze.between(last, c)) high = Math.min(high, 0.7);
+                last = c;
+            }
+            her.jump = { from: [body.x, body.z], to, long, high };
+            her.time = 0;
+            sound.pounce('leap', [body.x, 0.6, body.z]);
+            return null;
+        }
+        const { from, to, long, high } = her.jump;
+        const t = Math.min(1, her.time / long);
+        const [x, z] = from.map((v, i) => v + (to[i] - v) * t);
+        const slams = !maze.sees(body.x, body.z, x, z); // you shut a door in her face
+        if (!slams) [body.x, body.z] = [x, z];
+        turn(...to, 14);
+        her.far = Math.hypot(player.x - body.x, player.z - body.z);
+        Object.assign(body, { fly: 4 * high * t * (1 - t), low: body.low * Math.exp(-s * 14), rear: Math.min(0.6, body.rear + s * 4), reach: Math.min(1, body.reach + s * 6), jaw: 2.5, speed: 0 });
+        const got = !slams && seen && !player.hidden && ((t === 1 && her.far < 1.15) || (t > 0.5 && body.fly < 0.8 && her.far < 0.75));
+        if (t < 1 && !slams && !got) return null;
+        // She lands
+        Object.assign(her, { jump: null, cool: LEAP.cool, lost: 0, rests: 0.45 });
+        body.fly = 0;
+        sound.pounce('land', [body.x, 0.1, body.z], !seen);
+        if (slams) { sound.hinge([body.x, 1, body.z], 'knocks', true); her.rests = 0.9; }
+        player.shake = Math.max(player.shake, 0.8 - her.far * 0.12);
+        if (!got) { set('hunt'); return null; }
+        set('attack');
+        return 'hit';
+    }
+
     /* Where she crawls: 0 the floor, 1 and -1 the walls beside her, 2 the ceiling. She comes down for doorways, and to get you. */
     let likes = 0;
     let tired = 0; // seconds until she wants something else
@@ -117,7 +200,7 @@ export function makeGhost(maze, mode, body) {
 
     /* Somebody made a noise. loud: metres that it carries. */
     her.hears = (x, z, loud) => {
-        if (['away', 'vanish', 'hunt', 'attack', 'flee'].includes(her.state)) return;
+        if (['away', 'vanish', 'hunt', 'attack', 'flee', 'stun', 'leap'].includes(her.state)) return;
         const through = maze.sees(body.x, body.z, x, z) ? 1 : 0.62;
         if (Math.hypot(body.x - x, body.z - z) > loud * mode.hear * through * (1 + 0.5 * her.angry)) return;
         her.last = [x, z];
@@ -194,7 +277,10 @@ export function makeGhost(maze, mode, body) {
         const reach = (mode.see * (1 + 0.45 * her.angry) + (player.torch ? 2.5 : 0) + (her.final ? 8 : 0)) * (player.low ? 0.6 : 1);
         const front = ((player.x - body.x) * body.face[0] + (player.z - body.z) * body.face[2]) / (her.far || 1);
         const there = her.state !== 'away' && her.state !== 'vanish';
-        her.sees = there && seen && !player.hidden && her.far < reach && (front > -0.35 || her.far < 3);
+        her.cool -= s;
+        if (her.state !== 'stun') body.limp *= Math.exp(-s * 9);
+        if (her.state !== 'leap') { body.low *= Math.exp(-s * 9); body.fly = Math.max(0, her.state === 'stun' ? body.fly : body.fly - s * 6); }
+        her.sees = there && her.state !== 'stun' && seen && !player.hidden && her.far < reach && (front > -0.35 || her.far < 3);
         her.saw = her.sees ? 0 : her.saw + s; // seconds since she saw you
         const safe = player.hidden && !player.caught;
         const speed = mode.hunt * (1 + 0.16 * her.angry) + (her.final ? 0.25 : 0);
@@ -223,6 +309,8 @@ export function makeGhost(maze, mode, body) {
             if (her.time > 5) vanish(rest()); // the scare ends it long before
             return null;
         }
+        if (her.state === 'stun') { lies(s, player, seen); return null; }
+        if (her.state === 'leap') return leaps(s, player, seen);
         if (her.state === 'flee') {
             const there_ = move(s, 5.6);
             body.cling = cling(s);
@@ -284,7 +372,15 @@ export function makeGhost(maze, mode, body) {
             else her.lost = (her.lost ?? 0) + s * (player.hidden && player.caught ? 0.2 : 1);
             if (her.lost < 0.7 && !player.hidden) her.last = [player.x, player.z]; // she hears which way you went
             jaw = 1.5;
-            if (seen && !player.hidden && her.far < CELL * 1.6) { her.way = []; drive(s, [player.x, player.z], speed); }
+            her.rests = Math.max(0, (her.rests ?? 0) - s);
+            if (her.final && her.cool <= 0 && her.sees && her.far > LEAP.near && her.far < LEAP.far && !her.claws && clear(player.x, player.z)) {
+                set('leap');
+                her.jump = null;
+                sound.pounce('crouch', body.headAt ?? [body.x, 0.5, body.z]);
+                return null;
+            }
+            if (her.rests) drive(s, null, 0); // she has just landed
+            else if (seen && !player.hidden && her.far < CELL * 1.6) { her.way = []; drive(s, [player.x, player.z], speed); }
             else if (player.hidden && player.caught && seen && her.far < CELL * 1.3) { // she saw which locker you took
                 her.way = [];
                 drive(s, [player.x, player.z], speed);
@@ -309,7 +405,13 @@ export function makeGhost(maze, mode, body) {
         if (!rear) body.reach = Math.max(0, body.reach - s * 3);
         return null;
     };
+    /* A child wants to come. She goes, if nobody is looking. hurry: they have waited long enough. Returns true when she is gone. */
+    her.makeRoom = (hurry) => {
+        if (her.state === 'away') return true;
+        if (['patrol', 'look', 'search'].includes(her.state) && !her.sees && (hurry ? her.far > 4 : !her.open && her.far > 7)) vanish(6);
+        return false;
+    };
     her.appear = appear;
-    her.hunt = () => { her.last = [body.x, body.z]; her.lost = 0; set('hunt'); };
+    her.hunt = () => { her.last = [body.x, body.z]; her.lost = 0; her.cool = Math.max(her.cool, 1.5); set('hunt'); };
     return her;
 }

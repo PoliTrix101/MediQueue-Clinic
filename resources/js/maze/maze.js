@@ -282,6 +282,9 @@ export function makeMaze(size, seed, wants) {
         scatter: (kind, count, apart, fits) => scatter(kind, count, apart, free.filter(fits)),
     });
 
+    scatter('spare', wants.spares ?? 0, 6, free.filter((c) => c !== spot)); // batteries. They and the inhalers come last, or old runs would get another maze.
+    scatter('inhaler', wants.inhalers ?? 0, 6, free.filter((c) => c !== spot));
+
     const [ex, ez] = middle(exit);
     const [dx, dz] = WAYS[exitWay];
     return {

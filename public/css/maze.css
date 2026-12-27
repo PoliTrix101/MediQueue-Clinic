@@ -83,11 +83,32 @@ kbd { display: inline-block; min-width: 26px; padding: 1px 7px; border: 1px soli
 .hud, .map, .slats, .touch, .loading { position: fixed; opacity: 0; visibility: hidden; transition: opacity .5s, visibility .5s; }
 .hud { inset: 0; z-index: 4; pointer-events: none; text-shadow: 0 1px 3px #000, 0 0 12px #000; }
 .is-playing .hud { opacity: 1; visibility: visible; }
+/* The jumpscares of the children look like an old video */
+.tape { position: fixed; inset: 0; z-index: 4; visibility: hidden; pointer-events: none; font: 700 clamp(17px, 2.5vw, 34px)/1.2 "Lucida Console", Consolas, Menlo, monospace; letter-spacing: .06em; color: #eef2f4; text-shadow: 3px 0 rgb(255 30 70 / 65%), -3px 0 rgb(30 190 255 / 60%), 0 0 14px rgb(255 255 255 / 45%); }
+.is-taped .tape { visibility: visible; }
+.is-taped .hud, .is-taped .note, .is-taped .touch, .is-taped .whisper { opacity: 0; transition: none; }
+.tape > * { position: absolute; font-style: normal; }
+.tape b { top: 6.5%; left: 5.5%; }
+.tape b::after { display: inline-block; width: .62em; height: .74em; margin-left: .5em; background: currentcolor; clip-path: polygon(0 0, 100% 50%, 0 100%); content: ""; }
+.tape i { top: 6.5%; right: 5.5%; }
+.tape span { bottom: 8%; left: 5.5%; }
+.tape time { right: 5.5%; bottom: 8%; font-variant-numeric: tabular-nums; }
 .hud-top { position: absolute; top: 24px; right: 28px; text-align: right; }
 .hud-books b { margin-left: 8px; font: 700 34px/1 var(--loud); font-variant-numeric: tabular-nums; vertical-align: -4px; }
 .hud-books.is-hit { animation: hit 1.1s; }
 .hud-mode { color: var(--dim); font-size: 14px; }
+.near { position: absolute; top: 20px; right: 24px; width: 172px; height: 172px; opacity: 0; filter: drop-shadow(0 3px 14px #000); transition: opacity .5s; }
+.has-map .near { opacity: .9; }
+.has-map.is-reading .near { opacity: 0; }
+.has-map .hud-top { right: 214px; }
 .hud-goal { position: absolute; top: 28px; left: 28px; max-width: 34ch; color: var(--dim); }
+.hud-task { position: absolute; top: 24%; left: 50%; display: grid; gap: 8px; justify-items: center; width: 250px; text-align: center; translate: -50%; }
+.hud-task[hidden] { display: none; }
+.hud-task span { font: 700 27px/1.05 var(--loud); color: var(--fresh); }
+.hud-task i { width: 100%; height: 5px; background: rgb(0 0 0 / 55%); box-shadow: 0 0 0 1px rgb(221 211 194 / 26%); }
+.hud-task b { display: block; width: 100%; height: 100%; background: var(--fresh); }
+.hud-task.is-good span { color: var(--bone); }
+.hud-task.is-good b { background: var(--bone); }
 .hud-bars { position: absolute; bottom: 26px; left: 28px; display: grid; gap: 9px; width: 236px; }
 .bar { display: grid; grid-template-columns: 74px 1fr; align-items: center; font-size: 14px; transition: opacity .6s; }
 .bar i { height: 7px; overflow: hidden; background: rgb(0 0 0 / 55%); box-shadow: 0 0 0 1px rgb(221 211 194 / 26%); }
@@ -105,7 +126,13 @@ kbd { display: inline-block; min-width: 26px; padding: 1px 7px; border: 1px soli
 .hud-items button { padding: 0; border: 0; background: none; text-shadow: inherit; }
 .hud-items b { display: inline-block; min-width: 3.2ch; text-align: right; font-variant-numeric: tabular-nums; }
 .hud-items .is-none { opacity: .45; }
+.hud-items [data-use="gun"] b { min-width: 5ch; }
 .hud-items .is-new { animation: up .9s; }
+.hud-items .cell { position: relative; display: inline-flex; gap: 2px; min-width: 0; margin: 0 3px 0 8px; padding: 2px; border: 1px solid; border-radius: 2px; vertical-align: -1px; }
+.cell::after { position: absolute; top: 3px; right: -4px; width: 2px; height: 6px; background: currentcolor; content: ""; }
+.cell i { width: 6px; height: 8px; background: currentcolor; }
+.cell[data-level="0"] i, .cell[data-level="1"] i:nth-child(n + 2), .cell[data-level="2"] i:nth-child(3) { opacity: .12; }
+.cell.is-weak { color: var(--fresh); animation: low .5s infinite alternate; }
 .hud-dot { position: absolute; top: 50%; left: 50%; width: 4px; height: 4px; border-radius: 50%; background: rgb(221 211 194 / 60%); translate: -50% -50%; }
 .hud-prompt { position: absolute; top: 57%; left: 50%; translate: -50%; white-space: nowrap; }
 .hud-prompt:empty { display: none; }
@@ -174,19 +201,29 @@ kbd { display: inline-block; min-width: 26px; padding: 1px 7px; border: 1px soli
 .touch button { min-width: 62px; min-height: 48px; border: 1px solid rgb(221 211 194 / 35%); border-radius: 99px; background: rgb(8 5 4 / 55%); touch-action: none; user-select: none; -webkit-user-select: none; }
 .touch-stick { position: absolute; bottom: 118px; left: 24px; width: 124px; height: 124px; border: 1px solid rgb(221 211 194 / 30%); border-radius: 50%; background: rgb(8 5 4 / 40%); pointer-events: auto; touch-action: none; }
 .touch-stick i { position: absolute; inset: 36px; border-radius: 50%; background: rgb(221 211 194 / 55%); }
-.touch-acts { position: absolute; right: 24px; bottom: 132px; display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
-.touch-pause { position: absolute; top: 74px; right: 24px; }
+.touch-acts { position: absolute; right: 24px; bottom: 202px; display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.touch-gun { grid-column: 1 / -1; border-color: rgb(120 178 214 / 70%); }
+.touch-pause { position: absolute; top: 88px; right: 24px; }
+.has-map .touch-pause { top: 90px; right: 214px; }
+.is-touch .hud-items { gap: 0; }
+.is-touch .hud-items [data-use="map"] { display: none; } /* there is a button for it */
 .is-touch .hud-items button { min-height: 28px; }
 .is-touch .hud-items kbd { display: none; }
 .is-touch .hud-items .is-none { display: none; } /* a small screen shows only what you have */
+.is-touch .note { top: 33%; bottom: auto; } /* the buttons are at the bottom */
 @media (max-width: 760px) {
+    .hud-task { width: 200px; }
     .gate { grid-template-columns: 1fr; }
     .gate-title { align-self: start; padding: 28px 24px 0; }
     .gate-title h1 { font-size: 52px; }
     .slip { justify-content: flex-start; min-height: 0; }
     .card { right: 16px; }
     .hud-top { top: 14px; right: 16px; }
-    .hud-goal { top: 16px; left: 16px; max-width: 20ch; font-size: 14px; }
+    .near { top: 12px; right: 14px; width: 104px; height: 104px; }
+    .has-map .hud-top { top: 122px; right: 16px; }
+    .has-map .touch-pause { top: 184px; right: 24px; }
+    .is-touch .hud-items { font-size: 12px; }
+    .hud-goal { top: 16px; left: 16px; max-width: min(20ch, 100vw - 262px); font-size: 14px; }
     .hud-bars { bottom: 18px; left: 16px; width: 168px; }
     .bar { grid-template-columns: 64px 1fr; }
     .hud-items { right: 16px; bottom: 14px; }
@@ -194,12 +231,19 @@ kbd { display: inline-block; min-width: 26px; padding: 1px 7px; border: 1px soli
     .options label input[type="range"] { grid-area: 2 / 1; }
 }
 @media (max-height: 480px) { /* a phone on its side */
-    .note { top: 92px; bottom: auto; max-width: 46%; }
-    .hud-items { display: flex; gap: 12px; bottom: 12px; font-size: 13px; }
-    .is-touch .hud-items b { min-width: 1.6ch; }
+    .hud-task { top: 80px; gap: 5px; }
+    .hud-task span { font-size: 21px; }
+    .note, .is-touch .note { top: 122px; bottom: auto; max-width: 40%; }
+    .hud-items, .is-touch .hud-items { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 0 11px; bottom: 10px; max-width: calc(100vw - 310px); font-size: 12px; }
+    .is-touch .hud-items button { min-height: 24px; }
+    .is-touch .hud-items b:not(.cell) { min-width: 1.6ch; }
+    .near { top: 12px; right: 20px; width: 104px; height: 104px; }
+    .has-map .hud-top { top: 24px; right: 142px; }
+    .is-touch .hud-items [data-use="gun"] b { min-width: 0; }
     .touch-stick { bottom: 116px; }
-    .touch-acts { bottom: 58px; }
+    .touch-acts { bottom: 66px; }
     .touch-pause { top: 90px; }
+    .has-map .touch-pause { top: 84px; right: 142px; }
 }
 @media (prefers-reduced-motion: reduce) {
     .hall, .hall b, .page-end, .glitch::before, .glitch::after, .card::after { animation: none; }
