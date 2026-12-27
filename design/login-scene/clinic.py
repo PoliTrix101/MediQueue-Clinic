@@ -107,12 +107,12 @@ def building(lights):
     # Roof, with a lit blue edge
     box("Ceiling", (-.05, -.02, CEILING), (RIGHT, BACK + .1, CEILING + .02), mat("Ceiling", "#f3f5fb", .8), 0)
     box("Roof", (-.24, -.36, CEILING + .012), (RIGHT, BACK + .3, CEILING + .165), white, .012)
-    box("Roof edge", (-.246, -.366, CEILING + .012), (RIGHT, -.355, CEILING + .052), emission("Edge light", "#2f6bff", 1.5 + 3 * lights), 0)
+    box("Roof edge", (-.246, -.366, CEILING + .012), (RIGHT, -.355, CEILING + .052), emission("Edge light", "#2f6bff", 1.1 + 2 * lights), 0)
     box("Roof edge", (-.246, -.366, CEILING + .012), (-.235, BACK + .3, CEILING + .052), emission("Edge light", "#2f6bff", 0), 0)
 
     # A soft light runs along the top of the slats
     if lights:
-        lamp("Cove", "AREA", ((GLASS_END + 9) / 2, BACK - .10, CEILING - .03), "#bcd3ff", 30 * lights, ((GLASS_END + 9) / 2, BACK + .05, 0), 5.4, shape="RECTANGLE", size_y=.05)
+        lamp("Cove", "AREA", ((GLASS_END + 9) / 2, BACK - .10, CEILING - .03), "#bcd3ff", 15 * lights, ((GLASS_END + 9) / 2, BACK + .05, 0), 5.4, shape="RECTANGLE", size_y=.05)
 
 
 def ceiling_lamps(lights):
@@ -124,11 +124,11 @@ def ceiling_lamps(lights):
             shine = lathe("Lamp", [(.080, -.003), (.080, -.002)], bulb, (x, y, CEILING), 32)
             shine.visible_diffuse = False  # only to look at: the light itself comes from the spot below
             if lights:
-                lamp("Spot", "SPOT", (x, y, CEILING - .03), "#ffcb86", 78 * lights, (x, y, 0), .07, spot_size=math.radians(112), spot_blend=.75)
+                lamp("Spot", "SPOT", (x, y, CEILING - .03), "#ffbd6d", 40 * lights, (x, y, 0), .07, spot_size=math.radians(112), spot_blend=.75)
     if lights:
-        lamp("Room", "AREA", (4.2, 1.3, CEILING - .05), "#ffd9a6", 108 * lights, (4.2, 1.3, 0), 8.4, shape="RECTANGLE", size_y=1.8)
+        lamp("Room", "AREA", (4.2, 1.3, CEILING - .05), "#ffca82", 22 * lights, (4.2, 1.3, 0), 8.4, shape="RECTANGLE", size_y=1.8)
         # Under the front of the roof: it lights the desk, the people and the path
-        lamp("Porch", "AREA", (5.2, -.62, CEILING - .04), "#ffdaaa", 112 * lights, (5.2, .55, .25), 11, shape="RECTANGLE", size_y=.16)
+        lamp("Porch", "AREA", (5.2, -.62, CEILING - .04), "#ffc680", 30 * lights, (5.2, .55, .25), 11, shape="RECTANGLE", size_y=.16)
 
 
 def beams(lights):
@@ -162,8 +162,8 @@ def desk(lights):
     for x in np.arange(left + 1.86, RIGHT, 1.86):  # the joints between the panels
         box("Joint", (x - .003, y - .002, .09), (x + .003, y + .004, .895), mat("Joint", "#8fa3cf", .6), 0)
     if lights:
-        lamp("Counter light", "AREA", (7.7, y - .035, .888), "#ffe3bb", 13 * lights, (7.7, y + .012, 0), 8.8, shape="RECTANGLE", size_y=.02)
-    box("Foot light", (left + .055, y + .040, .083), (RIGHT, y + .052, .090), emission("Foot light", "#8fe3ff", 2 + 12 * lights), 0)
+        lamp("Counter light", "AREA", (7.7, y - .035, .888), "#ffe3bb", 6.5 * lights, (7.7, y + .012, 0), 8.8, shape="RECTANGLE", size_y=.02)
+    box("Foot light", (left + .055, y + .040, .083), (RIGHT, y + .052, .090), emission("Foot light", "#8fe3ff", 1.4 + 6 * lights), 0)
 
     # The name on the desk
     x, z = 4.265, .355
@@ -214,10 +214,10 @@ def shelves(lights):
         x = x0 + (x1 - x0) * i / 3
         box("Board", (x - .016, front + .003, z0 - .012), (x + .016, BACK - .037, z1 + .012), white, .004)  # a little smaller, so that no two surfaces share one place
     if lights:
-        strip = emission("Shelf light", "#fff0d6", 9 * lights)
+        strip = emission("Shelf light", "#ffe6c0", 6 * lights)
         for z in heights[1:]:
             box("Shelf light", (x0 + .03, front + .018, z - .022), (x1 - .03, front + .030, z - .016), strip, 0)
-            lamp("Shelf glow", "AREA", ((x0 + x1) / 2, front + .03, z - .03), "#ffedd0", 6.5 * lights, ((x0 + x1) / 2, BACK, z - .35), x1 - x0 - .1, shape="RECTANGLE", size_y=.02)
+            lamp("Shelf glow", "AREA", ((x0 + x1) / 2, front + .03, z - .03), "#ffe2b8", 3.6 * lights, ((x0 + x1) / 2, BACK, z - .35), x1 - x0 - .1, shape="RECTANGLE", size_y=.02)
 
     pick = random.Random(7)
     for row in range(3):

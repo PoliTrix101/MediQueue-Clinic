@@ -122,7 +122,7 @@ def storage(lights, near):
     for x in PANELS:
         box("Panel frame", (x - .17, .93, CEILING - .022), (x + .17, 2.17, CEILING), white, .004)
         box("Panel", (x - .15, .95, CEILING - .025), (x + .15, 2.15, CEILING - .021), bulb, 0).visible_diffuse = False
-        lamp("Store lamp", "AREA", (x, 1.55, CEILING - .035), "#fff0d8", 34 * power, (x, 1.55, 0), .30, shape="RECTANGLE", size_y=1.2)
+        lamp("Store lamp", "AREA", (x, 1.55, CEILING - .035), "#ffe6c2", 20 * power, (x, 1.55, 0), .30, shape="RECTANGLE", size_y=1.2)
 
     places, pick = [], random.Random(12)
     for corner, turn, wide in (((west + .48, north - SHELF, 0), 0, east - SHELF - .04 - west - .48), ((east - SHELF, north - SHELF - .04, 0), -90, north - south - 2 * SHELF - .08), ((east - SHELF - .04, south + SHELF, 0), 180, east - SHELF - .04 - west - .48)):
@@ -161,7 +161,7 @@ def cupboard(root, wide, power, pick, bays=3):
     strip = emission("Cupboard light", "#fff3de", 5.5 * power)
     for z in BOARDS[1:]:
         box("Cupboard light", (.03, .014, z - .034), (wide - .03, .026, z - .028), strip, 0, parent=root)
-        lamp("Cupboard glow", "AREA", (wide / 2, .03, z - .04), "#fff0d8", 3.4 * power, None, wide - .1, root, shape="RECTANGLE", size_y=.02)
+        lamp("Cupboard glow", "AREA", (wide / 2, .03, z - .04), "#ffe6c2", 2.2 * power, None, wide - .1, root, shape="RECTANGLE", size_y=.02)
 
     # Boxes that are not unpacked yet, up to the ceiling
     x = .05

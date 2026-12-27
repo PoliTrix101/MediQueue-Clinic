@@ -10,7 +10,7 @@ The pictures in `public/images/clinic` are rendered from the scripts in this fol
 4. In Git Bash, in this folder, run `./render.sh night` for the login page, and `./render.sh inside night` for the inside. Use `day`, `dusk` or `night`, or none of them for all three.
 5. Run `./render.sh walk` for the clinic that you can walk through. It always makes all three skies, because they share their shapes.
 
-One sky takes about 15 minutes for the login page, about 30 minutes for the inside, and about 10 minutes for walking. Make the login page first and the inside second: each uses pictures of the one before. The new pictures replace the old ones in `public/images/clinic`. If something goes wrong, the reason is in `out/*.log`. If a picture is grainy, the computer had too little free memory to smooth it. Close other programs and render it again.
+One sky takes about 15 minutes for the login page, about 30 minutes for the inside, and about 15 minutes for walking. Make the login page first and the inside second: each uses pictures of the one before. The new pictures replace the old ones in `public/images/clinic`. If something goes wrong, the reason is in `out/*.log`. If a picture is grainy, the computer had too little free memory to smooth it. Close other programs and render it again.
 
 ## Files
 
@@ -32,6 +32,10 @@ One sky takes about 15 minutes for the login page, about 30 minutes for the insi
 | `walk.py` | Exports these shapes, and calculates the light on all of them. With `store` it does this for the storage room and its door |
 | `walk_finish.py` | Packs shapes and light into `walk*.bin` and `walk-*.webp`, and finds out where the walls are |
 | `lib.py`, `paint.py`, `start.py` | Building blocks for all of them |
+
+## How bright it is
+
+The ceiling lamps ("Spot" in `ceiling_lamps` in `clinic.py`) should be the strongest light in the clinic, because they make the shadows. "Room", "Porch" and the `fill` of each sky in `stage.py` come from everywhere, so they only keep the dark places readable. If they get too strong, the floor, the desk and the walls turn white and flat.
 
 ## Places on the page
 

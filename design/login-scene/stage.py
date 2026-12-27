@@ -15,11 +15,11 @@ PARTS = {"": (-52, 44, 1), "_top": (42, 90, 3), "_low": (-90, -50, 2), "far": (-
 
 SKIES = {
     "day": dict(lights=.5, exposure=-.05, view="Khronos PBR Neutral", look="None", sky=[(0, "#dff1ff"), (.12, "#b4d9ff"), (.45, "#7fb3f6"), (1, "#4a86ea")], ground="#a9bcd8", strength=1.0,
-                sun=("#fff0d2", 4.6, (-3.4, -5.0, 4.4), .9), fill=("#fff3e4", 560)),
+                sun=("#fff0d2", 4.6, (-3.4, -5.0, 4.4), .9), fill=("#fff3e4", 190)),
     "dusk": dict(lights=.75, exposure=.25, look="AgX - Medium High Contrast", sky=[(0, "#ffb070"), (.08, "#ff8f7a"), (.25, "#c0609a"), (.6, "#5a3fa0"), (1, "#2a2670")], ground="#4a3a78", strength=.85,
-                 sun=("#ff9448", 2.2, (-1.2, 12, 3.5), 1.5), fill=("#c3b2ff", 520)),
+                 sun=("#ff9448", 5.5, (-1.2, 12, 3.5), 1.5), fill=("#d3b6e6", 125)),
     "night": dict(lights=1.0, exposure=.0, look="AgX - Medium High Contrast", sky=[(0, "#3a5cb4"), (.10, "#23418f"), (.4, "#101f5c"), (1, "#060b2b")], ground="#0c1638", strength=.55,
-                  sun=("#a9c4ff", .8, (5.5, 5.0, 7.5), 2.5), fill=("#a9beff", 420)),
+                  sun=("#a9c4ff", 1.2, (5.5, 5.0, 7.5), 2.5), fill=("#a9beff", 95)),
 }
 
 

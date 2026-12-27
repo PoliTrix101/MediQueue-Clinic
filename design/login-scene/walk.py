@@ -696,7 +696,7 @@ if samples:
         target.pixels.foreach_get(out)
         return out.reshape(target.size[1], target.size[0], 4)
 
-    SHARES = {"Samples near": 1, "Samples rest": 1 if STORE else .4, "Map near": .4, "Map rest": .4 if STORE else .25}  # the light map gets its grain taken out later, and far away nobody sees it
+    SHARES = {"Samples near": 1, "Samples rest": 1 if STORE else .4, "Map near": 1.6, "Map rest": .4 if STORE else .25}  # the light map gets its grain taken out later, but on the white desk and shelves you would still see clouds of it. Far away nobody sees it.
     for obj, target in objects:
         scene.cycles.samples = max(4, round(samples * SHARES[obj.name]))
         for part in shown:

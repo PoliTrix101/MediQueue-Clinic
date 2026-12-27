@@ -512,13 +512,15 @@ def calm(name, colour):
 
 
 K = 32
+# People get a little more light than the room, and less of its orange, so that their skin keeps its colour
+FACES = {"day": (1.15, 1.20, 1.26), "dusk": (1.25, 1.38, 1.55), "night": (1.22, 1.33, 1.48)}
 for sky in skies:
     samples, picture = lights[sky]["samples"], lights[sky]["map"].copy()
     light = Pack()
     done = samples.copy()
     for name, first in [(p["name"], p["first"]) for p in facts["piles"] + store["piles"]] + [("person " + who, p["first"]) for who, p in facts["people"].items()]:
         n = len(shapes[name + ".points"])
-        done[first:first + n] = calm(name, samples[first:first + n])
+        done[first:first + n] = calm(name, samples[first:first + n]) * (FACES[sky] if name.startswith("person") else 1)
     done = np.concatenate([done, *(np.einsum("ij,ijk->ik", shares, done[corners_]) for corners_, shares in extra_light)])
     light.add("solid", shared(done[np.concatenate(orders)]))
     for n, (plant, fact) in enumerate(zip(plants, facts["plants"].items())):

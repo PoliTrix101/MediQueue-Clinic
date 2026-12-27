@@ -2,7 +2,7 @@
 # Renders the pictures of the login page and puts them into public/images/clinic. In Git Bash:
 #   ./render.sh night          the picture behind the login text. One sky takes about 15 minutes.
 #   ./render.sh inside night   the 360° pictures that open when somebody presses the nurse. One sky takes about 30 minutes.
-#   ./render.sh walk           the clinic that you can walk through, always with all three skies. It takes about 30 minutes.
+#   ./render.sh walk           the clinic that you can walk through, always with all three skies. It takes about 45 minutes.
 # night can also be day or dusk. Without it, all three are made.
 cd "$(dirname "$0")"
 BLENDER=${BLENDER:-$LOCALAPPDATA/Microsoft/WindowsApps/blender-launcher.exe} # Blender from the Microsoft Store
