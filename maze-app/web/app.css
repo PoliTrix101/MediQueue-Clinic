@@ -1,0 +1,29 @@
+/* On top of maze.css: the app is always on a touch screen, and always on its side. Phones do not have the fonts of the website. */
+:root { --type: "serif-monospace", "Cutive Mono", "Courier New", monospace; --loud: "Noto Serif", "Georgia", serif; }
+html, body { overscroll-behavior: none; user-select: none; -webkit-user-select: none; }
+.card[data-state="checking"], .card dl, .card-face, .card-stamp { display: none; } /* there is no account here. The card only comes when something is broken. */
+.is-checking .loading { z-index: 30; opacity: 1; visibility: visible; animation: low 1s infinite alternate; }
+.torn { letter-spacing: -.02em; }
+.keys kbd { white-space: nowrap; }
+@media (max-height: 560px) {
+    .page { gap: 14px; padding-block: 16px; }
+    .page h1 { font-size: 50px; }
+    .page h2 { font-size: 34px; }
+    .page-over h2 { font-size: 74px; }
+    .page-end h2 { font-size: 46px; }
+    .page-end p.torn { font-size: 24px; }
+    .page-end { gap: 16px; }
+    .page :is(nav > *, .page-back) { font-size: 22px; min-height: 44px; }
+    .page nav { gap: 0; }
+    .page[data-page="menu"]:not([hidden]) { display: grid; grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr); align-content: center; align-items: center; gap: 14px 40px; background: linear-gradient(90deg, rgb(4 2 2 / 80%), rgb(4 2 2 / 58%)); }
+    .page[data-page="menu"] nav { grid-area: 1 / 2 / 3; }
+    .page-note { align-self: start; font-size: 14px; }
+    .modes { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; }
+    .modes button { padding: 10px 14px; }
+    .modes b { font-size: 21px; }
+    .modes :is(span, em) { font-size: 13px; line-height: 1.35; }
+    .options { gap: 6px; }
+    .keys { gap: 6px; font-size: 14px; }
+    .hud-books b { font-size: 26px; }
+    .hud-task span { font-size: 19px; }
+}
