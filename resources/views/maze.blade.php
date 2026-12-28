@@ -21,7 +21,7 @@
     <link rel="icon" href="{{ asset('favicon.svg') }}?v={{ filemtime(public_path('favicon.svg')) }}" type="image/svg+xml">
     <link rel="stylesheet" href="{{ asset('css/maze.css') }}?v={{ filemtime(public_path('css/maze.css')) }}">
 </head>
-<body class="{{ $user ? 'is-checking' : 'is-guest' }}" @if($user) data-verify="{{ route('maze.verify') }}" data-game="{{ route('maze.game') }}" data-login="{{ route('maze') }}" @endif>
+<body class="{{ $user ? 'is-checking' : 'is-guest' }}" @if($user) data-verify="{{ route('maze.verify') }}" data-game="{{ route('maze.game') }}" data-pack="{{ route('maze.pack', ['v' => filemtime(resource_path('maze/house.pack'))]) }}" data-login="{{ route('maze') }}" @endif>
 <svg width="0" height="0" aria-hidden="true"><filter id="torn" x="-5%" y="-20%" width="110%" height="140%"><feTurbulence type="fractalNoise" baseFrequency=".035 .09" numOctaves="3" seed="4"/><feDisplacementMap in="SourceGraphic" scale="9" xChannelSelector="R" yChannelSelector="G"/></filter></svg>
 
 <div class="hall" aria-hidden="true"><i></i><i></i><i></i><i></i><b></b></div>

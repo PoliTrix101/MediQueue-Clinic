@@ -6,12 +6,15 @@ import { makeMaze } from './maze.js';
 import { buildMaze, DOORS, ITEMS, paintMarks } from './models.js';
 import { aimed, makeEngine, place } from './engine.js';
 import { breathe, buildNurse, Nurse } from './nurse.js';
+import { openPack } from './real.js';
+import { houseDoor, houseExit, houseShot, lightHouse, makeHouse } from './house.js';
 import { buildKid, Kid } from './kids.js';
 import { makeVisits, teach } from './visit.js';
 import { makeScare } from './scare.js';
 import { makeGhost, MODES } from './ghost.js';
 import { makeMind } from './sanity.js';
 import { DARTS, gunSpot, makeGun } from './gun.js';
+import { makeHands } from './hands.js';
 import { keys, listenTo, lock, makePlayer, movePlayer } from './player.js';
 import * as sound from './audio.js';
 import * as ui from './ui.js';
@@ -29,6 +32,7 @@ let nurse; // her body, and the one that is only in your head
 let fake;
 let kids = {}; // the three children
 let making = null; // they are built while you look at the menu
+let house = null; // everything that stands still in this maze, with real materials
 let user;
 export let game = null; // the run that is on, or the picture behind the menu
 let state = 'menu'; // or play, pause, dying, over, end
@@ -37,16 +41,29 @@ export async function start() {
     const who = ui.verify(); // the card is on its way while the rest gets ready
     who.catch(() => {});
     await wait(1200); // it slides in first
+    const pack = body.dataset.pack ? openPack(body.dataset.pack) : Promise.reject(new Error('No pack'));
+    pack.catch(() => {});
     engine = makeEngine(canvas);
-    const skin = engine.upload(await buildNurse());
-    skin.rough = engine.upload(await buildNurse(true));
+    shapes = Object.fromEntries(Object.entries({ ...ITEMS, ...DOORS }).map(([name, make]) => [name, engine.upload(make().pack())]));
+    try { // without its pictures the maze looks like the old hospital that it was
+        await engine.realize(await pack, matchMedia('(pointer: coarse)').matches);
+        for (const [name, shape] of [...[0, 1, 2, 3].map((look) => [`houseDoor${look}`, houseDoor(look)]), ['houseExit', houseExit()], ['shot', houseShot()]]) shapes[name] = Object.assign(engine.upload(shape.pack()), { real: true });
+        const { props } = engine.real;
+        for (const name of ['book', 'medkit', 'pills', 'spare', 'inhaler', 'key', 'map', 'gun', 'dart', 'padlock', 'knife', 'carry']) shapes[name] = props[name];
+        shapes.pistol = props.hold;
+    } catch (error) { console.error('The house could not be made.', error); }
+    let skin = engine.real?.flesh?.shape;
+    if (!skin) {
+        engine.plain; // eslint-disable-line no-unused-expressions -- gets her old shader ready
+        skin = engine.upload(await buildNurse());
+        skin.rough = engine.upload(await buildNurse(true));
+    }
     engine.check();
     [nurse, fake] = [new Nurse(engine, skin), new Nurse(engine, skin)];
-    shapes = Object.fromEntries(Object.entries({ ...ITEMS, ...DOORS }).map(([name, make]) => [name, engine.upload(make().pack())]));
     user = await who;
     listenTo(canvas, { press, touch: () => body.classList.add('is-touch'), lost: () => { if (state === 'play') pause(); } }, () => state === 'play');
     ui.options(() => {
-        if (engine.graphics !== settings.graphics) tries = [];
+        if (engine.graphics !== settings.graphics) tries = [[], []];
         engine.graphics = settings.graphics;
         sound.setVolumes({ master: settings.master / 100, ambient: settings.ambient / 100, effects: settings.effects / 100 });
     });
@@ -66,10 +83,12 @@ export async function start() {
     making = makeKids().catch((error) => console.error('The children could not be made.', error)).then(() => { making = null; });
 }
 async function makeKids() {
+    const real = engine.real?.child;
+    const ready = (shape) => (shape.vao ? shape : engine.upload(shape)); // the real ones are on the graphics chip already
     for (const who of ['girl', 'boy', 'doll']) {
-        const [fine, coarse] = [await buildKid(who), await buildKid(who, true)];
-        const parts = Object.fromEntries(Object.entries(fine).map(([part, shape]) => [part, engine.upload(shape)]));
-        for (const [part, shape] of Object.entries(coarse)) Object.assign(parts[part], { rough: engine.upload(shape), near: 2 });
+        const [fine, coarse] = [await buildKid(who, false, real), await buildKid(who, true, real)];
+        const parts = Object.fromEntries(Object.entries(fine).map(([part, shape]) => [part, ready(shape)]));
+        for (const [part, shape] of Object.entries(coarse)) Object.assign(parts[part], { rough: ready(shape), near: 2 });
         kids[who] = new Kid(who, parts); // now this one can stand in the picture behind the menu
     }
     await teach(breathe);
@@ -108,7 +127,11 @@ function keep() {
 
 function build(mode, seed, saved = {}) {
     const maze = makeMaze(mode.size, seed, mode);
-    engine.load(buildMaze(maze), paintMarks(seed));
+    engine.load(buildMaze(maze, Boolean(engine.real)), paintMarks(seed));
+    const pieces = ['flat', 'solid', 'soft'];
+    for (const block of house?.blocks ?? []) for (const name of pieces) engine.drop(block[name]);
+    house = engine.real ? makeHouse(maze, engine.real) : null;
+    for (const block of house?.blocks ?? []) for (const name of pieces) block[name] = engine.upload(block[name]);
     const you = makePlayer(maze, saved.you);
     if (saved.gunAt) maze.loot.push(saved.gunAt);
     for (const i of saved.took ?? []) maze.loot[i].took = true;
@@ -116,12 +139,13 @@ function build(mode, seed, saved = {}) {
     const inside = maze.room[maze.cellAt(you.x, you.z)];
     for (const door of maze.doors) if (door.locked && door.room === inside) door.locked = false; // never locked in
     const ghost = mode.see ? makeGhost(maze, mode, nurse) : null;
-    const made = { mode, maze, you, ghost, been: new Set(saved.been), exitSeen: saved.exitSeen ?? false, dropped: saved.dropped ?? false, time: saved.time ?? 0, lamps: new Float32Array(252), hue: [0.86, 1, 0.9], hurt: 0, dark: 1, beat: 0, final: false, door: 0, clock: 0, fly: [] };
+    const made = { mode, maze, you, ghost, been: new Set(saved.been), exitSeen: saved.exitSeen ?? false, dropped: saved.dropped ?? false, time: saved.time ?? 0, lamps: new Float32Array(252), hue: house ? [1, 0.56, 0.25] : [0.86, 1, 0.9], hurt: 0, dark: 1, beat: 0, final: false, door: 0, clock: 0, fly: [] };
     made.mind = makeMind({ maze, you, fake, eyes: shapes.eyes, say: ui.say, name: user.name.split(' ')[0] });
     made.scare = makeScare(made, { nurse, fake, calm: () => settings.calm });
     for (const kid of Object.values(kids)) kid.put(-50, -50);
     made.visits = ghost && Object.keys(kids).length === 3 ? makeVisits(made, { kids, note: ui.note, say: ui.say }) : null;
     made.gun = makeGun(made, { nurse, fake, note: ui.note });
+    made.hands = makeHands(made);
     made.need = mode.books;
     made.count = () => maze.loot.filter(({ kind, took }) => kind === 'book' && took).length;
     // Which lamps shine on a spot
@@ -129,7 +153,7 @@ function build(mode, seed, saved = {}) {
         const far = Math.hypot(lamp.x - x, lamp.z - z);
         return lamp.state === 'dead' || far > 7.5 || !maze.sees(lamp.x, lamp.z, x, z) ? [] : [[k, 1.25 / (1 + far * far * 0.42)]];
     });
-    made.shine = (list) => list.reduce((sum, [k, strong]) => sum + made.lamps[k] * strong, 0);
+    made.shine = (list, rest = false) => list.reduce((sum, [k, strong]) => sum + (rest && house ? house.dim[k] / 2 : made.lamps[k]) * strong, 0); // rest: without the bulb that throws shadows
     for (const one of maze.loot) one.near = made.near(one.x, one.z);
     made.exitNear = made.near(...maze.middle(maze.exit));
     for (const door of maze.doors) door.near = [-0.4, 0.4].map((off) => made.near(door.x + (door.along ? 0 : off), door.z + (door.along ? off : 0))); // on both sides
@@ -494,11 +518,12 @@ function light(s, time) {
         if (mind.black) goal *= 0.03;
         lamps[k] = smooth(lamps[k], goal, s, calm ? 5 : 32);
     });
-    const goal = final ? [1.25, 0.12, 0.07] : [0.86, 1, 0.9].map((v, i) => v + ([0.25, -0.35, -0.4][i] * mind.fear ** 2));
+    const goal = final ? [1.25, 0.12, 0.07] : (house ? [1, 0.56, 0.25] : [0.86, 1, 0.9]).map((v, i) => v + ((house ? [0.15, -0.2, -0.1] : [0.25, -0.35, -0.4])[i] * mind.fear ** 2)); // old bulbs are warm
     goal.forEach((v, i) => { hue[i] = smooth(hue[i], v, s, 1.5); });
     game.clock -= s;
     if (game.clock <= 0) { game.clock = 0.12; game.youNear = game.near(you.x, you.z); game.herNear = game.near(nurse.x, nurse.z); game.fakeNear = game.near(fake.x, fake.z); for (const kid of visits?.all ?? []) kid.near = null; }
-    return { you: game.shine(game.youNear), her: game.shine(game.herNear), fake: game.shine(game.fakeNear) };
+    if (house) lightHouse(house, { maze, x: you.eye?.[0] ?? you.x, z: you.eye?.[2] ?? you.z, lamps, s });
+    return { you: game.shine(game.youNear), her: game.shine(game.herNear, true), fake: game.shine(game.fakeNear, true) };
 }
 
 /* Too slow: the picture gets coarser. When three steps did not make it faster, that was not the reason (a screen with 30 pictures a second,
@@ -506,12 +531,14 @@ function light(s, time) {
 let before = 0;
 let slow = 0;
 let pace = 16; // milliseconds from one picture to the next, on average
-let tries = []; // how fast it was at every step
+let tries = [[], []]; // how fast it was at every step, with the old and with the real materials
+let there = 0;
 function tooSlow() {
+    const list = tries[there];
     slow = 0;
-    if (tries.length === 3 && pace > tries[0] * 0.88) { engine.sharp(); tries.push(Infinity); }
-    if (tries.at(-1) === Infinity) return;
-    tries.push(pace);
+    if (list.length === 3 && pace > list[0] * 0.88) { engine.sharp(); list.push(Infinity); }
+    if (list.at(-1) === Infinity) return;
+    list.push(pace);
     engine.slower();
 }
 function frame(time) {
@@ -520,7 +547,8 @@ function frame(time) {
     before = time;
     if (['pause', 'over', 'end'].includes(state)) sound.mood({ fear: 0.3, hunt: 0, tired: 0, her: null, lamp: null, still: true, at: [0, 1.6, 0] }); // the music of the hunt ends
     if (!game || ['pause', 'loading', 'over', 'end', 'lost'].includes(state) || document.hidden) return;
-    slow = Math.max(0, slow + (ms > 250 ? 0 : ms - 24));
+    slow = Math.max(0, slow + (ms > 250 ? 0 : ms - 21)); // the aim is a picture for every one of the screen, 60 a second
+    if (engine.inside !== there) { there = engine.inside; slow = 0; pace = 16; } // what is slow there is not slow here
     const busy = making || game.scare.kind; // the computer has something else to do
     if (busy) slow = 0;
     if (ms < 250 && !busy) pace += (ms - pace) * 0.06;
@@ -636,15 +664,25 @@ export function step(s, time) {
         game.tired = you.stamina < 1;
     }
 
-    // Your flashlight hangs a little behind your eyes, and is held in your right hand
+    // Your flashlight hangs a little behind your eyes. You hold it in your left hand, because the gun is in the right one.
     const [sn, cs] = [Math.sin(you.turn), Math.cos(you.turn)];
     game.hand = game.hand ? game.hand.map((v, i) => smooth(v, you.ahead[i], s, 13)) : [...you.ahead];
     const way = [game.hand[0], game.hand[1] - 0.03, game.hand[2]];
-    const long = Math.hypot(...way);
     const bad = !settings.calm && ((you.battery < 14 && Math.random() < 0.12) || (ghost && ghost.far < 5 && ghost.state !== 'away' && Math.random() < 0.16));
     game.beam = smooth(game.beam ?? 0, you.torch ? (bad ? 0.15 : 1) * (0.55 + 0.45 * clamp(you.battery / 25)) : 0, s, 26);
     if (scare.kind) { game.beam = scare.torch; way.splice(0, 3, ...you.ahead); }
-    torch = { at: [you.eye[0] - cs * 0.2, you.eye[1] - 0.24, you.eye[2] + sn * 0.2], way: way.map((v) => v / long), power: game.beam * (game.title ? 0.8 : 0.72) };
+    const side = house && !game.title ? -0.17 : 0.2;
+    if (side < 0 && !scare.kind) { // your hand turns it to what you look at, or the light would go past something close
+        const close = maze.loot.reduce((best, one) => {
+            const to = [one.x - you.eye[0], one.y + 0.05 - you.eye[1], one.z - you.eye[2]];
+            const far = Math.hypot(...to);
+            return !one.took && far < Math.min(best, 2.2) && to.reduce((sum, v, i) => sum + v * you.ahead[i], 0) / far > 0.9 ? far : best;
+        }, game.hands.wall);
+        game.aim = smooth(game.aim ?? 3, clamp(close, 0.45, 6), s, 7);
+        [-cs * side, -0.2, sn * side].forEach((off, i) => { way[i] = game.hand[i] * game.aim - off; });
+    }
+    const long = Math.hypot(...way);
+    torch = { at: [you.eye[0] - cs * side, you.eye[1] - 0.2, you.eye[2] + sn * side], way: way.map((v) => v / long), power: game.beam * (game.title ? (house ? 2.1 : 0.8) : 0.72) };
     if (scare.kind && scare.face) { // so close, the light would miss her: hold it under her face
         const at = [you.eye[0] - you.ahead[0] * 0.16, you.eye[1] - 0.2, you.eye[2] - you.ahead[2] * 0.16];
         const to = scare.face.map((v, i) => v - at[i]);
@@ -657,15 +695,19 @@ export function step(s, time) {
     game.hurt = Math.max(you.hp < 30 && !game.title ? 0.22 : 0, game.hurt - s * 0.9);
     game.beat = heart ? 1 : smooth(game.beat, 0, s, 7);
     const { door } = maze;
-    const things = maze.loot.filter((one) => !one.took && Math.hypot(one.x - you.x, one.z - you.z) < 26).map((one) => ({ shape: shapes[one.kind], home: place(one.x, one.y, one.z, one.turn), light: game.shine(one.near) }));
+    const lampsOf = ({ near }) => near?.map(([k]) => k);
+    const things = maze.loot.filter((one) => !one.took && Math.hypot(one.x - you.x, one.z - you.z) < 26 && (!house || house.sees.has(one.cell))).map((one) => ({ shape: shapes[one.kind], home: place(one.x, one.y, one.z, one.turn), light: game.shine(one.near), near: lampsOf(one), high: one.y + 0.1, glow: 0.03 }));
     for (const { at, turn, size, life } of visits?.shreds ?? []) things.push({ shape: shapes.shred, home: aimed(at, [Math.cos(turn), at[1] < 0.02 ? 0 : Math.sin(turn * 1.7), Math.sin(turn)], size), light: 0.5, gone: life < 0.3 ? 1 - life / 0.3 : 0 }); // of the balloon
-    things.push({ shape: shapes.exit, home: place(door.x, 0, door.z, door.turn), light: game.shine(game.exitNear) }, ...mind.things, ...game.gun.things.map(({ what, ...one }) => ({ shape: shapes[what], ...one })));
+    for (const name of house ? ['houseExit', 'exitSign'] : ['exit']) things.push({ shape: shapes[name], home: place(door.x, 0, door.z, door.turn), light: game.shine(game.exitNear), near: game.exitNear.map(([k]) => k) });
+    const mine = house && !game.title ? game.hands.live(s, { show: !scare.kind && !you.hidden && !you.frozen && !['dying', 'over', 'end'].includes(state), way: torch.way, beam: game.beam, busy: game.gun.busy, time }) : [];
+    const around = lampsOf({ near: game.youNear });
+    things.push(...mind.things, ...[...game.gun.things, ...mine].filter(({ what }) => shapes[what]).map(({ what, ...one }) => ({ shape: shapes[what], near: around, high: you.eye[1] - 0.2, ...one })));
     game.fly = game.fly.filter((fly) => {
         fly.time += s * 2.6;
         const t = Math.min(fly.time, 1) ** 2;
         const to = [you.eye[0] + you.ahead[0] * 0.35, you.eye[1] - 0.3, you.eye[2] + you.ahead[2] * 0.35];
         const { one } = fly;
-        things.push({ shape: shapes[one.kind], home: place(one.x + (to[0] - one.x) * t, one.y + (to[1] - one.y) * t + 0.12 * Math.sin(Math.PI * t), one.z + (to[2] - one.z) * t, one.turn + t * 4, 1 - 0.55 * t), light: 0.5 });
+        things.push({ shape: shapes[one.kind], home: place(one.x + (to[0] - one.x) * t, one.y + (to[1] - one.y) * t + 0.12 * Math.sin(Math.PI * t), one.z + (to[2] - one.z) * t, one.turn + t * 4, 1 - 0.55 * t), light: 0.5, near: lampsOf(one), glow: 0.05, loose: true });
         return fly.time < 1;
     });
     for (const one of maze.doors) {
@@ -673,11 +715,12 @@ export function step(s, time) {
         if (one.gone || Math.hypot(one.x - you.x, one.z - you.z) > 24) continue;
         const [hx, hz, turn] = maze.hangs(one);
         const home = place(hx, 0.012, hz, turn + 0.022 * (one.jolt ?? 0) * Math.sin(time * 71));
-        const shine = game.shine(one.near[(one.along ? you.z > one.z : you.x > one.x) ? 1 : 0]);
-        things.push({ shape: shapes[one.room === undefined ? `door${one.look}` : 'doorLocked'], home, light: shine });
-        if (one.locked) things.push({ shape: shapes.padlock, home, light: shine });
+        const near = one.near[(one.along ? you.z > one.z : you.x > one.x) ? 1 : 0];
+        const shine = game.shine(near);
+        things.push({ shape: shapes[one.room === undefined ? `${house ? 'houseDoor' : 'door'}${one.look}` : house ? 'houseDoor3' : 'doorLocked'], home, light: shine, near: near.map(([k]) => k) });
+        if (one.locked) things.push({ shape: shapes.padlock, home, light: shine, near: near.map(([k]) => k), glow: 0.01 });
     }
-    if (scare.knife) things.push({ shape: shapes.knife, home: aimed(scare.knife.at, scare.knife.way), light: lit.her });
+    if (scare.knife) things.push({ shape: shapes.knife, home: aimed(scare.knife.at, scare.knife.way), light: lit.her, near: around });
     const nurses = [];
     const body_ = (one, shine) => { if (one.gone < 0.98) nurses.push({ shape: one.shape, bones: one.bones, jaw: one.wide, hair: one.hair, light: shine, gone: one.gone < 0.03 ? 0 : one.gone }); };
     if (game.title || (ghost && ghost.state !== 'away')) body_(nurse, lit.her);
@@ -685,10 +728,11 @@ export function step(s, time) {
     for (const kid of game.title ? Object.values(kids) : visits?.all ?? []) {
         if (kid.gone > 0.98) continue;
         kid.near ??= game.near(kid.x, kid.z);
-        const shine = game.shine(kid.near);
+        const shine = game.shine(kid.near, true);
         nurses.push(...kid.drawn(shine));
-        if (kid.knifeAt) things.push({ shape: shapes.knife, home: kid.knifeAt, light: shine, gone: kid.gone });
+        if (kid.knifeAt) things.push({ shape: shapes.knife, home: kid.knifeAt, light: shine, near: lampsOf(kid), gone: kid.gone });
     }
     const calm = settings.calm ? 0.3 : 1;
-    engine.draw({ eye: you.eye, ahead: you.ahead, torch, lamps: game.lamps, hue: game.hue, things, nurses, fear: mind.fear, hurt: scare.kind ? Math.min(game.hurt, 0.3) : game.hurt, dark: game.dark, light: settings.light / 100 * 1.25, calm, beat: game.beat * mind.fear, tear: mind.tear * calm, tape: (scare.kind === 'kid' ? scare.tape ?? 0 : 0) * (settings.calm ? 0.45 : 1), snow: scare.kind === 'kid' ? scare.snow ?? 0 : 0, gore: Math.max(game.gore ?? 0, scare.kind && !inMind() ? scare.gore : 0), base: 0.005 + (final ? 0.01 : 0) + (you.hidden ? 0.035 : 0), roll: you.roll, zoom: scare.zoom * (1 + (you.running ? 0.06 : 0)) }, time % 1000);
+    const { flash } = game.gun ?? {};
+    engine.draw({ house, film: house ? 1 : 0, eye: you.eye, ahead: you.ahead, torch, flash: flash ? [flash[0], flash[1], flash[2], flash[3] * (settings.calm ? 3 : 11)] : null, bounce: game.hands?.bounce ?? [0, 0, 1, 0], lamps: game.lamps, hue: game.hue, things, nurses, fear: mind.fear, hurt: scare.kind ? Math.min(game.hurt, 0.3) : game.hurt, dark: game.dark, light: settings.light / 100 * 1.25, calm, beat: game.beat * mind.fear, tear: mind.tear * calm, tape: (scare.kind === 'kid' ? scare.tape ?? 0 : 0) * (settings.calm ? 0.45 : 1), snow: scare.kind === 'kid' ? scare.snow ?? 0 : 0, gore: Math.max(game.gore ?? 0, scare.kind && !inMind() ? scare.gore : 0), base: 0.005 + (final ? 0.01 : 0) + (you.hidden ? 0.035 : 0), roll: you.roll, zoom: scare.zoom * (1 + (you.running ? 0.06 : 0)) }, time % 1000);
 }

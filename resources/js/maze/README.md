@@ -11,14 +11,19 @@ Nobody plays without an account. Guests only get the login, and these scripts ar
 | `doors.js` | The doors: which are open, shut or locked, where the keys may lie, and how a door swings |
 | `models.js` | The shapes of the walls, the furniture and the things you can take |
 | `engine.js` | Draws it all with WebGL 2, without a library |
-| `nurse.js` | Her body and how she crawls. There are two of it: a fine one, and a rough one for her shadow and for when she is far away |
+| `real.js` | Real materials and real light: photos of surfaces, the tiles for walls, floors and ceilings (`BAKE`), and the shadows of the flashlight, a bulb and the moon |
+| `house.js` | The old house that the whole maze is in: walls, floors, windows, doors and beams, and what every piece of furniture becomes |
+| `flesh.js` | How the nurse looks: her skin, eyes, teeth, uniform and hair |
+| `child.js` | How the three children look: skin, porcelain, eyes, clothes and hair, and the inside of their faces |
+| `nurse.js` | How she crawls, and how her hair moves. Also her old body, for when the pack cannot be loaded |
 | `ghost.js` | What she wants. **The difficulties are the table `MODES` here** |
 | `scare.js` | The moments when somebody is right in your face |
-| `kids.js` | The three children: their bodies, their two faces, and how they move and twitch |
+| `kids.js` | The three children: how they move and twitch, and their second face. Also their old bodies, for when the pack cannot be loaded |
 | `visit.js` | What the children want from you |
 | `petals.js` | How the face of a child opens: the plates, their arms, the teeth, and the second ring |
 | `voice.js` | Makes their words, without recordings |
-| `gun.js` | The tranq gun: where it lies, loading, shooting, and how it looks in your hand |
+| `gun.js` | The tranq gun: where it lies, loading, shooting, how you hold it, and the fire of a shot |
+| `hands.js` | Your left hand with the flashlight, and the light that comes back to your hands from the walls |
 | `sanity.js` | What you see and hear when you lose your mind |
 | `player.js` | Keys, mouse, touch, walking and the flashlight |
 | `audio.js` | All sounds and the music. There are no recordings |
@@ -52,6 +57,10 @@ Three children come too, one at a time (`visit.js`). Seconds between two visits:
 Who fails sees one of them very close, like on an old video tape (`tape` and `snow` in `engine.js`, `tape` in `ui.js` and `audio.js`). It twitches (`twitches` in `kids.js`), its face cracks into eight plates, and they fly open like a flower (`petals.js`). In the middle is a worse face (`INSIDE` in `kids.js`). You only see that when they get you. The timing is in `shifts` in `scare.js`. While the tape runs, the picture has only 500 lines: that is how a video looks, and it leaves the time to draw a face this close. It costs 60% of what the nurse takes. In the last chase all three come together, again and again, and only run after you. Then they also break through shut doors. There is no "don't move" there: nobody could stand still then, because the nurse is there too. A dart puts a child down for three seconds, and then it is gone.
 
 An inhaler (`inhalers` in `MODES`) gives back 35 of 100 stamina at once. The key is 4.
+
+The whole maze is an old house. The walls, doors and furniture stand where `maze.js` put them, so nothing about the game is different: a locker is a wardrobe of the same size, and you can still hide in it. `makeHouse` in `house.js` cuts the maze into blocks (every room is one, corridors go by three by three cells), and `sight` leaves out the blocks that no straight line reaches from where you stand. Every bulb lights the walls around it, but only the nearest one throws shadows, and only the nearest window has the moon in it (`lightHouse`). The windows are where nothing is written on the wall, so `buildMaze` in `models.js` has to run before `makeHouse`.
+
+The pictures and the shapes of the nurse and the children come from `resources/maze/house.pack` (22.6 MB, read `resources/maze/README.md`), and so do the things you can take, your hands and the gun. Without that file the maze is the old hospital, and everything looks as it did before (`ITEMS` in `models.js`). In the house the picture is also that of a film: out of focus close by, dark corners, and light in the dust (`AIR` and `film` in `engine.js`).
 
 A run is kept in the browser until its tab closes, so **Continue** works after a reload. Nothing about the game is saved in the database.
 

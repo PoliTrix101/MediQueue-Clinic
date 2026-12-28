@@ -5,6 +5,7 @@ namespace App\Http\Controllers;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\File;
+use Symfony\Component\HttpFoundation\BinaryFileResponse;
 
 /**
  * The horror game behind the front door of the school on the login page.
@@ -40,6 +41,16 @@ class MazeController extends Controller
         $response = response()->json($files->mapWithKeys(fn ($file) => [$file->getFilenameWithoutExtension() => $file->getContents()]));
         $response->setEtag(md5($response->getContent()));
         $response->headers->set('Cache-Control', 'private, no-cache'); // the browser asks every time, but only gets it again after a change
+        $response->isNotModified($request);
+
+        return $response;
+    }
+
+    /** The pictures and shapes of the house, in one file (resources/maze/README.md says where they come from). Only for accounts, like the game. */
+    public function pack(Request $request): BinaryFileResponse
+    {
+        $response = response()->file(resource_path('maze/house.pack'), ['Content-Type' => 'application/octet-stream'])->setAutoEtag();
+        $response->headers->set('Cache-Control', 'private, no-cache');
         $response->isNotModified($request);
 
         return $response;

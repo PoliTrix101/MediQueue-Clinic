@@ -27,6 +27,7 @@ class MazeTest extends TestCase
         $this->get('/maze/play')->assertRedirect(route('login'));
         $this->getJson('/maze/play')->assertUnauthorized();
         $this->getJson('/maze/verify')->assertUnauthorized();
+        $this->getJson('/maze/house')->assertUnauthorized();
         $this->assertDirectoryDoesNotExist(public_path('js/maze')); // or anybody could take the scripts from there
     }
 
@@ -49,10 +50,37 @@ class MazeTest extends TestCase
         $page->assertSeeInOrder(['THANKS FOR PLAYING', 'PLEASE SEND FEEDBACK TO OUR CLINIC', 'TY <3']);
     }
 
+    /** An empty line above <?php is sent in front of every answer. Pages do not mind, but the browser cannot read the pack any more. */
+    public function test_nothing_is_sent_in_front_of_the_pack(): void
+    {
+        foreach (['routes/web.php', 'routes/console.php', 'bootstrap/app.php', 'app/Http/Controllers/MazeController.php'] as $file) {
+            $this->assertStringStartsWith('<?php', file_get_contents(base_path($file)), $file);
+        }
+    }
+
+    public function test_the_pictures_of_the_house_come_only_once(): void
+    {
+        $user = User::factory()->create();
+        $this->actingAs($user)->get('/maze')->assertSee(route('maze.pack'), false);
+
+        $answer = $this->actingAs($user)->get('/maze/house')->assertOk()->assertHeader('Content-Type', 'application/octet-stream');
+        $this->assertStringContainsString('private', $answer->headers->get('Cache-Control'));
+
+        // The pack starts with a list of everything that is in it
+        $pack = file_get_contents(resource_path('maze/house.pack'));
+        $list = json_decode(substr($pack, 4, unpack('V', $pack)[1]), true);
+        $this->assertArrayHasKey('nurse', $list['files']);
+        $this->assertArrayHasKey('kids', $list['files']);
+        $this->assertArrayHasKey('hold', $list['models']); // your hand with the gun
+        $this->assertArrayHasKey('bed', $list['models']);
+
+        $this->actingAs($user)->get('/maze/house', ['If-None-Match' => $answer->headers->get('ETag')])->assertStatus(304);
+    }
+
     public function test_the_game_comes_in_one_answer_and_only_once(): void
     {
         $answer = $this->actingAs(User::factory()->create())->get('/maze/play')->assertOk()
-            ->assertJsonStructure(['main', 'maze', 'doors', 'models', 'engine', 'nurse', 'ghost', 'scare', 'kids', 'visit', 'voice', 'gun', 'sanity', 'player', 'audio', 'ui']);
+            ->assertJsonStructure(['main', 'maze', 'doors', 'models', 'engine', 'real', 'house', 'flesh', 'child', 'nurse', 'ghost', 'scare', 'kids', 'visit', 'voice', 'gun', 'hands', 'sanity', 'player', 'audio', 'ui']);
 
         // The numbers of books that the menu promises are the numbers in the game
         foreach (['none' => 0, 'easy' => 7, 'medium' => 8, 'hard' => 9, 'extreme' => 10, 'nightmare' => 15] as $mode => $books) {

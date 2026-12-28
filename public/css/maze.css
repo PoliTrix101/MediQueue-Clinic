@@ -134,7 +134,7 @@ kbd { display: inline-block; min-width: 26px; padding: 1px 7px; border: 1px soli
 .cell[data-level="0"] i, .cell[data-level="1"] i:nth-child(n + 2), .cell[data-level="2"] i:nth-child(3) { opacity: .12; }
 .cell.is-weak { color: var(--fresh); animation: low .5s infinite alternate; }
 .hud-dot { position: absolute; top: 50%; left: 50%; width: 4px; height: 4px; border-radius: 50%; background: rgb(221 211 194 / 60%); translate: -50% -50%; }
-.hud-prompt { position: absolute; top: 57%; left: 50%; translate: -50%; white-space: nowrap; }
+.hud-prompt { position: absolute; top: 57%; left: 50%; translate: -50%; white-space: nowrap; padding: 5px 13px; background: rgb(6 6 6 / 58%); }
 .hud-prompt:empty { display: none; }
 .note { position: fixed; bottom: 21%; left: 50%; z-index: 5; width: max-content; max-width: calc(100% - 40px); text-align: center; text-shadow: 0 0 10px #000, 0 1px 2px #000; translate: -50%; opacity: 0; transition: opacity .5s; pointer-events: none; }
 .note.is-on { opacity: 1; }

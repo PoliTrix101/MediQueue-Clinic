@@ -167,8 +167,9 @@ const KNOT = [-0.2, 1.42, 0.13]; // of the balloon
 const GRIP = [-0.142, 0.862, 0.19]; // and where he holds it
 
 
-/* Builds one of them: { body, face, flesh, arms, under, hair }. who: girl, boy or doll. coarse: a lighter one, for shadows and from far away. */
-export async function buildKid(who, coarse = false) {
+/* Builds one of them: { body, face, flesh, arms, under, hair }. who: girl, boy or doll. coarse: a lighter one, for shadows and from far away.
+   real: the children of child.js, when their pack is there. Then only what is under the face is built here. */
+export async function buildKid(who, coarse = false, real = null) {
     const grain = coarse ? 1.75 : 1;
     const { pale, cold, cut, wide, arms, hands, dress: clothes, cloth } = LOOKS[who];
     const [girl, boy, doll] = ['girl', 'boy', 'doll'].map((one) => one === who);
@@ -187,6 +188,16 @@ export async function buildKid(who, coarse = false) {
     const pack = (shape) => shape.pack((p, from, cell) => (cell < 0 ? holds[-cell - 1] : [cell, cell, 255, 0]));
     const side = (x) => (x > 0 ? 0 : 1);
     const leg = (x, y) => [LEG[side(x)], FOOT[side(x)], step(0.255, 0.325, y)];
+    const whole = (one) => one.pack((p, from, cell) => (cell.length ? cell : [cell, cell, 255, 0]));
+    const head = (shape, form, box, size, look) => skin(shape, (x, y, z) => form(x - ox, y - oy, z - oz), box.map((v, i) => v + MIDDLE[i % 3]), size, (x, y, z) => look(x - ox, y - oy, z - oz), () => [HEAD]);
+    if (real) {
+        const under = await uncanny(INSIDE[who], head, coarse);
+        tongues(under, who, coarse);
+        await breathe();
+        if (coarse) return { under: real.dress(pack(under), who) };
+        const { body, face, hair } = real.kids[who];
+        return { body, face, hair, flesh: real.dress(whole(cutUp(real.shell(who), [], false, who).flesh), who), arms: real.dress(whole(grips(who)), who), under: real.dress(pack(under), who) };
+    }
 
     // The body
     const body = new Shape();
@@ -215,7 +226,6 @@ export async function buildKid(who, coarse = false) {
 
     // The face of a child
     const round = (x, y, k = 1) => hypot((abs(x) - EYES[0]) * 0.9, (y - EYES[1]) * k);
-    const head = (shape, form, box, size, look) => skin(shape, (x, y, z) => form(x - ox, y - oy, z - oz), box.map((v, i) => v + MIDDLE[i % 3]), size, (x, y, z) => look(x - ox, y - oy, z - oz), () => [HEAD]);
     const eyes = (shape, material, colour, r, forward = 0) => { shape.cell = HEAD; for (const s of [-1, 1]) mark(LOOK[s > 0 ? 0 : 1], () => shape.look(material, colour).ball(ox + s * EYES[0], oy + EYES[1], oz + EYES[2] + forward, r, r, r, 20, true)); };
     const spark = (shape, colour, forward, r = 0.0018) => { shape.cell = HEAD; for (const s of [-1, 1]) mark(LOOK[s > 0 ? 0 : 1], () => shape.look(M.spark, colour).ball(ox + s * EYES[0], oy + EYES[1], oz + EYES[2] + forward, r, r, r * 0.6, 8)); };
     const BOX = [-0.09, -0.105, -0.105, 0.09, 0.115, 0.1];
@@ -267,7 +277,6 @@ export async function buildKid(who, coarse = false) {
     await breathe();
     if (doll) mark(BACK, () => bows(child));
     const { plates, flesh } = cutUp(child, marks, coarse, who);
-    const whole = (one) => one.pack((p, from, cell) => (cell.length ? cell : [cell, cell, 255, 0]));
     if (coarse) return { body: pack(body), face: whole(plates), under: pack(under) };
     const hair = locks(who, clothes);
     return { body: pack(body), face: whole(plates), flesh: whole(flesh), arms: whole(grips(who)), under: pack(under), hair: hair.pack() };

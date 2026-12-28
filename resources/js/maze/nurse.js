@@ -274,7 +274,6 @@ const frame = (way, toward) => { const y = unit(way); const z = unit(add(toward,
 const REST = BONES.map(([a, b], k) => frame(add(b, a, -1), k % 3 === 1 && k > 12 ? [0, 1, 0] : [0, 0, 1])); // 13 and 16 are the feet
 const UP = [0, 1, 0];
 const [STRANDS, KNOTS] = [116, 10]; // every one is a lock of about twelve hairs (M.hair in engine.js)
-const POINTS = KNOTS * 2 - 1; // drawn: one more between every two knots, so that it looks round
 const ORDER = [[0, 3], [1, 2]]; // which hand and foot move together
 
 export class Nurse {
@@ -451,22 +450,27 @@ export class Nurse {
 
     /* Long hair that hangs from her head to the floor and follows her */
     makeHair() {
-        this.roots = Array.from({ length: STRANDS }, (_, i) => {
+        const { roots } = this.shape; // spots on her real scalp
+        this.roots = roots ? roots.map((at, i) => ({ across: i % 11 === 0, at, long: (0.36 + 0.34 * ((i * 0.37) % 1)) / (KNOTS - 1), wide: 0.012 + 0.011 * ((i * 0.71) % 1) })) : Array.from({ length: STRANDS }, (_, i) => {
             const [a, b] = [i * 2.4, 0.15 + 1.45 * ((i * 0.618) % 1)]; // around her head, and from the top down
             const [x, y, z] = [Math.sin(b) * Math.sin(a) * 0.079, 0.022 + Math.cos(b) * 0.107, Math.sin(b) * Math.cos(a) * 0.098 - 0.012];
             const front = z > 0.03 && y < 0.1;
             return { across: i % 13 === 0, at: [HEAD[0] + (front ? Math.sign(x || 1) * (0.05 + 0.02 * ((i * 0.29) % 1)) : x), HEAD[1] + (front ? 0.085 - 0.05 * ((i * 0.53) % 1) : y), HEAD[2] + (front ? 0.02 : z)], long: (0.42 + 0.34 * ((i * 0.37) % 1)) / (KNOTS - 1), wide: 0.008 + 0.007 * ((i * 0.71) % 1) };
         });
-        this.knots = new Float32Array(STRANDS * KNOTS * 3);
-        this.before = new Float32Array(STRANDS * KNOTS * 3);
-        const bytes = new ArrayBuffer(STRANDS * POINTS * 2 * STRIDE);
+        const many = this.roots.length;
+        this.fine = roots ? 3 : 2; // so many pieces between two knots
+        const points = (KNOTS - 1) * this.fine + 1;
+        this.skull = roots ? [0.083, 0.128, 0.11, 0.008] : [0.086, 0.118, 0.108, 0.01];
+        this.knots = new Float32Array(many * KNOTS * 3);
+        this.before = new Float32Array(many * KNOTS * 3);
+        const bytes = new ArrayBuffer(many * points * 2 * STRIDE);
         this.hairFloats = new Float32Array(bytes);
         this.hairSmall = new Int8Array(bytes);
         const large = new Uint8Array(bytes);
         const faces = [];
-        for (let i = 0; i < STRANDS; i++) for (let j = 0; j < POINTS; j++) {
-            const v = (i * POINTS + j) * 2;
-            for (const k of [v, v + 1]) { large.set([255, 255, 255, M.hair], k * STRIDE + 24); this.hairFloats.set([i * 2 + (k - v), j / (POINTS - 1)], k * 8 + 4); this.hairSmall[k * STRIDE + 15] = 127; }
+        for (let i = 0; i < many; i++) for (let j = 0; j < points; j++) {
+            const v = (i * points + j) * 2;
+            for (const k of [v, v + 1]) { large.set([255, 255, 255, M.hair], k * STRIDE + 24); this.hairFloats.set([i * 2 + (k - v), j / (points - 1)], k * 8 + 4); this.hairSmall[k * STRIDE + 15] = 127; }
             if (j) faces.push(v - 2, v - 1, v, v - 1, v + 1, v);
         }
         this.hair = this.engine.upload({ bytes, faces: new Uint32Array(faces), count: faces.length }, this.engine.gl.DYNAMIC_DRAW);
@@ -476,7 +480,11 @@ export class Nurse {
         const { knots: p, before: o, bones: m, hairFloats: out, hairSmall: small } = this;
         const [hx, hy, hz] = this.headAt;
         const drop = 9.8 * s * s;
-        for (let i = 0; i < STRANDS; i++) {
+        const [wide_, high_, deep_, back_] = this.skull;
+        const { roots } = this.shape;
+        const { fine } = this;
+        const points = (KNOTS - 1) * fine + 1;
+        for (let i = 0; i < this.roots.length; i++) {
             const { at, long, wide, across } = this.roots[i];
             for (let j = 0; j < KNOTS; j++) {
                 const k = (i * KNOTS + j) * 3;
@@ -485,10 +493,10 @@ export class Nurse {
                     o.set(p.subarray(k, k + 3), k);
                     if (!j) continue;
                 }
-                for (let r = 0; r < 3; r++) { const v = p[k + r]; p[k + r] += min(max((v - o[k + r]) * 0.88, r === 1 ? -0.05 : -0.02), 0.02) - (r === 1 ? drop : 0); o[k + r] = v; } // wet hair does not fly up
+                for (let r = 0; r < 3; r++) { const v = p[k + r]; p[k + r] += min(max((v - o[k + r]) * (roots ? 0.8 : 0.88), r === 1 ? -0.05 : -0.02), 0.02) - (r === 1 ? drop : 0); o[k + r] = v; } // wet hair does not fly up
                 let [dx, dy, dz] = [p[k] - hx, p[k + 1] - hy, p[k + 2] - hz]; // not through her head
                 const [lx, ly, lz] = [64, 68, 72].map((c) => dx * m[c] + dy * m[c + 1] + dz * m[c + 2]); // seen from her head
-                const in_ = hypot(lx / 0.086, ly / 0.118, (lz + 0.01) / 0.108);
+                const in_ = hypot(lx / wide_, ly / high_, (lz + back_) / deep_);
                 if (in_ < 1) { const out_ = 1 / max(in_, 0.2) - 1; for (const q of [p, o]) { q[k] += dx * out_; q[k + 1] += dy * out_; q[k + 2] += dz * out_; } }
                 if (!across && lz > 0 && ly > -0.26 && ly < 0.08 && abs(lx) < 0.07) { const out_ = ((lx < 0 ? -0.07 : 0.07) - lx) * 0.5; for (let r = 0; r < 3; r++) { p[k + r] += m[64 + r] * out_; o[k + r] += m[64 + r] * out_; } } // you must see her face
                 [dx, dy, dz] = [p[k] - p[k - 3], p[k + 1] - p[k - 2], p[k + 2] - p[k - 1]];
@@ -496,21 +504,23 @@ export class Nurse {
                 p[k] = p[k - 3] + (dx / far) * long; p[k + 1] = max(p[k - 2] + (dy / far) * long, 0.012); p[k + 2] = p[k - 1] + (dz / far) * long;
             }
             const [first, last] = [i * KNOTS * 3, (i * KNOTS + KNOTS - 1) * 3];
-            for (let j = 0; j < POINTS; j++) {
-                const k = first + (j >> 1) * 3;
+            for (let j = 0; j < points; j++) {
+                const t = (j % fine) / fine;
+                const k = first + ((j - (j % fine)) / fine) * 3;
                 const [b, c, d] = [max(k - 3, first), min(k + 3, last), min(k + 6, last)];
-                const at_ = (r) => (j & 1 ? (9 * (p[k + r] + p[c + r]) - p[b + r] - p[d + r]) / 16 : p[k + r]);
-                const curl = 0.007 * Math.sin(j * (0.5 + (i % 7) * 0.09) + i * 1.7) * min(j / 5, 1);
+                const at_ = (r) => { const [u, v, w, x] = [p[b + r], p[k + r], p[c + r], p[d + r]]; return v + 0.5 * t * (w - u + t * (2 * u - 5 * v + 4 * w - x + t * (3 * (v - w) + x - u))); }; // round through all knots
+                const n_ = (j * 2) / fine;
+                const curl = 0.007 * Math.sin(n_ * (0.5 + (i % 7) * 0.09) + i * 1.7) * min(n_ / 5, 1);
                 const [x, y, z] = [at_(0) + curl, max(at_(1), 0.01), at_(2) + 0.7 * curl * ((i % 3) - 1)];
-                const from = j & 1 ? k : b;
+                const from = t ? k : b;
                 const [wx, wy, wz, ex, ey, ez] = [p[c] - p[from], p[c + 1] - p[from + 1], p[c + 2] - p[from + 2], eye[0] - x, eye[1] - y, eye[2] - z];
                 const [fx, fy, fz] = [wy * ez - wz * ey, wz * ex - wx * ez, wx * ey - wy * ex];
-                const half = (wide * (1 - 0.45 * (j / POINTS))) / (hypot(fx, fy, fz) || 1);
+                const half = (wide * (1 - 0.45 * (j / points))) / (hypot(fx, fy, fz) || 1);
                 const [l, o_] = [hypot(ex, ey, ez) || 1, 3];
                 const [nx, ny, nz] = [ex / l + (x - hx) * o_, ey / l + (y - hy) * o_, ez / l + (z - hz) * o_];
                 const n = 127 / (hypot(nx, ny, nz) || 1);
                 for (let e = 0; e < 2; e++) {
-                    const v = (i * POINTS + j) * 2 + e;
+                    const v = (i * points + j) * 2 + e;
                     const s_ = e ? half : -half;
                     out[v * 8] = x + fx * s_; out[v * 8 + 1] = y + fy * s_; out[v * 8 + 2] = z + fz * s_;
                     const [tx, ty, tz] = [nx * n + fx * s_ * 60 / wide, ny * n + fy * s_ * 60 / wide, nz * n + fz * s_ * 60 / wide]; // round, not flat

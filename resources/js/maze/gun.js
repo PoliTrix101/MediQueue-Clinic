@@ -9,6 +9,7 @@ export const DARTS = 2;
 export const STUN = 3; // seconds
 const LOAD = 1.6; // seconds
 const FAST = 42; // metres a second
+const MOUTH = [0.0345, 0.185]; // of the gun in your hand: how high, and how far in front
 
 /* Where it lies: on an empty cabinet, not next to you and not at the other end either */
 export function gunSpot(maze, you) {
@@ -23,7 +24,7 @@ export function gunSpot(maze, you) {
 
 /* you.gun: { loaded, darts } or null. note: says something. */
 export function makeGun({ maze, you, ghost, mind, visits }, { nurse, fake, note }) {
-    const gun = { loading: 0, up: 0, kick: 0, things: [] };
+    const gun = { loading: 0, up: 0, kick: 0, busy: 0, flash: null, things: [] }; // flash: where the fire is, and how bright
     let darts = []; // in the air, and in the walls
 
     gun.load = () => {
@@ -85,17 +86,26 @@ export function makeGun({ maze, you, ghost, mind, visits }, { nurse, fake, note 
                 else { sound.gun('wall', at); if (dart.dream) note('It went right through her.'); }
             }
             const at = dart.hits && dart.there ? [dart.hits.hipsAt[0], dart.hits.hipsAt[1] + 0.14, dart.hits.hipsAt[2]] : dart.from.map((v, k) => v + dart.way[k] * Math.max(0.3, Math.min(far, dart.far) - 0.05) - (k === 1 ? 0.05 * (1 - Math.min(1, far / dart.far)) : 0));
-            gun.things.push({ what: 'dart', home: aimed(at, dart.way), light: 0.6 });
+            gun.things.push({ what: 'dart', home: aimed(at, dart.way), light: 0.6, high: at[1], loose: true });
         }
         darts = darts.filter((dart) => !(dart.hits && dart.there && dart.time > STUN));
+        gun.flash = null;
+        gun.busy = gun.loading ? Math.sin(Math.min(1, (LOAD - gun.loading) / LOAD) * Math.PI) : 0;
         if (gun.up > 0.02) { // in your hand, small and close, so that it never goes into a wall
             const [right, up] = aim(you.ahead);
-            const busy = gun.loading ? Math.sin(Math.min(1, (LOAD - gun.loading) / LOAD) * Math.PI) : 0;
+            const { busy } = gun;
             const swing = Math.sin(you.gait * Math.PI * 2) * 0.004;
             const [x, y, z] = [0.078 + swing - busy * 0.03, -0.068 - (1 - gun.up) * 0.14 - busy * 0.012 + Math.abs(swing) + you.bob * 0.12, 0.175 - gun.kick ** 3 * 0.035];
             const at = you.eye.map((v, k) => v + right[k] * x + up[k] * y + you.ahead[k] * z);
             const to = you.ahead.map((v, k) => v + up[k] * (gun.kick ** 3 * 0.35 + busy * 0.55 - (1 - gun.up) * 0.6) - right[k] * (0.05 + busy * 0.5));
-            gun.things.push({ what: 'pistol', home: aimed(at, to, 0.46), light: 0.12 + light * 0.4 });
+            const home = aimed(at, to, 0.46);
+            gun.things.push({ what: 'pistol', home, light: 0.12 + light * 0.4, held: true, loose: true });
+            const fire = Math.max(0, (gun.kick - 0.8) / 0.2); // for a split second
+            if (fire > 0) {
+                const mouth = [0, 1, 2].map((k) => home[12 + k] + home[4 + k] * MOUTH[0] + home[8 + k] * MOUTH[1]);
+                gun.flash = [...mouth.map((v, k) => v + you.ahead[k] * 0.25), fire];
+                gun.things.push({ what: 'shot', home: aimed(mouth, to, 0.02 + 0.022 * fire), light: 1, held: true, loose: true, gone: 0.001 });
+            }
         }
     };
     return gun;

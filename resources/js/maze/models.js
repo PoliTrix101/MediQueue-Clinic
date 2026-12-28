@@ -27,9 +27,9 @@ export class Shape {
     }
 
     vert(x, y, z, nx, ny, nz, u, v, shade = 1) {
-        const m = this.move;
-        if (m) [x, y, z, nx, ny, nz] = [m[0] * x + m[1] * y + m[2] * z + m[3], m[4] * x + m[5] * y + m[6] * z + m[7], m[8] * x + m[9] * y + m[10] * z + m[11], m[0] * nx + m[1] * ny + m[2] * nz, m[4] * nx + m[5] * ny + m[6] * nz, m[8] * nx + m[9] * ny + m[10] * nz];
-        this.points.push(x, y, z, nx, ny, nz, u, v, ...this.colour, this.made, shade);
+        const { move: m, colour: c } = this; // no lists in here: this runs half a million times for one maze
+        if (m) this.points.push(m[0] * x + m[1] * y + m[2] * z + m[3], m[4] * x + m[5] * y + m[6] * z + m[7], m[8] * x + m[9] * y + m[10] * z + m[11], m[0] * nx + m[1] * ny + m[2] * nz, m[4] * nx + m[5] * ny + m[6] * nz, m[8] * nx + m[9] * ny + m[10] * nz, u, v, c[0], c[1], c[2], this.made, shade);
+        else this.points.push(x, y, z, nx, ny, nz, u, v, c[0], c[1], c[2], this.made, shade);
         this.cells.push(this.cell);
         return this.points.length / 13 - 1;
     }
@@ -107,11 +107,13 @@ export class Shape {
         const bytes = new ArrayBuffer(count * STRIDE);
         const [floats, small, large] = [new Float32Array(bytes), new Int8Array(bytes), new Uint8Array(bytes)];
         for (let i = 0; i < count; i++) {
-            const [from, f, b] = [i * 13, i * 8, i * STRIDE];
-            floats.set([p[from], p[from + 1], p[from + 2]], f);
+            const from = i * 13;
+            const f = i * 8;
+            const b = i * STRIDE;
+            floats[f] = p[from]; floats[f + 1] = p[from + 1]; floats[f + 2] = p[from + 2];
             for (let k = 0; k < 3; k++) small[b + 12 + k] = Math.round(p[from + 3 + k] * 127);
             small[b + 15] = Math.round(p[from + 12] * 127);
-            floats.set([p[from + 6], p[from + 7]], f + 4);
+            floats[f + 4] = p[from + 6]; floats[f + 5] = p[from + 7];
             for (let k = 0; k < 4; k++) large[b + 24 + k] = p[from + 8 + k];
             if (light) large.set(light(p, from, this.cells[i]), b + 28);
         }
@@ -126,11 +128,16 @@ const PART = 4;
 const CUTS = [0, 0.06, 0.2, 0.5, 0.8, 0.94, 1];
 const UP = [0, 0.07, 0.3, 0.65, 0.93, 1];
 
-export function buildMaze(maze) {
+/* A shape that nobody will see: whatever it is told to do, it does nothing */
+const idle = () => Object.assign(Object.fromEntries(Object.getOwnPropertyNames(Shape.prototype).map((name) => [name, function same() { return this; }])), { cell: -1, move: null });
+
+/* real: house.js makes everything that stands here, and only what somebody left on the walls and the floor is needed */
+export function buildMaze(maze, real = false) {
+    maze.marked = new Set(); // walls with something on them
     const { size, room, edge, at, middle, closed, taken, sees } = maze;
     const roll = dice(maze.seed + 7);
     const wide = Math.ceil(size / PART);
-    const parts = Array.from({ length: wide * wide }, (_, k) => ({ solid: new Shape(), marks: new Shape(), box: [(k % wide) * PART * CELL, Math.floor(k / wide) * PART * CELL, PART * CELL] }));
+    const parts = Array.from({ length: wide * wide }, (_, k) => ({ solid: real ? idle() : new Shape(), marks: new Shape(), box: [(k % wide) * PART * CELL, Math.floor(k / wide) * PART * CELL, PART * CELL] }));
     const partOf = (c) => { const [i, j] = at(c); return parts[Math.floor(j / PART) * wide + Math.floor(i / PART)]; };
     const edges = (hard) => (u, v) => Math.min(...hard.map(([on, k]) => (on ? (k(u, v) < 0.01 ? 0.42 : k(u, v) < 0.08 ? 0.72 : 1) : 1)));
 
@@ -168,7 +175,8 @@ export function buildMaze(maze) {
                 const kind = roll() < 0.62 ? roll.of([0, 1, 2, 3, 4, 4, 5, 5]) : roll.of([7, 8, 9, 10, 11, 12, 14, 14]);
                 const big = kind < 6 ? roll.from(0.8, 1.7) : kind < 10 ? 1.5 : 0.62;
                 const [high, off] = [kind === 4 ? HIGH - big / 2 - 0.1 : kind > 9 ? 1.55 : roll.from(1.0, 1.6), roll.from(-0.5, 0.5)];
-                stick(marks, kind, [mx + ax * off - dx * 0.006, high, mz + az * off - dz * 0.006], [ax * big, 0, az * big], [0, big, 0], [-dx, 0, -dz]);
+                maze.marked.add(`${c}:${way}`);
+                if (!real || (kind !== 10 && kind !== 12)) stick(marks, kind, [mx + ax * off - dx * 0.006, high, mz + az * off - dz * 0.006], [ax * big, 0, az * big], [0, big, 0], [-dx, 0, -dz]);
             }
         }
         if (roll() < 0.3) {
@@ -183,6 +191,7 @@ export function buildMaze(maze) {
     // The posts where walls meet, and the frames and what is left of the doors
     for (let j = 0; j <= size; j++) for (let i = 0; i <= size; i++) {
         const c = maze.id(Math.min(i, size - 1), Math.min(j, size - 1));
+        const around = [[i - 1, j - 1], [i, j - 1], [i - 1, j], [i, j]].filter(([a, b]) => maze.inside(a, b)).map(([a, b]) => maze.id(a, b));
         const { solid } = partOf(c);
         solid.cell = -1;
         solid.at(i * CELL, 0, j * CELL).look(M.wall, 0x7c8876).box(-THIN - 0.02, 0, -THIN - 0.02, THIN + 0.02, HIGH, THIN + 0.02);
@@ -231,6 +240,9 @@ export function buildMaze(maze) {
 
     const { solid, marks } = partOf(maze.exit);
     solid.cell = marks.cell = maze.exit;
+    solid.move = marks.move = null;
+    const [ns, nc] = [Math.sin(door.turn), Math.cos(door.turn)];
+    stick(marks, 15, [door.x + ns * 0.098, 2.49, door.z + nc * 0.098], [nc * 0.8, 0, -ns * 0.8], [0, 0.4, 0], [ns, 0, nc]);
     solid.at(door.x, 0, door.z, door.turn).look(M.metal, 0x2c2523).box(-0.95, 0, -0.02, -0.82, 2.3, 0.09).box(0.82, 0, -0.02, 0.95, 2.3, 0.09).box(-0.82, 2.17, -0.02, 0.82, 2.3, 0.09);
 
     /* The lamps that shine on a corner: the two strongest, and how strong they are */
@@ -256,7 +268,7 @@ export function buildMaze(maze) {
         }
         return out;
     };
-    return parts.map(({ solid: a, marks: b, box }) => ({ box, solid: a.pack(shine), marks: b.pack(shine) }));
+    return parts.map(({ solid: a, marks: b, box }) => ({ box, solid: real ? null : a.pack(shine), marks: b.pack(shine) }));
 }
 
 /* A picture from the sheet of blood, writings and signs */
@@ -388,9 +400,14 @@ export const DOORS = {
         const at = 1.05;
         for (const n of [1, -1]) {
             const [low, high] = [Math.min(n * 0.045, n * 0.085), Math.max(n * 0.045, n * 0.085)];
-            s.look(M.metal, 0xc29a3e).box(at - 0.045, 0.72, low, at + 0.045, 0.82, high).look(M.metal, 0x15130f).box(at - 0.007, 0.745, Math.min(n * 0.084, n * 0.087), at + 0.007, 0.775, Math.max(n * 0.084, n * 0.087));
-            s.look(M.metal, 0xa9adab).path([[at - 0.028, 0.82, n * 0.065], [at - 0.028, 0.875, n * 0.065], [at, 0.895, n * 0.065], [at + 0.028, 0.875, n * 0.065], [at + 0.028, 0.82, n * 0.065]], 0.008);
-            for (let i = 0; i < 9; i++) s.look(M.metal, i % 2 ? 0x77736a : 0x8b867b).tube([0.16 + i * 0.1, 0.9 - 0.045 * Math.sin((i + 0) * 0.35), n * 0.036], [0.27 + i * 0.1, 0.9 - 0.045 * Math.sin((i + 1) * 0.35), n * 0.036], 0.015, 0.015, 5); // a chain
+            s.look(M.metal, 0x6e5526).box(at - 0.045, 0.72, low, at + 0.045, 0.82, high).look(M.metal, 0x15130f).box(at - 0.007, 0.745, Math.min(n * 0.084, n * 0.087), at + 0.007, 0.775, Math.max(n * 0.084, n * 0.087));
+            s.look(M.metal, 0x5b5a55).path([[at - 0.028, 0.82, n * 0.065], [at - 0.028, 0.875, n * 0.065], [at, 0.895, n * 0.065], [at + 0.028, 0.875, n * 0.065], [at + 0.028, 0.82, n * 0.065]], 0.008);
+            for (let i = 0; i < 21; i++) { // a rusty chain: every other link lies flat
+                const [x, y, flat] = [0.18 + i * 0.043, 0.9 - 0.05 * Math.sin(((i + 0.5) / 21) * Math.PI), i % 2];
+                const ring = Array.from({ length: 9 }, (_, k) => { const a = (k / 8) * Math.PI * 2; const side = Math.sin(a) * 0.014; return [x + Math.cos(a) * 0.028, y + (flat ? 0 : side), n * (0.05 + (flat ? side * 0.8 : 0))]; });
+                s.look(M.metal, [0x3a2a20, 0x2e2622, 0x46301f][i % 3]);
+                for (let k = 1; k < ring.length; k++) s.tube(ring[k - 1], ring[k], 0.0052, 0.0052, 5);
+            }
         }
         return s;
     },
@@ -497,9 +514,9 @@ export const ITEMS = {
         const s = new Shape();
         for (const x of [-0.82, 0.005]) s.look(M.metal, 0x6e1a14).box(x, 0, 0, x + 0.815, 2.17, 0.045).look(M.metal, 0x1a1c1c).box(x + 0.26, 1.3, 0.045, x + 0.55, 1.85, 0.048).look(M.metal, STEEL).box(x + 0.06, 0.98, 0.06, x + 0.75, 1.03, 0.1);
         s.look(M.metal, 0x231a18).box(-0.42, 2.36, 0, 0.42, 2.62, 0.09);
-        s.look(M.decal, 0xffffff).sheet([-0.4, 2.29, 0.095], [0.8, 0, 0], [0, 0.4, 0], [0, 0, 1], undefined, undefined, (u, v) => [(3.01 + 0.98 * u) / 4, (3.99 - 0.98 * v) / 4]);
         return s;
     },
+    exitSign() { const s = new Shape(); s.look(M.metal, 0x231a18).box(-0.42, 2.36, 0, 0.42, 2.62, 0.09); return s; }, // its letters are with the marks (stick)
     eyes() {
         const s = new Shape();
         for (const x of [-0.034, 0.034]) s.look(M.glow, 0xff2a1a).ball(x, 0, 0, 0.012, 0.009, 0.006, 8);
@@ -573,5 +590,39 @@ export function paintMarks(seed) {
         pen.fillStyle = '#2a1512'; pen.fillRect(124, 126, 9, 48); pen.font = '700 31px Georgia'; pen.fillText('QUIET', 128, 212); pen.font = '700 15px Georgia'; pen.fillText('the nurse is listening', 128, 234);
     }));
     on(15, () => { pen.beginPath(); pen.rect(4, 66, 248, 124); pen.clip(); pen.fillStyle = '#3a0705'; pen.fillRect(0, 0, 256, 256); pen.fillStyle = '#ff5a48'; pen.textAlign = 'center'; pen.font = '700 92px Arial'; pen.fillText('EXIT', 128, 161); });
+    dry(pen, roll);
     return sheet;
+}
+
+/* Blood that has dried: what was painted becomes one stain with a ragged edge, dark where it is thick, brown where it is thin, and with a dark rim */
+function dry(pen, roll) {
+    const many = 64;
+    const table = Float32Array.from({ length: many * many }, () => roll());
+    const cloud = (x, y) => {
+        const [i, j] = [Math.floor(x), Math.floor(y)];
+        const [s, t] = [x - i, y - j].map((k) => k * k * (3 - 2 * k));
+        const at = (a, b) => table[((j + b) & 63) * many + ((i + a) & 63)];
+        return (at(0, 0) * (1 - s) + at(1, 0) * s) * (1 - t) + (at(0, 1) * (1 - s) + at(1, 1) * s) * t;
+    };
+    const soft = Object.assign(document.createElement('canvas'), { width: 1024, height: 768 }).getContext('2d');
+    soft.filter = 'blur(4px)';
+    soft.drawImage(pen.canvas, 0, 0);
+    const [round, sheet] = [soft.getImageData(0, 0, 1024, 768).data, pen.getImageData(0, 0, 1024, 768)];
+    const { data } = sheet;
+    const ease = (a, b, v) => { const t = Math.min(Math.max((v - a) / (b - a), 0), 1); return t * t * (3 - 2 * t); };
+    for (let y = 0; y < 768; y++) for (let x = 0; x < 1024; x++) {
+        if ((y >> 8) * 4 + (x >> 8) > 9) continue; // only the blood
+        const at = (y * 1024 + x) * 4;
+        if (!round[at + 3]) continue;
+        const [big, fine] = [cloud(x / 21, y / 21) * 0.65 + cloud(x / 9, y / 9 + 31) * 0.35, cloud(x / 3.1, y / 3.1 + 7)];
+        const [here, near] = [data[at + 3] / 255, round[at + 3] / 255];
+        const cover = Math.max(ease(0.4, 0.58, near + (fine - 0.5) * 0.3 + (big - 0.5) * 0.2), here * ease(0.12, 0.4, fine * 0.5 + near * 0.6));
+        const thick = Math.min(Math.max((near - 0.45) * 1.7 + (big - 0.5) * 1.3, 0), 1);
+        const rim = 1 - 0.45 * ease(0.3, 0.1, Math.abs(near - 0.62));
+        data[at] = (92 - 46 * thick) * rim;
+        data[at + 1] = (17 - 13 * thick) * rim;
+        data[at + 2] = (11 - 8 * thick) * rim;
+        data[at + 3] = 255 * cover * (0.8 + 0.2 * Math.max(thick, fine));
+    }
+    pen.putImageData(sheet, 0, 0);
 }

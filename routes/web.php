@@ -1,4 +1,3 @@
-
 <?php
 
 use Illuminate\Support\Facades\Route;
@@ -80,6 +79,7 @@ Route::get('/maze', [MazeController::class, 'show'])->name('maze');
 Route::middleware('auth')->group(function () {
     Route::get('/maze/verify', [MazeController::class, 'verify'])->name('maze.verify');
     Route::get('/maze/play', [MazeController::class, 'game'])->name('maze.game');
+    Route::get('/maze/house', [MazeController::class, 'pack'])->name('maze.pack');
 });
 
 Route::post('/logout', [
