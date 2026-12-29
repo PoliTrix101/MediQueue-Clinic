@@ -237,4 +237,22 @@ class ChatbotTest extends TestCase
         $this->ask('May I bring a classmate?')->assertJsonPath('text', trans('chatbot.unknown'));
         Http::assertSentCount(2);
     }
+
+    public function test_a_missed_visit_does_not_hide_the_new_one(): void
+    {
+        $this->schedule('2026-03-10');
+        $this->appointment($this->user, '08:00', 'approved');
+        $new = $this->appointment($this->user, '14:00', 'approved');
+
+        $this->travelTo('2026-03-10 10:00:00');
+        foreach (["When's my appointment?", 'What is my queue number'] as $question) {
+            $text = $this->ask($question)->assertOk()->json('text');
+            $this->assertStringContainsString('2:00 PM', $text);
+            $this->assertStringNotContainsString('8:00 AM', $text);
+        }
+
+        $this->travelTo('2026-03-10 14:00:00');
+        $this->actingAs($this->nurse)->get(route('nurse.consultation', $new->id))->assertOk();
+        $this->assertStringContainsString(trans('chatbot.queue.turn', [], 'en'), $this->ask('What is my queue number')->json('text'));
+    }
 }

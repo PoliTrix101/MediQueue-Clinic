@@ -7,21 +7,34 @@ use App\Models\QueueTicket;
 use App\Models\Student;
 
 /*
-| The student's next visit and their place in the queue. Shared by the dashboard
-| and the chatbot, so both always give the same answer.
+| The student's next visit and their place in the queue. Shared by the dashboard,
+| the chatbot and the notice in the games, so all always give the same answer.
 */
 trait FindsNextVisit
 {
     // Gives appointment, queue, currentQueue, peopleAhead and runningLate.
     private function nextVisit(Student $student): array
     {
-        $appointment = Appointment::where('student_id', $student->id)
+        $visits = Appointment::with('queueTicket')
+            ->where('student_id', $student->id)
             ->whereIn('status', Appointment::ACTIVE)
             ->whereDate('appointment_date', '>=', today())
             ->orderBy('appointment_date')
             ->orderBy('appointment_time')
-            ->first();
+            ->get();
 
+        // A missed visit stays open until the nurse closes it, and the student can already book a new one.
+        // So a visit whose time is over only counts while the clinic is late, or when there is no other.
+        $appointment = $visits->firstWhere('status', 'in_consultation')
+            ?? $visits->first(fn ($visit) => ! $visit->hasEnded() || $this->placeInQueue($visit)['runningLate'])
+            ?? $visits->first();
+
+        return ['appointment' => $appointment] + $this->placeInQueue($appointment);
+    }
+
+    // Gives queue, currentQueue, peopleAhead and runningLate.
+    private function placeInQueue(?Appointment $appointment): array
+    {
         $queue = $appointment?->queueTicket;
         $currentQueue = null;
         $peopleAhead = 0;
@@ -52,6 +65,6 @@ trait FindsNextVisit
                     ->exists();
         }
 
-        return compact('appointment', 'queue', 'currentQueue', 'peopleAhead', 'runningLate');
+        return compact('queue', 'currentQueue', 'peopleAhead', 'runningLate');
     }
 }

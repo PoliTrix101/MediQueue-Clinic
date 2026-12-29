@@ -122,6 +122,42 @@ class ClosedVisitTest extends TestCase
         $this->book('2026-03-11', '10:00')->assertSessionHasErrors('appointment_date');
     }
 
+    /** The missed one stays open until the nurse closes it, and must not hide the new one. */
+    public function test_the_dashboard_shows_the_new_visit_and_not_the_missed_one(): void
+    {
+        $missed = $this->appointment('08:00', 'pending');
+        $this->nursePost('nurse.appointment.approve', $missed);
+        $this->travelTo('2026-03-10 08:40:00');
+        $this->dashboard()->assertSeeInOrder(['Your next visit', '8:00 AM']); // there is no other one yet
+
+        $new = $this->appointment('14:00', 'pending');
+        $this->dashboard()->assertSeeInOrder(['Your next visit', '2:00 PM', 'Given once approved']);
+        $this->nursePost('nurse.appointment.approve', $new);
+        $this->nursePost('nurse.appointment.approve', $this->appointment('09:00', 'pending', '2026-03-11'));
+        $this->dashboard()->assertSeeInOrder(['Your next visit', '2:00 PM', 'Your queue number', '10']);
+
+        $this->travelTo('2026-03-10 14:00:00');
+        $this->actingAs($this->nurse)->get(route('nurse.consultation', $new->id))->assertOk();
+        $this->dashboard()->assertSeeInOrder(['Your next visit', '2:00 PM', 'It is your turn'])->assertDontSee('You are next');
+
+        $this->travelTo('2026-03-10 14:50:00'); // the visit takes longer than its half hour
+        $this->dashboard()->assertSee('It is your turn');
+    }
+
+    public function test_a_visit_that_waits_for_a_late_clinic_is_not_a_missed_one(): void
+    {
+        $user = User::factory()->create(['role' => 'user']);
+        $other = Student::create(['user_id' => $user->id, 'student_id' => 'S-2', 'first_name' => 'Ben', 'last_name' => 'Cruz', ...self::CONTACTS]);
+        $first = Appointment::create(['student_id' => $other->id, 'appointment_date' => '2026-03-10', 'appointment_time' => '08:00', 'status' => 'pending']);
+        foreach ([$first, $this->appointment('08:30', 'pending'), $this->appointment('14:00', 'pending')] as $visit) {
+            $this->nursePost('nurse.appointment.approve', $visit)->assertSessionHas('success');
+        }
+        $this->actingAs($this->nurse)->get(route('nurse.consultation', $first->id))->assertOk();
+
+        $this->travelTo('2026-03-10 09:10:00');
+        $this->dashboard()->assertSeeInOrder(['The clinic is running late, please wait.', 'Your next visit', '8:30 AM']);
+    }
+
     public function test_the_nurse_marks_a_missed_visit_as_a_no_show(): void
     {
         $missed = $this->appointment('08:00', 'pending');
