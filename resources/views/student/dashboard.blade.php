@@ -4,6 +4,10 @@
 @section('subtitle', 'Hello, ' . ($student->first_name ?: 'student') . '. Here is your clinic overview.')
 
 @section('content')
+@if($appointment?->isOnHold())
+    <div class="alert alert-warn" role="status"><x-icon name="clock" /> <span><strong>The nurse has an emergency, please wait.</strong> Your visit is on hold and not cancelled. The nurse will continue with you after it.</span></div>
+@endif
+
 @if($runningLate)
     <div class="alert" role="status"><x-icon name="clock" /> <span><strong>The clinic is running late, please wait.</strong> Your schedule is still saved.</span></div>
 @endif
@@ -27,7 +31,7 @@
                 <p><strong>Rescheduled by the nurse</strong> from {{ $appointment->rescheduled_from->format('F j, g:i A') }}{{ $appointment->reschedule_reason ? ': ' . $appointment->reschedule_reason : '.' }}</p>
             @endif
             <div class="row">
-                <x-status :value="$appointment->status" />
+                <x-status :value="$appointment->shownStatus()" />
                 <a href="{{ route('student.appointments') }}" class="btn btn-sm">View appointment</a>
             </div>
         @else
@@ -41,7 +45,7 @@
         @if($queue)
             <span>Your queue number</span>
             <strong>{{ $queue->queue_number }}</strong>
-            <span class="small">{{ $queue->status === 'in_consultation' ? 'It is your turn' : ($peopleAhead ? $peopleAhead . ' ahead of you' : 'You are next') }}</span>
+            <span class="small">{{ $appointment->isOnHold() ? 'On hold, please wait' : ($queue->status === 'in_consultation' ? 'It is your turn' : ($peopleAhead ? $peopleAhead . ' ahead of you' : 'You are next')) }}</span>
             @if($currentQueue && $currentQueue->isNot($queue))<span class="small">Now serving {{ $currentQueue->queue_number }}</span>@endif
         @elseif($appointment)
             <span>Queue number</span>

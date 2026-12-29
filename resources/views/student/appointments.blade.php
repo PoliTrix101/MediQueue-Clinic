@@ -35,7 +35,7 @@
                                     @endif
                                 </div>
                             </td>
-                            <td>{{ $appointment->service->name ?? 'Clinic consultation' }}</td>
+                            <td>{{ $appointment->walk_in ? 'Walk-in visit' : ($appointment->service->name ?? 'Clinic consultation') }}</td>
                             <td class="cell-text">
                                 <div>
                                     {{ Str::limit($appointment->reason ?: 'No reason provided', 60) }}
@@ -46,7 +46,7 @@
                             </td>
                             <td>
                                 <div>
-                                    <x-status :value="$appointment->status" />
+                                    <x-status :value="$appointment->shownStatus()" />
                                     @if($appointment->cancel_reason)
                                         <br><button type="button" class="link-btn" data-reason="{{ $appointment->cancel_reason }}" data-reason-title="Message from the nurse">See why</button>
                                     @endif

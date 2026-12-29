@@ -12,6 +12,9 @@
             @foreach($choices as $choice)
                 <option value="{{ $choice }}" @selected(mb_strtolower($choice) === mb_strtolower((string) request($name)))>{{ $choice }}</option>
             @endforeach
+            @if($choices->isEmpty())
+                <option disabled>No student has filled this in yet</option>
+            @endif
         </select>
     </div>
 @endforeach

@@ -116,7 +116,7 @@ class ClinicChatbot
 
         return $this->lines(
             $this->say('appointment.next', $this->when($appointment)),
-            $this->say("appointment.{$appointment->status}"),
+            $this->say("appointment.{$appointment->shownStatus()}"),
             $appointment->rescheduled_from ? $this->say('appointment.moved', ['date' => $appointment->rescheduled_from->format('F j, g:i A')]) : null,
         );
     }
@@ -141,7 +141,12 @@ class ClinicChatbot
 
         return $this->lines(
             $this->say('queue.number', ['number' => $queue->queue_number, ...$this->when($appointment)]),
-            $turn ? $this->say('queue.turn') : ($ahead ? $this->say('queue.ahead', ['count' => $ahead]) : $this->say('queue.next')),
+            match (true) {
+                $appointment->isOnHold() => $this->say('queue.on_hold'),
+                $turn => $this->say('queue.turn'),
+                $ahead > 0 => $this->say('queue.ahead', ['count' => $ahead]),
+                default => $this->say('queue.next'),
+            },
             $current && $current->isNot($queue) ? $this->say('queue.serving', ['number' => $current->queue_number]) : null,
             $late ? $this->say('queue.late') : null,
         );

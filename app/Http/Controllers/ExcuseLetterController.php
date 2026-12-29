@@ -23,7 +23,14 @@ class ExcuseLetterController extends Controller
         // Staff have no classes, so the letter is only for students.
         abort_unless($appointment->status === 'completed' && $student && ! $student->position, 404);
 
-        $start = Carbon::parse($appointment->appointment_date->toDateString() . ' ' . $appointment->appointment_time);
+        [$start, $end] = [$appointment->startsAt(), $appointment->startsAt()->addMinutes(Appointment::SLOT_MINUTES)];
+
+        // A walk-in has no booked time, so the letter gives the times that the nurse wrote down.
+        if ($appointment->walk_in) {
+            $record = $appointment->clinicRecord;
+            $start = $record?->time_in ? Carbon::parse($appointment->appointment_date->toDateString() . ' ' . $record->time_in) : $start;
+            $end = $record?->time_out ? Carbon::parse($appointment->appointment_date->toDateString() . ' ' . $record->time_out) : null;
+        }
 
         $headNurses = User::where('role', 'nurse')->where('nurse_position', 'Head Nurse')->limit(2)->pluck('name');
 
@@ -31,7 +38,7 @@ class ExcuseLetterController extends Controller
             'appointment' => $appointment,
             'student' => $student,
             'start' => $start,
-            'end' => $start->copy()->addMinutes(Appointment::SLOT_MINUTES),
+            'end' => $end,
             // With none or several, the name is written by hand.
             'headNurse' => $headNurses->count() === 1 ? $headNurses->first() : null,
             'dean' => config('clinic.dean'),

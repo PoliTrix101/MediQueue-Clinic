@@ -38,6 +38,7 @@ use App\Http\Controllers\StudentDetailsController;
 use App\Http\Controllers\NurseController;
 use App\Http\Controllers\NurseScheduleController;
 use App\Http\Controllers\NurseStorageController;
+use App\Http\Controllers\NurseWalkInController;
 
 /*
 |--------------------------------------------------------------------------
@@ -256,6 +257,7 @@ Route::middleware(['auth', 'role:admin'])
 |
 | - Dashboard
 | - Queue
+| - Walk-ins (people who came without booking)
 | - Students
 | - Appointments
 | - Consultations
@@ -295,6 +297,29 @@ Route::middleware(['auth', 'role:nurse', 'password.changed'])->group(function ()
 
     /*
     |--------------------------------------------------------------------------
+    | WALK-INS
+    |--------------------------------------------------------------------------
+    */
+
+    Route::get('/nurse/walk-in', [
+        NurseWalkInController::class,
+        'create'
+    ])->name('nurse.walk-in.create');
+
+    Route::post('/nurse/walk-in', [
+        NurseWalkInController::class,
+        'store'
+    ])->name('nurse.walk-in.store');
+
+    // Only for people without an account
+    Route::put('/nurse/students/{student}/details', [
+        NurseWalkInController::class,
+        'updatePerson'
+    ])->name('nurse.walk-in.person');
+
+
+    /*
+    |--------------------------------------------------------------------------
     | STUDENTS
     |--------------------------------------------------------------------------
     */
@@ -308,6 +333,11 @@ Route::middleware(['auth', 'role:nurse', 'password.changed'])->group(function ()
         StudentController::class,
         'show'
     ])->name('nurse.students.show');
+
+    Route::put('/nurse/students/{student}/class', [
+        StudentController::class,
+        'updateClass'
+    ])->name('nurse.students.class');
 
 
     /*
@@ -344,6 +374,12 @@ Route::middleware(['auth', 'role:nurse', 'password.changed'])->group(function ()
         NurseController::class,
         'consultation'
     ])->name('nurse.consultation');
+
+    // An emergency came in
+    Route::post('/nurse/consultation/{id}/hold', [
+        NurseController::class,
+        'holdConsultation'
+    ])->name('nurse.consultation.hold');
 
 
     /*

@@ -56,7 +56,7 @@
             @foreach($recentAppointments as $appointment)
                 <li>
                     <div><strong>#{{ $appointment->id }}</strong> <span class="muted">{{ $appointment->appointment_date?->format('M d, Y') ?? '—' }}</span></div>
-                    <x-status :value="$appointment->status" />
+                    <x-status :value="$appointment->shownStatus()" />
                 </li>
             @endforeach
         </ul>

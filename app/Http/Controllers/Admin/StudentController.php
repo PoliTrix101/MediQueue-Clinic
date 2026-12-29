@@ -16,7 +16,8 @@ class StudentController extends Controller
     {
         $request->validate(['course' => 'nullable|string', 'year' => 'nullable|string']);
 
-        $students = Student::notStaff()
+        $students = Student::registered()
+            ->notStaff()
             ->inClass($request->query('course'), $request->query('year'))
             ->latest()
             ->paginate(15)

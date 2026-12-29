@@ -14,6 +14,7 @@
         'nurse' => [
             ['nurse.dashboard', 'Dashboard', 'home', 'nurse.dashboard'],
             ['nurse.queue', 'Queue', 'ticket', 'nurse.queue'],
+            ['nurse.walk-in.create', 'New Walk-in', 'walk', 'nurse.walk-in.*'],
             ['nurse.appointments', 'Appointments', 'calendar', 'nurse.appointment*'],
             ['nurse.consultations', 'Consultations', 'stethoscope', 'nurse.consultation*'],
             ['nurse.clinic.records', 'Clinic Records', 'record', 'nurse.clinic.records*'],

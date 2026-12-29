@@ -11,10 +11,21 @@
         <h2>{{ $student->name }}</h2>
         <p class="muted">ID: {{ $student->student_id }}</p>
     </div>
+    <a href="{{ route('nurse.walk-in.create', ['student' => $student->id]) }}" class="btn btn-secondary btn-sm"><x-icon name="plus" /> New walk-in</a>
 </section>
 
+@unless($student->user_id)
+    <div class="alert" role="status"><x-icon name="user" /> <span><strong>{{ $student->first_name }} has no MediQueue account yet.</strong> These visits connect by themselves when they get an account with this ID and this name, so please make sure that both are right.</span></div>
+@endunless
+
 <section class="card">
-    <div class="card-head"><h2>{{ $student->position ? 'Staff' : 'Student' }} information</h2></div>
+    <div class="card-head">
+        <h2>{{ $student->position ? 'Staff' : 'Student' }} information</h2>
+        {{-- Without an account, the form below corrects the class too. --}}
+        @if(! $student->position && $student->user_id)
+            <x-class-edit :student="$student" />
+        @endif
+    </div>
     <dl class="card-body details">
         @if($student->position)
             <x-detail label="Position" :value="$student->position" />
@@ -30,7 +41,21 @@
     </dl>
 </section>
 
-@unless($student->position)
+@if(! $student->position && $student->user_id)
     @include('partials.contact-details')
+@endif
+
+@unless($student->user_id)
+    <section class="card">
+        <div class="card-head"><h2>Correct the details</h2></div>
+        <form method="POST" action="{{ route('nurse.walk-in.person', $student) }}" class="card-body">
+            @csrf
+            @method('PUT')
+            <div class="form-grid">
+                @include('nurse.walk-in-person', ['person' => $student->toArray()])
+            </div>
+            <div class="form-actions"><button type="submit" class="btn btn-primary">Save details</button></div>
+        </form>
+    </section>
 @endunless
 @endsection

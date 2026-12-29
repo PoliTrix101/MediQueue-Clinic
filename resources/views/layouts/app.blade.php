@@ -54,6 +54,16 @@
                 <div class="alert alert-bad" role="alert"><x-icon name="alert" /> {{ session('error') }}</div>
             @endif
 
+            {{-- Who still waits after an emergency. Not while the nurse writes notes: the link would leave them. --}}
+            @if($user->role === 'nurse' && ! request()->routeIs('nurse.consultation'))
+                @foreach(\App\Models\Appointment::onHold()->with('student')->oldest('held_at')->get() as $held)
+                    <div class="alert alert-warn" role="status">
+                        <x-icon name="clock" />
+                        <span><strong>{{ $held->student?->name ?? 'A student' }} is on hold</strong> since {{ $held->held_at->format('g:i A') }}. <a href="{{ route('nurse.consultation', $held->id) }}">Continue the visit</a></span>
+                    </div>
+                @endforeach
+            @endif
+
             @if($errors->any())
                 <div class="alert alert-bad" role="alert">
                     <x-icon name="alert" />

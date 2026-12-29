@@ -36,7 +36,8 @@ trait ChecksAppointmentSlots
     // Each date with its booked times. Only the times are shared, never who booked them.
     private function bookedTimes()
     {
-        return Appointment::whereDate('appointment_date', '>=', today())
+        return Appointment::booked()
+            ->whereDate('appointment_date', '>=', today())
             ->where('status', '!=', 'cancelled')
             ->orderBy('appointment_time')
             ->get(['appointment_date', 'appointment_time'])
@@ -86,7 +87,8 @@ trait ChecksAppointmentSlots
 
         // The lock stops two people taking the same time at the same moment.
         return Cache::lock('appointment-slot:' . $slot->format('Y-m-d-H-i'), 10)->block(5, function () use ($slot, $save) {
-            $taken = Appointment::whereDate('appointment_date', $slot->toDateString())
+            $taken = Appointment::booked()
+                ->whereDate('appointment_date', $slot->toDateString())
                 ->whereTime('appointment_time', $slot->format('H:i:s'))
                 ->where('status', '!=', 'cancelled')
                 ->exists();

@@ -12,13 +12,24 @@
 @section('content')
 <x-back :href="route('nurse.consultations')">Back to consultations</x-back>
 
+@if($isBack)
+    <div class="alert" role="status"><x-icon name="undo" /> <span><strong>Back to {{ $appointment->first_name }}.</strong> The visit is not on hold any more, and your notes are here again.</span></div>
+@endif
+
 <div class="split">
     <section class="card">
-        <div class="card-head">
+        {{-- It stays in view, because an emergency can come while the nurse is far down the form. --}}
+        <div @class(['card-head', 'card-head-stays' => ! $isDone])>
             <h2>Consultation notes</h2>
-            <x-status :value="$appointment->status" />
+            <div class="row">
+                <x-status :value="$appointment->status" />
+                @if(! $isDone)
+                    {{-- Not a submit button: it is the first one, so Enter in a text box would press it. --}}
+                    <button type="button" class="btn btn-danger-solid btn-sm" form="visitForm" data-send-to="{{ route('nurse.consultation.hold', $appointment->id) }}" title="Saves your notes, puts this visit on hold and opens New Walk-in"><x-icon name="alert" /> Emergency</button>
+                @endif
+            </div>
         </div>
-        <form action="{{ route('nurse.consultation.complete', $appointment->id) }}" method="POST" class="card-body visit-form"
+        <form action="{{ route('nurse.consultation.complete', $appointment->id) }}" method="POST" id="visitForm" class="card-body visit-form"
             data-confirm="{{ $isDone ? 'Save changes to this record?' : 'Complete this consultation?' }}"
             data-confirm-text="{{ $isDone ? 'The old version stays in the history of this record, with your name.' : 'The notes will be saved to the student\'s clinic record.' }}"
             data-confirm-button="{{ $isDone ? 'Save changes' : 'Complete consultation' }}" data-confirm-safe>
@@ -29,7 +40,7 @@
                     <legend>Reason for visit</legend>
                     <div class="choices">
                         @foreach(['illness' => ['Illness', 'Feeling sick'], 'injury' => ['Injury', 'Accident or wound']] as $value => [$label, $note])
-                            <label class="choice"><input type="radio" name="visit_type" value="{{ $value }}" @checked(old('visit_type', $clinicRecord?->visit_type ?? 'illness') === $value)><strong>{{ $label }}</strong><small>{{ $note }}</small></label>
+                            <label class="choice"><input type="radio" name="visit_type" value="{{ $value }}" @checked(old('visit_type', $clinicRecord?->visit_type ?? $appointment->visit_type ?? 'illness') === $value)><strong>{{ $label }}</strong><small>{{ $note }}</small></label>
                         @endforeach
                     </div>
                     @error('visit_type')<p class="field-error">{{ $message }}</p>@enderror
@@ -106,7 +117,7 @@
         </div>
         <dl class="card-body details details-list">
             <x-detail label="Reason for visit" :value="$appointment->reason" />
-            <x-detail label="Appointment" :value="\Carbon\Carbon::parse($appointment->appointment_date)->format('F j, Y') . ', ' . \Carbon\Carbon::parse($appointment->appointment_time)->format('g:i A')" />
+            <x-detail :label="$appointment->walk_in ? 'Walked in' : 'Appointment'" :value="\Carbon\Carbon::parse($appointment->appointment_date)->format('F j, Y') . ', ' . \Carbon\Carbon::parse($appointment->appointment_time)->format('g:i A')" />
             @if($appointment->position)
                 <x-detail label="Position" :value="$appointment->position" />
             @else
@@ -118,6 +129,9 @@
             @unless($appointment->position)
                 <x-detail label="Emergency contact" :value="implode(', ', array_filter([$appointment->emergency_name, $appointment->emergency_relationship, $appointment->emergency_contact]))" />
                 <x-detail label="Parent / Guardian" :value="implode(', ', array_filter([$appointment->guardian_name, $appointment->guardian_contact]))" />
+            @endunless
+            @unless($appointment->user_id)
+                <x-detail label="Account"><a href="{{ route('nurse.students.show', $appointment->actual_student_id) }}">No account yet</a></x-detail>
             @endunless
         </dl>
     </aside>

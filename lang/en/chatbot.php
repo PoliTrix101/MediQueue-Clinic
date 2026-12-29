@@ -41,6 +41,7 @@ return [
         'pending' => 'Status: pending. The nurse has not approved it yet.',
         'approved' => 'Status: approved. Please arrive on time.',
         'in_consultation' => 'Status: it is your turn now.',
+        'on_hold' => 'Status: on hold. The nurse has an emergency, please wait.',
         'moved' => 'The nurse moved this visit from :date.',
     ],
 
@@ -49,6 +50,7 @@ return [
         'pending' => 'You have no queue number yet. You will get one when the nurse approves your visit on :date at :time.',
         'number' => 'Your queue number is :number, for :date at :time.',
         'turn' => 'It is your turn now. Please go to the nurse.',
+        'on_hold' => 'The nurse has an emergency, please wait. Your visit is on hold and not cancelled. The nurse will continue with you after it.',
         'next' => 'You are next.',
         'ahead' => 'Students ahead of you: :count.',
         'serving' => 'Now serving: :number.',

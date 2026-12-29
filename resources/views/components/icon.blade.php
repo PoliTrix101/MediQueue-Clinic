@@ -3,6 +3,7 @@
     $paths = [
         'alert' => '<circle cx="12" cy="12" r="9"/><path d="M12 7.5v5M12 16h.01"/>',
         'back' => '<path d="M19 12H5M11 6l-6 6 6 6"/>',
+        'bandage' => '<rect x="1.5" y="7.5" width="21" height="9" rx="4.5" transform="rotate(-45 12 12)"/><path d="m8.8 8.8 6.4 6.4M15.2 8.8l-6.4 6.4"/>',
         'bell' => '<path d="M6 16.5V11a6 6 0 0 1 12 0v5.5l1.5 1.5h-15zM10 20.5a2.2 2.2 0 0 0 4 0M12 3v2"/>',
         'calendar' => '<rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/>',
         'camera' => '<path d="M4 8h3l2-3h6l2 3h3a1 1 0 0 1 1 1v10a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V9a1 1 0 0 1 1-1z"/><circle cx="12" cy="13.5" r="3.5"/>',
@@ -12,6 +13,7 @@
         'chart' => '<path d="M4 20h16M7 16v-5M12 16V6M17 16v-8"/>',
         'check' => '<circle cx="12" cy="12" r="9"/><path d="m8 12.5 2.7 2.7L16 9.5"/>',
         'clock' => '<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3.5 2"/>',
+        'close' => '<path d="m6 6 12 12M18 6 6 18"/>',
         'cross' => '<path d="M9.5 4h5v5.5h5.5v5h-5.5V20h-5v-5.5H4v-5h5.5z" fill="currentColor"/>',
         'crouch' => '<path d="M12 3.5v12M7 10.5l5 5 5-5M5 20.5h14"/>',
         'door' => '<path d="M6 21V4a1 1 0 0 1 1-1h10a1 1 0 0 1 1 1v17M3 21h18M14.5 12h.01"/>',
@@ -40,6 +42,7 @@
         'sound-off' => '<path d="M4 9.5v5h3.5L12 18.5v-13L7.5 9.5zM16 9.5l5 5M21 9.5l-5 5"/>',
         'stethoscope' => '<path d="M6 3H4v6a5 5 0 0 0 10 0V3h-2M9 14v2a5 5 0 0 0 10 0v-2"/><circle cx="19" cy="11.5" r="2.5"/>',
         'student' => '<path d="m2 9 10-5 10 5-10 5zM6 11.5V16c3 3 9 3 12 0v-4.5M22 9v5"/>',
+        'thermometer' => '<path d="M14 14.2V5a2 2 0 0 0-4 0v9.2a4 4 0 1 0 4 0zM12 9v7"/><circle cx="12" cy="17.5" r="1.3" fill="currentColor"/>',
         'ticket' => '<path d="M3 7h18v3.5a1.5 1.5 0 0 0 0 3V17H3v-3.5a1.5 1.5 0 0 0 0-3zM14 7v2M14 11v2M14 15v2"/>',
         'undo' => '<path d="M8.5 5 4 9.5 8.5 14M4 9.5h10a5.5 5.5 0 0 1 0 11H9"/>',
         'user' => '<circle cx="12" cy="8" r="4"/><path d="M4 21c0-4 3.5-6 8-6s8 2 8 6"/>',

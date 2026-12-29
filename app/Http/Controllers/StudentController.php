@@ -113,6 +113,18 @@ class StudentController extends Controller
             );
     }
 
+    // The course, year level and section. An empty box removes what was there. Staff have none of these.
+    public function updateClass(Request $request, Student $student)
+    {
+        abort_if($student->position !== null, 404);
+
+        $student->update($request->validate(Student::CLASS_RULES));
+
+        return redirect()
+            ->back(fallback: route('nurse.students.show', $student))
+            ->with('success', "The class of {$student->name} was saved.");
+    }
+
     public function destroy(Student $student)
     {
         $student->delete();

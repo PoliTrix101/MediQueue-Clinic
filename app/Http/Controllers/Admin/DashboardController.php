@@ -22,13 +22,13 @@ class DashboardController extends Controller
         // TOTAL STUDENTS
         // ============================
 
-        $totalStudents = Student::notStaff()->count();
+        $totalStudents = Student::registered()->notStaff()->count();
 
         // ============================
         // TOTAL STAFF
         // ============================
 
-        $totalStaff = Student::staff()->count();
+        $totalStaff = Student::registered()->staff()->count();
 
         // ============================
         // TOTAL NURSES

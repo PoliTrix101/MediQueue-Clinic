@@ -41,6 +41,7 @@ return [
         'pending' => 'Status: pending. Wala pa kini ma-approve sa nurse.',
         'approved' => 'Status: approved. Palihog abot sa saktong oras.',
         'in_consultation' => 'Status: ikaw na karon.',
+        'on_hold' => 'Status: naka-hold usa. Naay emergency ang nurse, paghulat lang.',
         'moved' => 'Gibalhin sa nurse kini nga visit gikan sa :date.',
     ],
 
@@ -49,6 +50,7 @@ return [
         'pending' => 'Wala pa kay queue number. Makakuha ka kung ma-approve sa nurse ang imong visit sa :date, :time.',
         'number' => 'Ang imong queue number kay :number, para sa :date, :time.',
         'turn' => 'Ikaw na! Adto na sa nurse.',
+        'on_hold' => 'Naay emergency ang nurse, paghulat lang. Naka-hold lang ang imong visit ug dili cancelled. Balikan ka sa nurse pagkahuman.',
         'next' => 'Ikaw na ang sunod.',
         'ahead' => 'Mga estudyante nga nauna nimo: :count.',
         'serving' => 'Gitan-aw karon: :number.',

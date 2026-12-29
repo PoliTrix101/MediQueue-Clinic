@@ -59,11 +59,11 @@ class StudentDashboardController extends Controller
         | Count ALL Appointments
         |--------------------------------------------------------------------------
         |
-        | This counts every appointment belonging to the logged-in student.
+        | This counts every visit that the logged-in student booked.
         |
         */
 
-        $appointments = Appointment::where(
+        $appointments = Appointment::booked()->where(
             'student_id',
             $student->id
         )->count();
@@ -84,7 +84,8 @@ class StudentDashboardController extends Controller
         ] = $this->nextVisit($student);
 
         // Tell the student when the nurse cancelled an upcoming visit, until they book another.
-        $cancelledVisit = $appointment ? null : Appointment::where('student_id', $student->id)
+        $cancelledVisit = $appointment ? null : Appointment::booked()
+            ->where('student_id', $student->id)
             ->where('status', 'cancelled')
             ->whereNotNull('cancelled_by')
             ->where('cancelled_by', '!=', auth()->id())
@@ -191,6 +192,8 @@ class StudentDashboardController extends Controller
                 'student_id',
                 $student->id
             )
+            // A cancelled walk-in is a mistake of the nurse, such as the wrong person.
+            ->whereNot(fn ($query) => $query->where('walk_in', true)->where('status', 'cancelled'))
             ->latest()
             ->get();
 
@@ -221,11 +224,12 @@ class StudentDashboardController extends Controller
     }
 
 
-    // A student has one open visit at a time, so nobody can fill the whole day.
+    // A student has one open booking at a time, so nobody can fill the whole day.
     // A visit whose time is over does not count, so a student who missed it can book again.
     private function openVisit(Student $student): ?Appointment
     {
         return Appointment::where('student_id', $student->id)
+            ->booked()
             ->upcoming()
             ->orderBy('appointment_date')
             ->orderBy('appointment_time')

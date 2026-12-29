@@ -46,7 +46,7 @@
     <aside class="card">
         <div class="card-head">
             <x-person :name="$appointment->student?->first_name . ' ' . $appointment->student?->last_name" :note="'ID: ' . ($appointment->student?->student_id ?? '—')" />
-            <x-status :value="$appointment->status" />
+            <x-status :value="$appointment->shownStatus()" />
         </div>
         <dl class="card-body details details-list">
             <x-detail label="Current schedule" :value="$appointment->appointment_date->format('l, F j, Y') . ', ' . \Carbon\Carbon::parse($appointment->appointment_time)->format('g:i A')" />

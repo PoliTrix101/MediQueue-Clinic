@@ -14,7 +14,7 @@
         <article class="record">
             <div class="record-head">
                 <h3>{{ $record->visit_date->format('F j, Y') }}</h3>
-                <span class="muted">{{ $record->appointment?->service?->name ?? 'Clinic consultation' }}</span>
+                <span class="muted">{{ $record->appointment?->walk_in ? 'Walk-in visit' : ($record->appointment?->service?->name ?? 'Clinic consultation') }}</span>
             </div>
             <dl class="details">
                 @foreach($record->noteDetails() as $label => $value)

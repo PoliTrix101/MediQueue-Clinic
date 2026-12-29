@@ -1,7 +1,7 @@
 @extends('layouts.app')
 
 @section('title', 'Students and Staff')
-@section('subtitle', 'Everyone registered in MediQueue')
+@section('subtitle', 'Everyone in MediQueue, and walk-ins without an account')
 
 @php
     $search = request('search');
@@ -65,7 +65,7 @@
                 <tbody>
                     @foreach($students as $student)
                         <tr>
-                            <td><x-person :name="$student->name" :note="'ID: ' . $student->student_id" :photo="$student->profile_photo" /></td>
+                            <td><x-person :name="$student->name" :note="'ID: ' . $student->student_id . ($student->user_id ? '' : ' · No account yet')" :photo="$student->profile_photo" /></td>
                             <td>{{ $student->position ?: $student->course ?: '—' }}</td>
                             @if($group !== 'staff')
                                 <td>{{ $student->year_level ?: '—' }}</td>

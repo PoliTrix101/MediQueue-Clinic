@@ -33,9 +33,16 @@
     <p>
         This is to certify that <strong>{{ $student->name }}</strong>, with student ID
         <strong>{{ $student->student_id }}</strong>@if($student->course || $student->year_level), {{ collect([$student->course, $student->year_level])->filter()->implode(', ') }},@endif
-        had an appointment and was attended to at the School Clinic on
-        <strong>{{ $start->format('l, F j, Y') }}</strong>, scheduled from
-        <strong>{{ $start->format('g:i A') }}</strong> to <strong>{{ $end->format('g:i A') }}</strong>.
+        @if($appointment->walk_in)
+            came to the School Clinic and was attended to on
+            <strong>{{ $start->format('l, F j, Y') }}</strong>, @if($end)from
+            <strong>{{ $start->format('g:i A') }}</strong> to <strong>{{ $end->format('g:i A') }}</strong>.@else
+            at <strong>{{ $start->format('g:i A') }}</strong>.@endif
+        @else
+            had an appointment and was attended to at the School Clinic on
+            <strong>{{ $start->format('l, F j, Y') }}</strong>, scheduled from
+            <strong>{{ $start->format('g:i A') }}</strong> to <strong>{{ $end->format('g:i A') }}</strong>.
+        @endif
     </p>
 
     <p>

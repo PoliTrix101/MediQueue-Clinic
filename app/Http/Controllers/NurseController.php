@@ -6,6 +6,7 @@ use Illuminate\Http\Request;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
+use Illuminate\Support\Arr;
 use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
 use App\Http\Controllers\Concerns\ChecksAppointmentSlots;
@@ -320,6 +321,7 @@ class NurseController extends Controller
             ->select(
                 'appointments.*',
                 'students.id as actual_student_id',
+                'students.user_id',
                 'students.student_id as student_number',
                 'students.first_name',
                 'students.last_name',
@@ -380,6 +382,11 @@ class NurseController extends Controller
             $appointment->id
         )->first();
 
+        // Notes from before an emergency. They stay saved until the visit is completed.
+        if (! $clinicRecord && $draft = json_decode((string) $appointment->draft, true)) {
+            $clinicRecord = new ClinicRecord($draft);
+        }
+
 
         /*
         |--------------------------------------------------------------------------
@@ -407,21 +414,92 @@ class NurseController extends Controller
             Appointment::find($id)->notifyStudent('called');
         }
 
+        // The nurse is back after an emergency.
+        $isBack = $appointment->status === 'in_consultation'
+            && Appointment::whereKey($id)->whereNotNull('held_at')->update(['held_at' => null]) > 0;
 
-        // A new visit starts when the student was called in. The nurse can change it.
-        $calledAt = QueueTicket::where('appointment_id', $id)->value('called_at');
-        $timeIn = $clinicRecord
-            ? ($clinicRecord->time_in ? substr($clinicRecord->time_in, 0, 5) : null)
-            : Carbon::parse($calledAt ?? now())->format('H:i');
+        if ($isBack) {
+            Appointment::find($id)->notifyStudent('resumed');
+        }
+
+
+        // A new visit starts when the student was called in, or walked in. The nurse can change it.
+        $calledAt = $appointment->walk_in
+            ? $appointment->appointment_time
+            : QueueTicket::where('appointment_id', $id)->value('called_at');
+        $timeIn = match (true) {
+            filled($clinicRecord?->time_in) => substr($clinicRecord->time_in, 0, 5),
+            (bool) $clinicRecord?->exists => null,
+            default => Carbon::parse($calledAt ?? now())->format('H:i'),
+        };
 
         return view(
             'nurse.consultation-form',
             compact(
                 'appointment',
                 'clinicRecord',
-                'timeIn'
+                'timeIn',
+                'isBack'
             )
         );
+    }
+
+
+    /*
+    |--------------------------------------------------------------------------
+    | EMERGENCY DURING A CONSULTATION
+    |--------------------------------------------------------------------------
+    |
+    | Puts the open visit on hold and goes to the walk-in form. The notes are kept
+    | as they are, without any checks, because nobody has time for that now.
+    | Opening the visit again takes it off hold, see consultation().
+    |
+    */
+    public function holdConsultation(Request $request, $id)
+    {
+        $held = DB::transaction(function () use ($request, $id) {
+            $appointment = Appointment::lockForUpdate()->findOrFail($id);
+
+            if ($appointment->status !== 'in_consultation') {
+                return null;
+            }
+
+            $wasOnHold = $appointment->isOnHold();
+
+            $appointment->update([
+                'held_at' => $appointment->held_at ?? now(),
+                'draft' => array_filter($this->typedNotes($request), fn ($value, $field) => isset(ClinicRecord::CHECKS[$field])
+                    ? is_array($value)
+                    : is_scalar($value), ARRAY_FILTER_USE_BOTH),
+            ]);
+
+            // A double click is one emergency.
+            if (! $wasOnHold) {
+                $appointment->notifyStudent('held');
+            }
+
+            return $appointment;
+        });
+
+        return redirect()->route('nurse.walk-in.create')->with(...$held
+            ? ['success', "{$held->student->name} is on hold and your notes are saved. Now find the person with the emergency."]
+            : ['error', 'That visit was not open any more, so it was not put on hold.']);
+    }
+
+    // What is in the visit form, by the column it belongs to. Browsers leave out a group
+    // with no box ticked, so every field is read by name to clear it.
+    private function typedNotes(Request $request): array
+    {
+        $typed = [
+            'visit_type' => $request->input('visit_type') === 'injury' ? 'injury' : 'illness',
+            'assessment' => $request->input('diagnosis'),
+        ];
+
+        foreach (['time_in', 'time_out', 'symptoms', 'treatment', 'notes', 'pulse_rate', 'respiration_rate', ...ClinicRecord::ONLY['illness'], ...ClinicRecord::ONLY['injury']] as $field) {
+            $typed[$field] = $request->input($field);
+        }
+
+        return $typed;
     }
 
 
@@ -494,15 +572,8 @@ class NurseController extends Controller
             'blood_pressure.regex' => 'Write the blood pressure like 120/80.',
         ]);
 
-        // Browsers leave out a group with no box ticked, so read every field by name to clear it.
-        $visit = [];
-        foreach (['time_in', 'time_out', 'pulse_rate', 'respiration_rate', ...ClinicRecord::ONLY['illness'], ...ClinicRecord::ONLY['injury']] as $field) {
-            $visit[$field] = $request->input($field);
-        }
-
-
         // Save the record and the new status together, or not at all.
-        $saved = DB::transaction(function () use ($request, $id, $type, $visit) {
+        $saved = DB::transaction(function () use ($request, $id) {
 
             $appointment = DB::table('appointments')
                 ->where('id', $id)
@@ -522,15 +593,10 @@ class NurseController extends Controller
             }
 
             $values = [
-                ...$visit,
-                'visit_type' => $type,
+                ...$this->typedNotes($request),
                 'student_id' => $appointment->student_id,
                 'visit_date' => $appointment->appointment_date,
                 'chief_complaint' => Str::limit((string) $appointment->reason, 250) ?: null,
-                'symptoms' => $request->symptoms,
-                'assessment' => $request->diagnosis,
-                'treatment' => $request->treatment,
-                'notes' => $request->notes,
             ];
 
             if ($record = ClinicRecord::firstWhere('appointment_id', $appointment->id)) {
@@ -543,6 +609,8 @@ class NurseController extends Controller
                 ->where('id', $id)
                 ->update([
                     'status' => 'completed',
+                    'held_at' => null,
+                    'draft' => null, // it is in the record now
                     'updated_at' => now(),
                 ]);
 
@@ -652,7 +720,7 @@ class NurseController extends Controller
     {
         $appointment = Appointment::with('student', 'queueTicket')->findOrFail($id);
 
-        if (! in_array($appointment->status, Appointment::ACTIVE, true)) {
+        if ($appointment->walk_in || ! in_array($appointment->status, Appointment::ACTIVE, true)) {
             return $this->cannotReschedule();
         }
 
@@ -679,7 +747,7 @@ class NurseController extends Controller
         $moved = $this->takeSlot($date, $validated['appointment_time'], fn () => DB::transaction(function () use ($id, $date, $validated) {
             $appointment = Appointment::lockForUpdate()->findOrFail($id);
 
-            if (! in_array($appointment->status, Appointment::ACTIVE, true)) {
+            if ($appointment->walk_in || ! in_array($appointment->status, Appointment::ACTIVE, true)) {
                 return null;
             }
 
@@ -693,6 +761,9 @@ class NurseController extends Controller
                 'status' => $appointment->status === 'pending' ? 'pending' : 'approved',
                 'rescheduled_from' => $oldDate . ' ' . $appointment->appointment_time,
                 'reschedule_reason' => $validated['reschedule_reason'] ?? null,
+                'held_at' => null,
+                // The emergency took too long. The notes are still useful then, but not the times of today.
+                'draft' => $appointment->draft ? Arr::except($appointment->draft, ['time_in', 'time_out']) : null,
             ]);
 
             if ($appointment->status !== 'pending') {
@@ -755,7 +826,7 @@ class NurseController extends Controller
     {
         return redirect()
             ->route('nurse.appointments')
-            ->with('error', 'Finished or cancelled appointments cannot be rescheduled.');
+            ->with('error', 'Walk-ins and finished or cancelled appointments cannot be rescheduled.');
     }
 
 
@@ -774,10 +845,14 @@ class NurseController extends Controller
             'cancel_reason' => $validated['cancel_reason'] ?? null,
         ]);
 
+        $done = Appointment::find($id)?->walk_in
+            ? 'Walk-in cancelled.'
+            : 'Appointment cancelled. The student will see it on the dashboard.';
+
         return redirect()
             ->route('nurse.appointments')
             ->with(...$closed
-                ? ['success', 'Appointment cancelled. The student will see it on the dashboard.']
+                ? ['success', $done]
                 : ['error', 'Finished or cancelled appointments cannot be cancelled.']);
     }
 
@@ -809,12 +884,15 @@ class NurseController extends Controller
                 return false;
             }
 
-            $appointment->update($values);
+            $appointment->update($values + ['held_at' => null, 'draft' => null]);
 
             // Either way, nobody waits with this queue number any more.
             $appointment->queueTicket()->update(['status' => 'cancelled']);
 
-            $appointment->notifyStudent($values['status']);
+            // A walk-in is only cancelled when the nurse made a mistake, so it is no news for the student.
+            if (! $appointment->walk_in) {
+                $appointment->notifyStudent($values['status']);
+            }
 
             return true;
         });

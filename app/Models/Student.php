@@ -6,6 +6,7 @@ use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Support\Collection;
+use Illuminate\Support\Str;
 
 class Student extends Model
 {
@@ -50,6 +51,13 @@ class Student extends Model
         'guardian_contact' => ['required', 'string', 'max:30'],
     ];
 
+    // The class of a student. Staff have none.
+    public const CLASS_RULES = [
+        'course' => ['nullable', 'string', 'max:100'],
+        'year_level' => ['nullable', 'string', 'max:50'],
+        'section' => ['nullable', 'string', 'max:50'],
+    ];
+
     // Students from before these fields existed still have to give them. Staff do not.
     public function needsContacts(): bool
     {
@@ -61,6 +69,51 @@ class Student extends Model
     public function getNameAttribute(): string
     {
         return trim("{$this->first_name} {$this->last_name}");
+    }
+
+    /**
+     * Gives an account its clinic profile. Call it inside a transaction.
+     *
+     * A nurse may have made that profile already, for somebody who walked in without an account. It holds
+     * medical records, and an ID is easy to know, so the name must fit too. $provenName is therefore a name
+     * that the person cannot simply type: the one of the school Google account, or of an ID the admin checked.
+     *
+     * Gives null when the ID belongs to somebody else.
+     */
+    public static function giveTo(User $user, array $details, string $provenName): ?self
+    {
+        $profile = static::where('student_id', $details['student_id'])->lockForUpdate()->first();
+
+        if (! $profile) {
+            return $user->student()->create($details);
+        }
+
+        $sameKind = filled($profile->position) === filled($details['position'] ?? null);
+
+        if ($profile->user_id || ! $sameKind || ! $profile->isCalled($provenName)) {
+            return null;
+        }
+
+        // What the nurse wrote stays where the new details are empty.
+        $profile->update(['user_id' => $user->id] + array_filter($details, 'filled'));
+
+        return $profile;
+    }
+
+    // Compares whole words, so "Ana Cruz" fits "Ana Marie Dela Cruz". One word in common is not enough.
+    private function isCalled(string $name): bool
+    {
+        $words = fn (string $text) => array_unique(preg_split('/[^a-z0-9]+/', Str::lower(Str::ascii($text)), -1, PREG_SPLIT_NO_EMPTY));
+        [$mine, $theirs] = [$words($this->name), $words($name)];
+        $shared = count(array_intersect($mine, $theirs));
+
+        return $shared >= 2 && $shared === min(count($mine), count($theirs));
+    }
+
+    // Leaves out people whom only the nurse knows, from a walk-in without an account.
+    public function scopeRegistered(Builder $query): void
+    {
+        $query->whereNotNull('user_id');
     }
 
     // Janitors and admin staff also have a clinic profile here, with a position.

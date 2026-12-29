@@ -32,14 +32,16 @@
                             'appointment_date' => $appointment->appointment_date,
                             'appointment_time' => $appointment->appointment_time,
                             'status' => $appointment->status,
+                            'walk_in' => $appointment->walk_in,
+                            'held_at' => $appointment->held_at,
                         ]);
                     @endphp
                     <tr>
-                        @if($numbered ?? false)<td class="num">{{ $appointment->queue_number ?? '—' }}</td>@endif
+                        @if($numbered ?? false)<td class="num">@if($visit->walk_in)<span class="badge badge-plain">Walk-in</span>@else{{ $appointment->queue_number ?? '—' }}@endif</td>@endif
                         <td><x-person :name="$appointment->first_name . ' ' . $appointment->last_name" :note="$note" /></td>
                         <td class="nowrap"><div><strong>{{ $appointment->appointment_time ? \Carbon\Carbon::parse($appointment->appointment_time)->format('g:i A') : '—' }}</strong><br><span class="muted">{{ \Carbon\Carbon::parse($appointment->appointment_date)->format('M d, Y') }}</span></div></td>
                         <td class="cell-text" title="{{ $appointment->reason }}">{{ Str::limit($appointment->reason ?: 'No reason provided', 80) }}</td>
-                        <td><x-status :value="$appointment->status" /></td>
+                        <td><x-status :value="$visit->shownStatus()" /></td>
                         <td>
                             <div class="row">
                                 @if(in_array($appointment->status, ['cancelled', 'no_show'], true))
@@ -72,12 +74,19 @@
                                 @endif
 
                                 @if(($canManage ?? false) && in_array($appointment->status, \App\Models\Appointment::ACTIVE, true))
-                                    <a href="{{ route('nurse.appointment.reschedule', $appointment->id) }}" class="btn btn-secondary btn-sm">Reschedule</a>
-                                    <form method="POST" action="{{ route('nurse.appointment.cancel', $appointment->id) }}" data-confirm="Cancel this appointment?" data-confirm-text="The student will see this on the dashboard." data-confirm-button="Cancel appointment" data-confirm-note="cancel_reason">
-                                        @csrf
-                                        <input type="hidden" name="cancel_reason">
-                                        <button type="submit" class="btn btn-danger btn-sm">Cancel</button>
-                                    </form>
+                                    @if($visit->walk_in)
+                                        <form method="POST" action="{{ route('nurse.appointment.cancel', $appointment->id) }}" data-confirm="Cancel this walk-in?" data-confirm-text="Only do this if it was a mistake, such as the wrong person. {{ $appointment->first_name }} is not told." data-confirm-button="Cancel walk-in">
+                                            @csrf
+                                            <button type="submit" class="btn btn-danger btn-sm">Cancel</button>
+                                        </form>
+                                    @else
+                                        <a href="{{ route('nurse.appointment.reschedule', $appointment->id) }}" class="btn btn-secondary btn-sm">Reschedule</a>
+                                        <form method="POST" action="{{ route('nurse.appointment.cancel', $appointment->id) }}" data-confirm="Cancel this appointment?" data-confirm-text="The student will see this on the dashboard." data-confirm-button="Cancel appointment" data-confirm-note="cancel_reason">
+                                            @csrf
+                                            <input type="hidden" name="cancel_reason">
+                                            <button type="submit" class="btn btn-danger btn-sm">Cancel</button>
+                                        </form>
+                                    @endif
                                 @endif
                             </div>
                         </td>

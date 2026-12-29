@@ -1,52 +1,133 @@
 @extends('layouts.app')
 
 @section('title', 'Clinic Records')
-@section('subtitle', 'Past visits and treatments')
+@section('subtitle', 'The clinic logbook: who came, from which class, and what was done')
+
+@php
+    $page = route('nurse.clinic.records');
+    $tabs = ['all' => 'All visits', 'illness' => 'Illness', 'injury' => 'Injury'];
+    $periods = collect(['today' => 'Today', 'week' => 'This week'])->union($months);
+
+    // What the list is filtered by now. Each one can be taken off by itself.
+    $filters = collect([
+        'search' => request('search') ? '“' . request('search') . '”' : null,
+        'course' => request('course'),
+        'year' => request('year'),
+        'section' => request('section') ? 'Section ' . request('section') : null,
+        'when' => $periods[request('when')] ?? null,
+    ])->filter();
+    $link = fn (array $change) => route('nurse.clinic.records', array_filter($change + request()->only(['search', 'course', 'year', 'section', 'when', 'type'])));
+@endphp
 
 @section('content')
-<form action="{{ route('nurse.clinic.records') }}" method="GET" class="toolbar">
-    <div class="search">
-        <x-icon name="search" />
-        <input type="search" name="search" value="{{ $search ?? '' }}" class="input" placeholder="Student name or ID" aria-label="Search by student name or ID">
-    </div>
-    <button type="submit" class="btn btn-primary">Search</button>
-    @if(!empty($search))
-        <a href="{{ route('nurse.clinic.records') }}" class="btn btn-secondary">Clear</a>
-    @endif
-</form>
+<div>
+    <nav class="log-tabs" aria-label="Type of visit">
+        @foreach($tabs as $tab => $label)
+            <a href="{{ $link(['type' => $tab === 'all' ? null : $tab]) }}" @if($tab === $type) aria-current="page" @endif>{{ $label }} <span>{{ $counts[$tab] }}</span></a>
+        @endforeach
+    </nav>
 
-<section class="card">
-    <div class="card-head">
-        <h2>Visit records</h2>
-        <p>{{ $records->total() }} found</p>
-    </div>
-
-    @if($records->isEmpty())
-        <x-empty title="No clinic records found">
-            <p>{{ empty($search) ? 'Completed consultations will show up here.' : 'No records match “' . $search . '”.' }}</p>
-        </x-empty>
-    @else
-        <div class="table-wrap">
-            <table class="table">
-                <thead>
-                    <tr><th>Student</th><th>Date</th><th>Type</th><th>Complaint</th><th>Assessment</th><th>Treatment</th><th>Action</th></tr>
-                </thead>
-                <tbody>
-                    @foreach($records as $record)
-                        <tr>
-                            <td><x-person :name="$record->student->name ?? 'Unknown student'" :note="'ID: ' . ($record->student->student_id ?? '—')" :photo="$record->student?->profile_photo" /></td>
-                            <td class="nowrap">{{ $record->created_at?->format('M d, Y') ?? '—' }}</td>
-                            <td>{{ $record->visit_type ? ucfirst($record->visit_type) : '—' }}</td>
-                            <td class="cell-text">{{ Str::limit($record->symptoms ?: '—', 40) }}</td>
-                            <td class="cell-text">{{ $record->assessment ?: '—' }}</td>
-                            <td class="cell-text">{{ Str::limit($record->treatment ?: '—', 40) }}</td>
-                            <td><a href="{{ route('nurse.clinic.records.show', $record->id) }}" class="btn btn-secondary btn-sm">View</a></td>
-                        </tr>
+    <section class="log" aria-label="Visit records">
+        <form action="{{ $page }}" method="GET" class="toolbar log-filters">
+            @if($type !== 'all')
+                <input type="hidden" name="type" value="{{ $type }}">
+            @endif
+            <div class="field log-search">
+                <label for="search">Student</label>
+                <div class="search">
+                    <x-icon name="search" />
+                    <input type="search" id="search" name="search" value="{{ request('search') }}" class="input" placeholder="Name or ID">
+                </div>
+            </div>
+            <x-class-fields section />
+            <div class="field">
+                <label for="when">Date</label>
+                <select id="when" name="when" class="input">
+                    <option value="">Any date</option>
+                    @foreach($periods as $value => $label)
+                        <option value="{{ $value }}" @selected($value === request('when'))>{{ $label }}</option>
                     @endforeach
-                </tbody>
-            </table>
-        </div>
+                </select>
+            </div>
+            <button type="submit" class="btn btn-primary">Show</button>
+        </form>
+
+        @if($filters->isNotEmpty())
+            <div class="log-chips">
+                <span>{{ $records->total() }} {{ Str::plural('visit', $records->total()) }} for</span>
+                @foreach($filters as $name => $label)
+                    <a href="{{ $link([$name => null]) }}" class="chip" aria-label="Remove the filter {{ $label }}">{{ $label }} <x-icon name="close" /></a>
+                @endforeach
+                <a href="{{ $link($filters->map(fn () => null)->all()) }}">Clear all</a>
+            </div>
+        @endif
+
+        @forelse($records->groupBy(fn ($record) => $record->visit_date->toDateString()) as $visits)
+            @php($date = $visits[0]->visit_date)
+            <section class="log-day">
+                <h2 class="log-date">
+                    <strong>{{ $date->format('j') }}</strong>
+                    <span>{{ $date->format('F Y') }}</span>
+                    <small>{{ $date->isToday() ? 'Today' : ($date->isYesterday() ? 'Yesterday' : $date->format('l')) }}</small>
+                </h2>
+                <ul class="log-visits">
+                    @foreach($visits as $record)
+                        @php($student = $record->student)
+                        <li class="log-visit">
+                            <div class="person">
+                                <x-avatar :name="$student->name ?? ''" :photo="$student?->profile_photo" />
+                                <div>
+                                    <a href="{{ route('nurse.clinic.records.show', $record->id) }}">{{ $student->name ?? 'Unknown student' }}</a>
+                                    <small>{{ $student->student_id ?? 'No ID' }}</small>
+                                </div>
+                            </div>
+
+                            <div class="log-class">
+                                @if($student?->position)
+                                    <span class="section-sign"><span>Staff</span> <b>{{ $student->position }}</b></span>
+                                @else
+                                    @if($student?->section)
+                                        <span class="section-sign"><span>Section</span> <b>{{ $student->section }}</b></span>
+                                    @else
+                                        <span class="section-sign is-missing">No section yet</span>
+                                    @endif
+                                    <small>{{ collect([$student?->year_level, $student?->course])->filter()->implode(' · ') ?: 'No course or year yet' }}</small>
+                                @endif
+                            </div>
+
+                            <div class="log-notes">
+                                <h3>{{ $record->symptoms ?: 'No complaint written' }}</h3>
+                                <dl>
+                                    <div><dt>Assessment</dt><dd>{{ $record->assessment ?: '—' }}</dd></div>
+                                    <div><dt>Treatment</dt><dd>{{ $record->treatment ?: '—' }}</dd></div>
+                                </dl>
+                            </div>
+
+                            <div class="log-when">
+                                @if($record->visit_type)
+                                    <span @class(['log-type', 'is-injury' => $record->visit_type === 'injury'])><x-icon :name="$record->visit_type === 'injury' ? 'bandage' : 'thermometer'" /> {{ ucfirst($record->visit_type) }}</span>
+                                @endif
+                                @if($record->time_in)
+                                    <time>{{ \Carbon\Carbon::parse($record->time_in)->format('g:i A') }}</time>
+                                @endif
+                            </div>
+                            <x-icon name="next" class="log-open" />
+                        </li>
+                    @endforeach
+                </ul>
+            </section>
+        @empty
+            <x-empty title="No clinic records found">
+                @if($filters->isNotEmpty() || $type !== 'all')
+                    <p>No visit fits all of these filters. Take one off, or start again.</p>
+                    <a href="{{ $page }}" class="btn btn-secondary">Show all visits</a>
+                @else
+                    <p>Completed consultations will show up here.</p>
+                @endif
+            </x-empty>
+        @endforelse
+
         {{ $records->links('partials.pagination') }}
-    @endif
-</section>
+    </section>
+</div>
 @endsection

@@ -14,7 +14,7 @@
 <section class="card">
     <div class="card-head">
         <h2>Appointment queue</h2>
-        <p>{{ now()->format('F j, Y') }}</p>
+        <a href="{{ route('nurse.walk-in.create') }}" class="btn btn-primary btn-sm"><x-icon name="plus" /> New walk-in</a>
     </div>
     @include('nurse.appointment-table', [
         'numbered' => true,

@@ -177,6 +177,8 @@ button, input, select, textarea { font: inherit; color: inherit; }
 .card { background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); box-shadow: var(--shadow); }
 .card-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 16px; padding: 16px 20px; border-bottom: 1px solid var(--line); }
 .card-head p { color: var(--ink-3); font-size: 14px; }
+.card-head-stays { position: sticky; top: 0; z-index: 2; border-radius: var(--radius) var(--radius) 0 0; background: var(--surface); }
+.card-head-stays ~ form :is(input, select, textarea) { scroll-margin-top: 110px; } /* not under it */
 .card-body { padding: 20px; }
 
 /* Buttons ---------------------------------------------------------------- */
@@ -240,6 +242,8 @@ button, input, select, textarea { font: inherit; color: inherit; }
 .alert { display: flex; gap: 12px; padding: 13px 16px; border: 1px solid #c9d8fb; border-radius: var(--radius-sm); background: var(--brand-soft); color: #1a3a8f; }
 .alert ul { padding-left: 18px; }
 .alert-ok { border-color: #b4e2c5; background: var(--ok-soft); color: var(--ok); }
+.alert-warn { border-color: #efd48f; background: var(--warn-soft); color: var(--warn); }
+.alert-warn a { color: inherit; font-weight: 600; }
 .alert-bad { border-color: #f5c1bc; background: var(--bad-soft); color: var(--bad); }
 
 /* Stats ------------------------------------------------------------------ */
@@ -329,6 +333,9 @@ textarea.input { min-height: 120px; resize: vertical; }
 .visit-form:not(:has([name="visit_type"][value="injury"]:checked)) .for-injury,
 .visit-form:not(:has([value="Sent home"]:checked)) .if-sent-home { display: none; }
 
+/* Staff have no class, so those boxes go away when a position is chosen */
+form:has(#position option:checked:not([value=""])) .if-student { display: none; }
+
 .toolbar { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 12px; }
 .toolbar .field { flex: 0 1 200px; }
 .toolbar form { display: contents; } /* its fields line up with the search box */
@@ -386,6 +393,62 @@ a.tile:hover { border-color: var(--brand); background: var(--brand-soft); }
 .record { padding: 20px; border-bottom: 1px solid var(--line); }
 .record:last-child { border-bottom: 0; }
 .record-head { display: flex; flex-wrap: wrap; gap: 4px 12px; align-items: baseline; margin-bottom: 14px; }
+
+/* Clinic logbook: the visit records, written day by day like the paper logbook --- */
+
+/* Divider tabs that stick out of the top of the page */
+.log-tabs { display: flex; gap: 4px; padding: 0 16px; }
+.log-tabs a { display: flex; align-items: center; gap: 8px; min-height: 44px; padding: 8px 18px; border: 1px solid var(--line-strong); border-bottom: 0; border-radius: 10px 10px 0 0; background: #e4e8f0; color: var(--ink-2); font-weight: 600; text-decoration: none; }
+.log-tabs a:hover { background: #eef1f6; color: var(--ink); }
+.log-tabs a[aria-current] { position: relative; margin-bottom: -1px; padding-bottom: 9px; background: var(--surface); color: var(--brand-deep); }
+.log-tabs span { font-size: 13px; font-weight: 500; font-variant-numeric: tabular-nums; }
+
+.log { --margin: 148px; overflow: hidden; border: 1px solid var(--line-strong); border-radius: var(--radius); background: var(--surface); }
+.log-filters { padding: 18px 20px; }
+.log-filters .field { flex: 1 1 140px; }
+.log-filters .log-search { flex: 2 1 220px; }
+.log-filters .search { max-width: none; }
+.log-chips { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 0 20px 18px; color: var(--ink-2); font-size: 14px; }
+.log-chips a:last-child { margin-left: 4px; font-weight: 600; }
+.chip { display: inline-flex; align-items: center; gap: 6px; min-height: 32px; padding: 4px 8px 4px 12px; border-radius: 99px; background: var(--brand-soft); color: #1b45b4; font-weight: 600; overflow-wrap: anywhere; text-decoration: none; }
+.chip:hover { background: #d6e2ff; }
+.chip .icon { width: 16px; height: 16px; }
+
+/* The date is in the margin, left of the red double line of a logbook */
+.log-day { display: grid; grid-template-columns: var(--margin) minmax(0, 1fr); border-top: 1px solid var(--line-strong); }
+.log-date { padding: 18px 16px 18px 20px; font-weight: 400; line-height: 1.35; }
+.log-date strong { display: block; color: var(--brand-deep); font-size: 34px; line-height: 1; font-weight: 680; letter-spacing: -.03em; font-variant-numeric: tabular-nums; }
+.log-date span, .log-date small { display: block; font-size: 13px; }
+.log-date span { margin-top: 6px; font-weight: 600; }
+.log-date small { color: var(--ink-3); }
+.log-visits { border-left: 4px double #e79a92; list-style: none; }
+
+.log-visit { position: relative; display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 4fr) minmax(0, 8fr) 92px 20px; gap: 8px 20px; align-items: start; padding: 16px 16px 16px 20px; }
+.log-visit + .log-visit { border-top: 1px solid var(--line); }
+.log-visit:hover { background: #f5f8ff; }
+.log-visit .person a { display: block; color: var(--ink); font-weight: 600; line-height: 1.4; text-decoration: none; }
+.log-visit .person a::after { content: ""; position: absolute; inset: 0; } /* the whole line opens the record */
+.log-visit .person a:focus-visible { outline: 0; }
+.log-visit .person a:focus-visible::after { outline: 3px solid rgb(37 99 235 / 45%); outline-offset: -3px; }
+.log-visit:hover .person a { text-decoration: underline; }
+.log-open { align-self: center; color: var(--line-strong); }
+.log-visit:hover .log-open { color: var(--brand); }
+
+/* A sign like the one next to a classroom door */
+.section-sign { display: inline-flex; max-width: 100%; border: 1.5px solid var(--brand-deep); border-radius: 6px; overflow: hidden; background: var(--surface); color: var(--brand-deep); font-size: 14px; line-height: 1.4; }
+.section-sign > span { flex: none; padding: 2px 8px; background: var(--brand-deep); color: #fff; font-size: 13px; }
+.section-sign > b { min-width: 0; padding: 2px 10px; font-weight: 700; overflow-wrap: anywhere; }
+.section-sign.is-missing { padding: 2px 8px; border: 1.5px dashed var(--line-strong); color: var(--ink-3); font-size: 13px; }
+.log-class small { display: block; margin-top: 5px; color: var(--ink-2); font-size: 13px; line-height: 1.4; }
+
+.log-notes dl { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 4px 18px; margin-top: 5px; font-size: 14px; line-height: 1.45; }
+.log-notes dt { color: var(--ink-3); font-size: 13px; }
+.log-notes h3, .log-notes dd { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; overflow-wrap: anywhere; }
+.log-when { display: grid; gap: 4px; color: var(--ink-2); font-size: 13px; }
+.log-when time { font-variant-numeric: tabular-nums; }
+.log-type { display: flex; align-items: center; gap: 5px; color: #1b45b4; font-weight: 600; }
+.log-type .icon { width: 17px; height: 17px; }
+.log-type.is-injury { color: var(--bad); }
 
 /* Clinic ticket: the next visit, drawn like a queue ticket --------------- */
 
@@ -1184,6 +1247,14 @@ body:has(.chatbot) .content { padding-bottom: 116px; } /* the button never cover
 
 @media (max-width: 1040px) {
     .split { grid-template-columns: minmax(0, 1fr); }
+
+    .log { --margin: 136px; }
+    .log-date { padding-right: 8px; }
+    .log-visit { grid-template-columns: minmax(0, 4fr) minmax(0, 5fr) 20px; }
+    .log-class { grid-column: 1; }
+    .log-notes { grid-area: 1 / 2 / span 2; }
+    .log-when { grid-area: 3 / 2; display: flex; gap: 12px; }
+    .log-open { grid-area: 1 / 3 / span 3; }
 }
 
 @media (max-width: 860px) {
@@ -1241,6 +1312,22 @@ body:has(.chatbot) .content { padding-bottom: 116px; } /* the button never cover
     .table .cell-text { min-width: 0; max-width: none; }
     .table .person { min-width: 0; }
     .table tbody tr:hover td { background: none; }
+
+    /* The date moves from the margin to a line above its visits */
+    .log-tabs { padding: 0 8px; }
+    .log-tabs a { flex: 1; justify-content: center; padding-inline: 8px; }
+    .log-filters { padding: 16px; }
+    .log-filters .field { flex: 1 1 calc(50% - 6px); }
+    .log-filters .log-search { flex-basis: 100%; }
+    .log-chips { padding: 0 16px 16px; }
+    .log-day { grid-template-columns: minmax(0, 1fr); }
+    .log-date { display: flex; align-items: baseline; gap: 8px; padding: 10px 16px; border-bottom: 4px double #e79a92; }
+    .log-date strong { font-size: 24px; }
+    .log-date span { margin: 0; }
+    .log-visits { border-left: 0; }
+    .log-visit { grid-template-columns: minmax(0, 1fr) 20px; gap: 10px 12px; padding: 14px 16px; }
+    .log-visit > * { grid-column: 1; grid-row: auto; }
+    .log-visit > .log-open { grid-area: 1 / 2; }
 
     .ticket { grid-template-columns: minmax(0, 1fr); }
     .ticket-main { padding: 22px 20px; }

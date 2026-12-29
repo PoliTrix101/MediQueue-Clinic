@@ -9,6 +9,7 @@ use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Validation\Rule;
+use Illuminate\Validation\ValidationException;
 
 /**
  * Accounts for janitors and admin staff, who have no LLCC account.
@@ -17,9 +18,11 @@ class RegistrationController extends Controller
 {
     public const POSITIONS = ['Admin Staff', 'Janitor', 'Other Staff'];
 
+    private const ID_USED = 'This staff ID is already used in MediQueue. Check the number, or ask the clinic nurse for help.';
+
     public function create()
     {
-        $staff = Student::staff()->with('user')->latest()->paginate(15);
+        $staff = Student::registered()->staff()->with('user')->latest()->paginate(15);
 
         return view('admin.registration', ['staff' => $staff, 'positions' => self::POSITIONS]);
     }
@@ -30,11 +33,12 @@ class RegistrationController extends Controller
             'first_name' => ['required', 'string', 'max:100'],
             'last_name' => ['required', 'string', 'max:100'],
             'position' => ['required', Rule::in(self::POSITIONS)],
-            'student_id' => ['required', 'string', 'max:50', 'unique:students,student_id'],
+            'student_id' => ['required', 'string', 'max:50', Rule::unique('students', 'student_id')->whereNotNull('user_id')],
             'email' => ['required', 'string', 'email', 'max:255', 'unique:users,email'],
             'contact_number' => ['nullable', 'string', 'max:30'],
             'id_checked' => ['accepted'],
         ], [
+            'student_id.unique' => self::ID_USED,
             'id_checked.accepted' => 'Check a valid ID before you create the account.',
         ], [
             'student_id' => 'staff ID',
@@ -51,7 +55,10 @@ class RegistrationController extends Controller
                 'must_change_password' => true,
             ]);
 
-            $user->student()->create(collect($validated)->except('email', 'id_checked')->all());
+            // The admin has just checked this name on a valid ID.
+            if (! Student::giveTo($user, collect($validated)->except('email', 'id_checked')->all(), $user->name)) {
+                throw ValidationException::withMessages(['student_id' => self::ID_USED]);
+            }
 
             return $user;
         });

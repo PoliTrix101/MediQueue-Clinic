@@ -7,6 +7,8 @@ use App\Models\User;
 use App\Notifications\StudentAccountReady;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\Rule;
+use Illuminate\Validation\ValidationException;
 use Throwable;
 
 /**
@@ -15,6 +17,9 @@ use Throwable;
  */
 class StudentDetailsController extends Controller
 {
+    // The same words when a nurse made the profile, so that nobody learns here who has been to the clinic.
+    private const ID_USED = 'This student ID is already used in MediQueue. Check the number, or ask the clinic nurse or the admin for help.';
+
     public function create(Request $request)
     {
         $student = $request->user()->student;
@@ -42,14 +47,14 @@ class StudentDetailsController extends Controller
         }
 
         $validated = $request->validate([
-            'student_id' => ['required', 'string', 'max:50', 'unique:students,student_id'],
+            'student_id' => ['required', 'string', 'max:50', Rule::unique('students', 'student_id')->whereNotNull('user_id')],
             'first_name' => ['required', 'string', 'max:100'],
             'last_name' => ['required', 'string', 'max:100'],
             'course' => ['nullable', 'string', 'max:100'],
             'year_level' => ['nullable', 'string', 'max:50'],
             'section' => ['nullable', 'string', 'max:50'],
         ] + Student::CONTACT_RULES, [
-            'student_id.unique' => 'Another account already uses this student ID. Check the number, or ask the admin for help.',
+            'student_id.unique' => self::ID_USED,
         ] + Student::CONTACT_MESSAGES, [
             'student_id' => 'student ID',
         ]);
@@ -62,7 +67,11 @@ class StudentDetailsController extends Controller
                 return null;
             }
 
-            $user->student()->create($validated);
+            // Until now, the account has the name that Google gave.
+            if (! Student::giveTo($user, $validated, $user->name)) {
+                throw ValidationException::withMessages(['student_id' => self::ID_USED]);
+            }
+
             $user->update(['name' => "{$validated['first_name']} {$validated['last_name']}"]);
 
             return $user;

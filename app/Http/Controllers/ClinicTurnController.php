@@ -34,7 +34,9 @@ class ClinicTurnController extends Controller
     /** The key is another one for every call and every new time, so each of them pops up once. */
     private function notice(Student $student): ?array
     {
+        // Somebody who walked in is already with the nurse, so only booked visits count.
         $visits = Appointment::with('queueTicket')
+            ->booked()
             ->where('student_id', $student->id)
             ->whereDate('appointment_date', today())
             ->whereIn('status', ['approved', 'in_consultation'])
@@ -43,8 +45,18 @@ class ClinicTurnController extends Controller
 
         // The nurse has opened the visit. That is also when the bell says it.
         if ($called = $visits->firstWhere('status', 'in_consultation')) {
+            if ($called->isOnHold()) {
+                return [
+                    'key' => "hold-{$called->id}-{$called->held_at->timestamp}",
+                    'title' => 'The nurse has an emergency, please wait',
+                    'text' => 'Your visit is on hold and not cancelled. The nurse will continue with you after it.',
+                    'number' => $called->queueTicket?->queue_number,
+                ];
+            }
+
             return [
-                'key' => "turn-{$called->id}-{$called->queueTicket?->called_at?->timestamp}",
+                // The visit changes when it is called and when it goes on after an emergency.
+                'key' => "turn-{$called->id}-{$called->updated_at?->timestamp}",
                 'title' => 'It is your turn',
                 'text' => 'The nurse is ready to see you. Please go to the clinic now.',
                 'number' => $called->queueTicket?->queue_number,

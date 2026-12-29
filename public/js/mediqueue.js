@@ -109,6 +109,26 @@
         pending?.submit();
     });
 
+    /* <button type="button" form="formId" data-send-to="url"> sends the form to another address as it is, without
+       checks or questions. The address is put back, so that the form still works after going back to this page. */
+    document.querySelectorAll('[data-send-to]').forEach((button) => {
+        button.addEventListener('click', () => {
+            const action = button.form.getAttribute('action');
+            button.form.setAttribute('action', button.dataset.sendTo);
+            button.form.submit();
+            button.form.setAttribute('action', action);
+        });
+    });
+
+    /* <form data-once> ignores a double click. After a moment it can be sent again, for example after going back. */
+    document.querySelectorAll('form[data-once]').forEach((form) => {
+        let sentAt = -Infinity;
+        form.addEventListener('submit', (event) => {
+            if (event.timeStamp - sentAt < 3000) return event.preventDefault();
+            sentAt = event.timeStamp;
+        });
+    });
+
     /* <button data-reason="long text"> shows the whole text */
     const textDialog = document.getElementById('textDialog');
     document.querySelectorAll('[data-reason]').forEach((button) => {

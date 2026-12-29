@@ -38,7 +38,7 @@
         @if($record->appointment)
             <section class="card">
                 <div class="card-head">
-                    <h2>Appointment</h2>
+                    <h2>{{ $record->appointment->walk_in ? 'Walk-in visit' : 'Appointment' }}</h2>
                     <x-status :value="$record->appointment->status" />
                 </div>
                 <dl class="card-body details">
@@ -72,6 +72,9 @@
     <aside class="card">
         <div class="card-head">
             <x-person :name="$record->student->name ?? 'Unknown student'" :note="'ID: ' . ($record->student->student_id ?? '—')" :photo="$record->student?->profile_photo" />
+            @if($record->student && ! $record->student->position)
+                <x-class-edit :student="$record->student" />
+            @endif
         </div>
         <dl class="card-body details details-list">
             @if($record->student?->position)

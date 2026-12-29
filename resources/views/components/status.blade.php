@@ -7,6 +7,7 @@
         'approved' => ['Approved', 'info'],
         'called' => ['Called', 'info'],
         'in_consultation' => ['In consultation', 'info'],
+        'on_hold' => ['On hold', 'warn'],
         'completed' => ['Completed', 'ok'],
         'cancelled' => ['Cancelled', 'bad'],
         'no_show' => ['No-show', 'bad'],
