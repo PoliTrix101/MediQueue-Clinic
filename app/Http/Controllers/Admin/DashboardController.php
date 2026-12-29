@@ -6,6 +6,7 @@ use App\Http\Controllers\Controller;
 use App\Models\Appointment;
 use App\Models\Student;
 use App\Models\User;
+use App\Services\Backup;
 use Illuminate\Http\Request;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Collection;
@@ -25,7 +26,7 @@ class DashboardController extends Controller
     // Courses with fewer students than these are counted together.
     private const COURSES_SHOWN = 6;
 
-    public function index(Request $request)
+    public function index(Request $request, Backup $backup)
     {
         $years = $this->years();
         $year = in_array((int) $request->query('year'), $years, true) ? (int) $request->query('year') : now()->year;
@@ -44,6 +45,8 @@ class DashboardController extends Controller
             'weekdays' => $this->perWeekday($visits),
             'courses' => $this->perCourse(),
             'recentAppointments' => Appointment::latest()->take(5)->get(),
+            'backups' => $backup->isOn() ? $backup->all() : null,
+            'backupProblem' => $backup->isOn() ? $backup->problem() : null,
         ]);
     }
 

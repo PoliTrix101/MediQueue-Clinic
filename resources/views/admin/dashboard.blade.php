@@ -4,6 +4,10 @@
 @section('subtitle', 'Overview of the MediQueue clinic system')
 
 @section('content')
+@if($backupProblem)
+    <div class="alert alert-bad" role="alert"><x-icon name="alert" /> <span><strong>Check the backups.</strong> {{ $backupProblem }}</span></div>
+@endif
+
 <dl class="stats">
     <x-stat label="Users" :value="number_format($totalUsers)" icon="users" :href="route('admin.users.index')" />
     <x-stat label="Students" :value="number_format($totalStudents)" icon="student" :href="route('admin.students.index')" />
@@ -74,4 +78,27 @@
         @endif
     </section>
 </div>
+
+@if($backups)
+    {{-- No link to the file: it has the medical records, which the admin may not see. --}}
+    <section class="card">
+        <div class="card-head">
+            <div>
+                <h3>Database backups</h3>
+                <p>
+                    @if($last = $backups->first())
+                        Last one: {{ $last['made_at']->isToday() ? 'today' : $last['made_at']->format('F j, Y') }} at {{ $last['made_at']->format('g:i A') }}. {{ $backups->count() }} kept on this computer.
+                    @else
+                        There is no backup yet.
+                    @endif
+                    {{ config('backup.copy_to') ? 'A locked copy also goes to a second place.' : 'There is no copy outside this computer yet.' }}
+                </p>
+            </div>
+            <form method="POST" action="{{ route('admin.backup.store') }}" data-once>
+                @csrf
+                <button type="submit" class="btn btn-secondary btn-sm">Back up now</button>
+            </form>
+        </div>
+    </section>
+@endif
 @endsection

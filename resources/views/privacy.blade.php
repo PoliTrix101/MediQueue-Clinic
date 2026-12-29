@@ -61,6 +61,7 @@
 
     <h2>How long we keep it</h2>
     <p>MediQueue does not delete records by itself. When you leave the school, the admin can archive your account. You can then no longer log in, but your clinic records are kept.</p>
+    <p>MediQueue also makes backups, so that a broken computer does not lose your records. A backup is kept for up to one year, so something that was deleted can still be in a backup for that long.{{ config('backup.copy_to') ? ' A copy that is locked with a password is also kept outside the clinic’s computer.' : '' }}</p>
 
     <h2>Your rights</h2>
     <p>You can ask to see your information, to correct it, to get a copy of it, to have it blocked or deleted where the law allows, and to take back your permission. You can change most details yourself in My Profile. You can also complain to the National Privacy Commission.</p>

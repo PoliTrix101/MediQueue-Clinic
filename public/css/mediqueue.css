@@ -248,7 +248,7 @@ button, input, select, textarea { font: inherit; color: inherit; }
 
 /* Alerts and notes ------------------------------------------------------- */
 
-.alert { display: flex; gap: 12px; padding: 13px 16px; border: 1px solid #c9d8fb; border-radius: var(--radius-sm); background: var(--brand-soft); color: #1a3a8f; }
+.alert { display: flex; gap: 12px; padding: 13px 16px; border: 1px solid #c9d8fb; border-radius: var(--radius-sm); background: var(--brand-soft); color: #1a3a8f; overflow-wrap: anywhere; }
 .alert ul { padding-left: 18px; }
 .alert-ok { border-color: #b4e2c5; background: var(--ok-soft); color: var(--ok); }
 .alert-warn { border-color: #efd48f; background: var(--warn-soft); color: var(--warn); }

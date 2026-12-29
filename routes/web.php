@@ -49,6 +49,7 @@ use App\Http\Controllers\NurseWalkInController;
 */
 
 use App\Http\Controllers\Admin\ArchiveController;
+use App\Http\Controllers\Admin\BackupController;
 use App\Http\Controllers\Admin\DashboardController;
 use App\Http\Controllers\Admin\RegistrationController;
 use App\Http\Controllers\Admin\UserController;
@@ -121,6 +122,7 @@ Route::post('/logout', [
 | - Students
 | - Nurses
 | - Archive (accounts of people who left)
+| - Database backups (makes them, but cannot open them)
 | - Game Medicines (Educational Horror Mode)
 | - Reports
 | - Activity Logs
@@ -266,6 +268,16 @@ Route::middleware(['auth', 'role:admin', 'visits.close'])
             ArchiveController::class,
             'destroy'
         ])->name('archive.destroy');
+
+
+        /*
+        |--------------------------------------------------------------------------
+        | DATABASE BACKUP
+        |--------------------------------------------------------------------------
+        */
+
+        Route::post('/backup', BackupController::class)
+            ->middleware('throttle:10,1')->name('backup.store');
 
 
         /*
