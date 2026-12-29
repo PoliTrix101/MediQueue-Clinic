@@ -1,6 +1,7 @@
 /* The nurse up close: skin that light goes into, wet eyes, stained teeth, linen, and hair that has not been washed for years. Her shape and her
    pictures come from the pack (resources/maze/README.md), and nurse.js moves her bones. The light is the same as in the house (real.js). */
 
+import { HELD, HINGE, WIDE } from './maw.js';
 import { LIGHT } from './real.js';
 
 const SIZE = 44; // bytes for one point of her: where, which way, where in the picture, what it is, four bones and how strongly they pull, and how it moves when she screams
@@ -8,13 +9,17 @@ const SIZE = 44; // bytes for one point of her: where, which way, where in the p
 const VERTEX = (jaw) => `#version 300 es
     precision highp float; precision highp int;
     layout(location = 0) in vec3 at; layout(location = 1) in vec4 way; layout(location = 2) in vec2 uv_; layout(location = 3) in uvec4 what; layout(location = 4) in uvec4 bone; layout(location = 5) in vec4 pull; layout(location = 6) in vec3 howl;
-    uniform mat4 clip, bones[17]; uniform float jaw;
-    out vec3 P, N, Q, R; out vec2 uv; out float shade, low; flat out int kind;
+    uniform mat4 clip, bones[17]; uniform float jaw, split;
+    out vec3 P, N, Q, R; out vec2 uv; out float shade, low, half_; flat out int kind;
     void main() {
         const vec3 hinge = vec3(${jaw}); low = float(what.y) / 255.; float turn = min(jaw * .4, .6) * low; vec3 p = at + howl * .03 * smoothstep(.25, 1.3, jaw), q = p - hinge;
         p = hinge + vec3(q.x, q.y * cos(turn) - q.z * sin(turn), q.y * sin(turn) + q.z * cos(turn)); p.y -= max(jaw - 1.4, 0.) * .02 * low; // further than a jaw can go
+        vec3 n = way.xyz; half_ = at.x < -1e-5 ? -1. : 1.; // her face in two halves, which turn like doors (maw.js)
+        if (split > 0. && at.y > ${HELD[0]} && what.x < 4u) {
+            float free = smoothstep(${HELD[0]}, ${HELD[1]}, at.y) * smoothstep(${HELD[3]}, ${HELD[2]}, at.y) * smoothstep(-.015, .03, at.z), a = half_ * split * ${WIDE}, c = cos(a), s = sin(a); vec3 o = vec3(half_ * ${HINGE}, 0, 0), d = p - o;
+            p = mix(p, o + vec3(d.x * c + d.z * s, d.y, d.z * c - d.x * s), free); n = mix(n, vec3(n.x * c + n.z * s, n.y, n.z * c - n.x * s), free); }
         mat4 move = bones[bone.x] * pull.x + bones[bone.y] * pull.y + bones[bone.z] * pull.z + bones[bone.w] * pull.w;
-        P = (move * vec4(p, 1)).xyz; N = mat3(move) * way.xyz; Q = at; R = way.xyz; uv = uv_; shade = way.w; kind = int(what.x); gl_Position = clip * vec4(P, 1); }`;
+        P = (move * vec4(p, 1)).xyz; N = mat3(move) * n; Q = at; R = way.xyz; uv = uv_; shade = way.w; kind = int(what.x); gl_Position = clip * vec4(P, 1); }`;
 
 /* Every spot looks at the three shadow pictures only once. lights() and flesh() take what it saw there. */
 const once = (code) => ['torchOpen', 'bulbOpen', 'moonOpen'].reduce((all, name, i) => all.replace(new RegExp(`(= |, |\\* |\\? )${name}\\((?:[^()]|\\([^()]*\\))*\\)`, 'g'), `$1opens.${'xyz'[i]}`), code);
@@ -33,16 +38,21 @@ export const GLOW = once(`
         if (flash.w > .001) { vec3 d = flash.xyz - P; float r2 = dot(d, d); glow(n, flat_, see, d * inversesqrt(r2), vec3(1., .74, .42) * flash.w / (.8 + r2), 1., rough, oil, soft, gleam); }
         soft += (air + hue * own.x * .55 + base * vec3(.45, .6, .7) + .022 * max(dot(n, see), 0.) / (.6 + away * away)) * dim; return paint * soft + gleam * dim; }`);
 
+/* For shadows. The light goes through the split in her face. */
+const DARK = '#version 300 es\nprecision highp float; in float half_; uniform float split; void main() { if (split > .01 && abs(half_) < .99) discard; }';
+
 /* Q: where a spot is while she stands, so that every stain stays where it is */
 const SKIN = (torch, eyes) => `#version 300 es
     precision highp float; precision highp int;
-    in vec3 P, N, Q, R; in vec2 uv; in float shade, low; flat in int kind; uniform vec4 own; uniform float jaw; out vec4 colour; ${torch} ${ONCE}
+    in vec3 P, N, Q, R; in vec2 uv; in float shade, low, half_; flat in int kind; uniform vec4 own; uniform float jaw, split; out vec4 colour; ${torch} ${ONCE}
     uniform sampler2DArray skinLooks, skinFeels, partLooks, partFeels;
     vec4 cloud(vec2 at, float size) { return textureLod(noise, at * size, max(log2(max(length(dFdx(P)), length(dFdy(P))) * 256. * size), 0.)); }
     ${GLOW}
     void main() {
-        vec3 see = eye - P; float away = length(see); see /= away; vec3 n = normalize(N), px = dFdx(P), py = dFdy(P); vec2 X = dFdx(uv), Y = dFdy(uv); vec3 qx = dFdx(Q), qy = dFdy(Q); bool back = !gl_FrontFacing; if (back) n = -n; vec3 flat_ = n; vec3 paint = vec3(0), thin = vec3(0); float rough = .5, metal = 0., dim = 1., oil = 0.; bool soft = false;
+        vec3 see = eye - P; float away = length(see); see /= away; vec3 n = normalize(N), px = dFdx(P), py = dFdy(P); vec2 X = dFdx(uv), Y = dFdy(uv); vec3 qx = dFdx(Q), qy = dFdy(Q); bool back = !gl_FrontFacing; if (back) n = -n; vec3 flat_ = n; vec3 paint = vec3(0), thin = vec3(0), ember = vec3(0); float faded = 0., rough = .5, metal = 0., dim = 1., oil = 0.; bool soft = false;
         if (own.w > 0.) { float edge = textureLod(noise, (P.xy + P.z * .77) * 1.3, 0.).r * .75 + textureLod(noise, P.yz * 9., 0.).b * .25 - own.w * 1.15 + .12; if (edge < 0.) discard; }
+        float cut = 1.; // how far it is to the cut through her face, in metres. It starts at her hair and runs down.
+        if (split > 0. && kind < 4 && Q.y > ${HELD[0]} && Q.z > 0.) { float down = mix(1.75, ${HELD[0]}, min(split * 8., 1.)), torn = (textureLod(noise, vec2(Q.y * 5., .3), 0.).r - .5) * .012; if (Q.y > down) { cut = abs(Q.x - torn * min(split * 3., 1.)); if (abs(half_) < .99 || cut < .0009) discard; } }
         float side = Q.x < 0. ? -1. : 1.; vec3 from = vec3(Q.x - side * ${eyes[0]}, Q.y - ${eyes[1]}, Q.z - ${eyes[2]}); vec2 tilt = vec2(0); float h = 0.;
         if (kind == 0) {
             vec4 a = textureGrad(skinLooks, vec3(uv, 0), X, Y), b = textureGrad(skinFeels, vec3(uv, 0), X, Y); paint = a.rgb * a.rgb; rough = a.a; float pit = b.b; tilt = (b.rg * 2. - 1.) * 1.15;
@@ -51,28 +61,39 @@ const SKIN = (torch, eyes) => `#version 300 es
             float vein = smoothstep(.022, .0, abs(c.g * .55 + d.g * .45 - .5)) * smoothstep(.4, .6, c.a); paint *= mix(vec3(1), vec3(.62, .62, .8), vein * .5);
             bool head = Q.y > 1.5 && abs(Q.x) < .1;
             if (head) {
-                float hole = exp(-dot(from.xy * vec2(1., 1.25), from.xy * vec2(1., 1.25)) / .00042) * step(0., Q.z), bag = exp(-dot((from.xy + vec2(0, .014)) * vec2(.8, 1.6), (from.xy + vec2(0, .014)) * vec2(.8, 1.6)) / .00022) * step(0., Q.z); paint *= mix(vec3(1), vec3(.4, .22, .24), clamp(hole * .85 + bag * .35, 0., 1.)); // sunken, and red from no sleep
-                float lid = exp(-dot(from.xy, from.xy) / .00016) * step(0., Q.z); paint = mix(paint, paint * vec3(1.5, .62, .55), lid * .6);
-                vec2 m = vec2(Q.x, Q.y - 1.566); float lips = exp(-(m.x * m.x / .00055 + m.y * m.y / .00007)) * smoothstep(.06, .08, Q.z); paint *= mix(vec3(1), vec3(.62, .4, .42), lips * .7); h += lips * smoothstep(.55, .75, cloud(vec2(Q.x * 5., Q.y * .6), 9.).r) * -.0006;
-                float run = smoothstep(.43, .53, cloud(vec2(Q.x * 1.0 + .13, Q.y * .11), 14.).r * .7 + d.r * .3 - m.y * -.9) * smoothstep(.034, .016, abs(m.x)) * smoothstep(.006, -.006, m.y) * smoothstep(.045, .07, Q.z), smear = smoothstep(.6, .66, d.g * .62 + c.r * .3 + exp(-dot(m - vec2(.007, -.013), m - vec2(.007, -.013)) / .0008) * .27 - .16 * smoothstep(-.004, .006, m.y)) * smoothstep(.05, .07, Q.z); float blood = max(run, smear); paint = mix(paint, vec3(.05, .0055, .0035) * (.6 + .8 * e.r), blood * .92); rough = mix(rough, .3, blood);
+                float ax = abs(Q.x), front = smoothstep(.02, .06, Q.z), ragged = d.r * .6 + c.g * .4 - .5; vec2 m = vec2(Q.x, Q.y - 1.566); vec4 f = cloud(Q.xy * vec2(1., .8) + Q.z * .5, 5.3);
+                paint = vec3(dot(paint, vec3(.3, .5, .2))) * vec3(1.03, 1., .96) * mix(1.75, .95, smoothstep(1.575, 1.545, Q.y)); paint *= mix(1., .32, smoothstep(.46, .7, f.r * .55 + d.g * .3 + e.r * .15)); paint *= mix(1., .55, smoothstep(.5, .66, e.r * .6 + d.b * .4)); // no colour, no sleep, and never washed
+                // Her mouth is torn open up to her cheekbones, and what is left around it rots. edge: how far it is to the hole
+                float go = clamp((ax - .017) / .05, 0., 1.), crooked = (f.g - .5) * .022 * go + (d.r - .5) * .01 * go, gap = (.0036 + .0075 * go) * (1. - go * go * go * go) * (1. + .45 * min(jaw, 2.)), edge = abs(m.y - .013 * go * go - crooked) - gap + ((e.r - .5) * .7 + (d.g - .5) * 1.4) * .009 * smoothstep(.0, .3, go) + max(ax - .066, 0.);
+                if (go > 0. && edge < 0. && Q.z > .0 && !back) discard;
+                float near_ = exp(-max(edge, 0.) / .013), rot = smoothstep(.47, .6, f.b * .22 + d.g * .28 + e.r * .2 + .46 * near_) * front, raw = smoothstep(.44, .56, e.g * .5 + d.b * .3 + .32 * exp(-max(edge, 0.) / .006)) * rot * smoothstep(.02, .004, edge), lips = smoothstep(.013, .004, abs(m.y)) * smoothstep(.036, .02, ax) * front;
+                paint *= mix(1., .5, near_ * front); paint = mix(paint, vec3(.009, .0055, .005) * (.4 + 1.3 * e.r), max(rot * .95, lips * .94)); paint = mix(paint, vec3(.085, .011, .008) * (.15 + 1.3 * e.b), raw * .9); rough = mix(rough, .3, max(raw, lips * .5)); h += rot * (.0004 + .0012 * e.r) - raw * .0012 - lips * smoothstep(.5, .75, cloud(vec2(Q.x * 5., Q.y * .6), 9.).r) * .001;
+                // Where her eyes were is nothing but black, and it runs down
+                vec2 o = from.xy * vec2(.8, from.y > 0. ? .84 : 1.02); float hole = smoothstep(1.05, .22, length(o) / .031 + ragged * 1.1) * front, bag = hole * step(from.y, 0.), tear = smoothstep(.47, .57, cloud(vec2(Q.x * 1.3 + .37, Q.y * .05), 17.).r * .8 + e.b * .2) * smoothstep(.024, .012, abs(from.x)) * smoothstep(-.004, -.014, from.y) * smoothstep(-.1, -.03, from.y - ragged * .06) * front;
+                paint *= mix(1., .5, smoothstep(.045, .02, length(o)) * front); paint = mix(paint, vec3(.0045, .0038, .0038), hole * .985); paint = mix(paint, vec3(.008, .0045, .004), tear * .88); rough = mix(rough, .34, tear);
+                // Blood: out of her mouth, a sore on her forehead, and dots of it everywhere
+                float run = smoothstep(.41, .51, cloud(vec2(Q.x * 1.0 + .13, Q.y * .11), 14.).r * .7 + d.r * .3 + m.y * .9) * smoothstep(.042, .024, ax) * smoothstep(.006, -.006, m.y) * front, sore = smoothstep(.55, .66, e.r * .3 + d.g * .3 + f.r * .1 + .36 * exp(-dot(vec2(Q.x - .02, Q.y - 1.677), vec2(Q.x - .02, Q.y - 1.677)) / .0003)) * front, dots = smoothstep(.62, .68, cloud(Q.xy + Q.z * .6, 37.).r * .8 + .2 * c.a + .06 * near_) * front, blood = max(max(run, sore), dots * .85);
+                paint = mix(paint, vec3(.034, .0042, .003) * (.35 + 1.1 * e.r), blood * .9); rough = mix(rough, .34, max(run, sore)); h += sore * e.g * .0009; faded = .88 * (1. - max(max(blood, raw), rot * .5)); 
                 float top = Q.y - mix(1.565, 1.708, smoothstep(-.02, .075, Q.z)) + (d.r - .5) * .016, scalp = smoothstep(-.004, .012, top) * smoothstep(.0835, .078, abs(Q.x)); float hairs = cloud(vec2(atan(Q.x, Q.y - 1.6) * 2.2, Q.z * .5), 6.).b; paint = mix(paint, vec3(.014, .012, .011) * (.5 + hairs), scalp * .93); rough = mix(rough, .42, scalp); tilt *= 1. - .6 * scalp;
                 float brow = smoothstep(1.655, 1.685, Q.y) * smoothstep(.05, .085, Q.z), nose = smoothstep(.02, .006, abs(Q.x)) * smoothstep(.095, .11, Q.z), under = bag; oil = clamp(brow * .8 + nose + under * .8 + .22, 0., 1.) * (1. - scalp) * (.45 + .9 * smoothstep(.35, .65, c.r * .5 + d.r * .5));
                 float drop = smoothstep(.66, .74, cloud(Q.xy + Q.z * .4, 23.).r) * (brow + under) * (1. - scalp); h += drop * .0007; rough = mix(rough, .12, drop); // sweat
-                if (shade < .9 && Q.y < 1.61) { float in_ = smoothstep(.9, .45, shade); paint = mix(paint, vec3(.16, .022, .018) * (.35 + .8 * d.r), in_); rough = mix(rough, .22, in_); tilt *= 1. - in_; oil += in_; }
+                if (shade < .9 && Q.y < 1.61) { float in_ = smoothstep(.9, .45, shade); paint = mix(paint, vec3(.05, .007, .006) * (.35 + .8 * d.r), in_); rough = mix(rough, .22, in_); tilt *= 1. - in_; oil += in_; }
             } else { // arms and legs: bruises, dirt, and what sticks to her hands
                 float bruise = smoothstep(.5, .66, c.r * .6 + c.a * .4); paint *= mix(vec3(1), vec3(.5, .4, .52), bruise * .65); float end = max(smoothstep(.84, .72, Q.y) * step(.17, abs(Q.x)), smoothstep(.16, .0, Q.y)), dirt = smoothstep(.35, .7, d.r * .5 + c.g * .3 + end * .42); paint = mix(paint, vec3(.03, .022, .015), dirt * .8 * max(end, .35)); rough = mix(rough, .8, dirt);
-                float hand = step(.17, abs(Q.x)), blood = smoothstep(.56, .64, d.g * .45 + c.b * .05 + c.r * .28 + smoothstep(.95, .72, Q.y) * .3) * hand; paint = mix(paint, vec3(.042, .005, .0035) * (.6 + .8 * e.r), blood * .9); rough = mix(rough, .34, blood); oil = .12; }
+                float hand = step(.17, abs(Q.x)), blood = smoothstep(.56, .64, d.g * .45 + c.b * .05 + c.r * .28 + smoothstep(.95, .72, Q.y) * .3) * hand; paint = mix(paint, vec3(.042, .005, .0035) * (.6 + .8 * e.r), blood * .9); rough = mix(rough, .34, blood); oil = .12; faded = .6 * (1. - blood);
+                if (Q.y > 1.3 && abs(Q.x) < .1) { paint = vec3(dot(paint, vec3(.3, .5, .2))) * .8 * mix(1., .25, smoothstep(.42, .62, c.r * .4 + d.g * .4 + e.r * .2)); float ran = smoothstep(.44, .56, cloud(vec2(Q.x * .8 + .13, Q.y * .08), 14.).r * .65 + d.r * .35 - smoothstep(.02, .06, abs(Q.x + .004)) * .16); paint = mix(paint, vec3(.03, .004, .003) * (.4 + e.r), ran * .92); rough = mix(rough, .33, ran); faded = .85 * (1. - ran); } }
+            if (split > 0. && Q.y > 1.47 && abs(Q.x) < .1) { // raw along the cut, from behind, and all that was under her face
+                vec3 in_ = (Q - vec3(0, 1.585, .0)) / vec3(.062, .125, .07); float open_ = back ? 1. : max(smoothstep(.014, .002, cut + (d.r * .6 + c.g * .4 - .5) * .022), smoothstep(1.05, .95, length(in_))), cord = smoothstep(.3, .7, cloud(Q.xy * vec2(1., .15), 34.).r);
+                paint = mix(paint, mix(vec3(.035, .003, .003), vec3(.2, .02, .014), cord) * (.35 + e.r), open_ * min(split * 9., 1.)); rough = mix(rough, .25, open_); faded *= 1. - open_; h += open_ * cord * .0007; }
             paint *= 1. - .55 * pit; dim = 1. - .5 * pit; rough = clamp(rough * 1.02, .2, 1.);
             { vec3 a_ = cross(py, n), b_ = cross(n, px), t = a_ * X.x + b_ * Y.x, q = a_ * X.y + b_ * Y.y; float k = inversesqrt(max(max(dot(t, t), dot(q, q)), 1e-14)); n = normalize(t * k * tilt.x - q * k * tilt.y + n * sqrt(max(1. - dot(tilt, tilt) * .8, .1))); }
             if (away < 4.) { vec3 r = cross(py, flat_), q = cross(flat_, px); float d_ = dot(px, r); n = normalize(abs(d_) * n - sign(d_) * (dFdx(h) * r + dFdy(h) * q)); }
             dim *= mix(1., smoothstep(.2, .9, shade), .8); soft = true;
-        } else if (kind == 1) { // a ball with an iris behind a clear, wet window. One of the two has gone blind.
-            vec2 u = uv; float r = length(u); vec3 tint = vec3(.3, .265, .2); vec4 v = cloud(u * .5 + side * .3, .9), w = cloud(vec2(atan(u.y, u.x) * .8, r * .25), 1.3); bool blind = side < 0.;
-            float red = smoothstep(.035, .0, abs(v.r * .6 + cloud(u, 1.7).g * .4 - .5)) * smoothstep(.45, .85, r) + smoothstep(.6, 1., r) * .55; tint = mix(tint, vec3(.36, .055, .04), clamp(red, 0., 1.) * .8); float iris = smoothstep(.5, .465, r), pupil = smoothstep(.245, .215, r);
-            vec3 inner = mix(vec3(.11, .135, .13), vec3(.035, .05, .055), w.r) * (.35 + 1.2 * smoothstep(.18, .42, r)) * smoothstep(.52, .42, r); inner = mix(inner, vec3(.13, .09, .04), smoothstep(.27, .15, r) * .6); inner *= 1. - pupil; if (blind) inner = mix(inner, vec3(.17, .185, .175) * (.5 + .6 * v.r), .7); inner *= 1. - .75 * smoothstep(.4, .47, r); tint = mix(tint, inner, iris);
-            float lid = smoothstep(.0098, .001, from.y) * smoothstep(-.0125, -.004, from.y); paint = tint * mix(.18, .95, lid); rough = .07; n = normalize(flat_ + .02 * vec3(v.r - .5, v.g - .5, 0)); dim = lid * min(shade * 1.5, 1.);
+        } else if (kind == 1) { // black, wet, and with a small ember in it
+            float r = length(uv), lid = smoothstep(.0098, .001, from.y) * smoothstep(-.0125, -.004, from.y); vec4 v = cloud(uv * .5 + side * .3, .9); paint = mix(vec3(.004, .0035, .0035), vec3(.03, .004, .003), smoothstep(.55, 1., r) * v.r); ember = vec3(.34, .15, .11) * smoothstep(.12, .03, length(uv - vec2(.05, .06))) * lid;
+            rough = .07; n = normalize(flat_ + .02 * vec3(v.r - .5, v.g - .5, 0)); dim = lid * min(shade * 1.5, 1.);
         } else if (kind == 2) { vec4 a = textureGrad(partLooks, vec3(uv, 0), X, Y); vec4 c = cloud(Q.xy + Q.z, 21.), d = cloud(Q.xy, 60.); bool tongue = uv.x > .5; paint = a.rgb * a.rgb; float lit = shade * smoothstep(.05, .9, jaw + .3);
-            if (tongue) paint = paint * vec3(.42, .24, .24) * (.5 + .7 * c.r); else { float gum = smoothstep(.02, .12, paint.r - paint.g); paint *= mix(vec3(.62, .47, .24), vec3(.4, .16, .15), gum); paint *= mix(vec3(1), vec3(.2, .11, .05), smoothstep(.42, .66, c.r * .7 + d.g * .3) * .85); }
+            if (tongue) paint = paint * vec3(.42, .24, .24) * (.5 + .7 * c.r); else { float gum = smoothstep(.02, .12, paint.r - paint.g); paint *= mix(vec3(.27, .2, .13), vec3(.12, .035, .03), gum); paint = mix(paint, vec3(.03, .005, .004) * (.4 + d.g), smoothstep(.4, .58, c.r * .7 + d.g * .3) * .9); }
             rough = tongue ? .26 : .2 + .3 * c.r; paint *= mix(.45, 1., lit); dim = lit; thin = vec3(.12);
         } else if (kind == 3) { vec4 a = textureGrad(partFeels, vec3(uv, 0), X, Y); if (a.b < mix(.36, .16 + .4 * speck(), smoothstep(.4, 1.6, away))) discard; paint = vec3(.018, .015, .013); dim = .8;
         } else { // linen that was white once
@@ -83,14 +104,15 @@ const SKIN = (torch, eyes) => `#version 300 es
             float apron = kind == 4 ? max(max(bib, strap) * front_ - (1. - front_), collar) : kind == 5 ? 1. : -1., white = smoothstep(-.0008, .0008, apron), seam = smoothstep(.0011, .0003, abs(apron - .006)) * step(0., apron); paint = mix(vec3(.05, .066, .074), vec3(.165, .168, .15), white) * weave * (.6 + .55 * c.r); rough = .95; paint *= 1. - .6 * smoothstep(.006, .0, -apron) * step(apron, 0.) * float(kind == 4); paint *= 1. - .45 * seam; h += white * .0012; if (belt) paint = vec3(.018, .014, .011) * (.6 + e.r);
             if (kind == 4 && white < .5 && abs(Q.x) < .02 && Q.z > 0. && Q.y > 1.05) paint *= 1. - .5 * smoothstep(.0016, .0004, abs(abs(Q.x) - .013)); if (kind == 5) paint *= 1.5 * mix(vec3(1), vec3(.16, .1, .1), smoothstep(.003, .001, abs(abs(uv.y - .03) - .008)) * step(uv.y, .09));
             float old = smoothstep(.42, .64, c.g * .6 + d.r * .4), ring = smoothstep(.03, .0, abs(c.g * .6 + d.r * .4 - .46)), arm = smoothstep(.09, .03, length(vec2(abs(Q.x) - .15, Q.y - 1.3))); paint *= mix(vec3(1), vec3(.55, .4, .2), clamp(old * .8 + ring * .35 + arm * .6, 0., 1.)); paint *= mix(1., .32, smoothstep(.5, .72, d.g * .6 + e.r * .25 + smoothstep(.9, .45, Q.y) * .28));
-            float front = smoothstep(-.02, .05, Q.z), pour = exp(-pow((Q.x + .02) / .06, 2.)) * smoothstep(1.02, 1.38, Q.y) * .34 + exp(-dot(vec2(Q.x - .03, (Q.y - .88) * .7), vec2(Q.x - .03, (Q.y - .88) * .7)) / .012) * .36, blood = smoothstep(.6, .66, (c.r * .38 + d.a * .26 + e.r * .1) + pour * front + (kind == 5 ? .0 : .02)); paint = mix(paint, vec3(.034, .0045, .003) * (.55 + .9 * e.r) * (.6 + a.g), blood * .94); rough = mix(rough, .55, blood * smoothstep(.45, .6, d.r));
+            float front = smoothstep(-.02, .05, Q.z), pour = exp(-(Q.x + .01) * (Q.x + .01) / .0042) * smoothstep(.95, 1.36, Q.y) * .44 + exp(-dot(vec2(Q.x - .03, (Q.y - .88) * .7), vec2(Q.x - .03, (Q.y - .88) * .7)) / .012) * .36, blood = smoothstep(.6, .66, (c.r * .38 + d.a * .26 + e.r * .1) + pour * max(front, smoothstep(1.12, 1.3, Q.y)) /* her head is often the wrong way round */ + (kind == 5 ? .0 : .02)); paint = mix(paint, vec3(.03, .0035, .0025) * (.4 + 1.1 * e.r) * (.5 + a.g), blood * .985); rough = mix(rough, .55, blood * smoothstep(.45, .6, d.r));
             if (kind == 4 && !back) { float cut = smoothstep(.735, .75, cloud(vec2(Q.x, Q.y * .22) + Q.z, 8.).r * .6 + d.a * .4); paint *= 1. - .85 * cut; h -= cut * .002; } if (button) { paint = vec3(.2, .185, .15) * (.5 + .7 * e.r); rough = .3; tilt = vec2(0); }
             if (back) paint *= .35; h += e.r * .0008; dim = shade * (back ? .4 : 1.); { vec3 a_ = cross(py, n), b_ = cross(n, px), t = a_ * ux.x + b_ * uy.x, q = a_ * ux.y + b_ * uy.y; float k = inversesqrt(max(max(dot(t, t), dot(q, q)), 1e-14)); n = normalize(t * k * tilt.x - q * k * tilt.y * -1. + n * sqrt(max(1. - dot(tilt, tilt) * .7, .15))); }
             if (away < 6.) { vec3 r_ = cross(py, flat_), q = cross(flat_, px); float d_ = dot(px, r_); n = normalize(abs(d_) * n - sign(d_) * (dFdx(h) * r_ + dFdy(h) * q)); }
             thin = vec3(.05); }
         vec3 to_; float far_; opens = vec3(0); if (cone(P, to_, far_) > .002) opens.x = torchOpen(P + flat_ * (.005 + far_ * .0025), texel * 2.); if (bulbHue.r > .001 && dot(flat_, normalize(bulbAt - P)) > -.36) opens.y = bulbOpen(P, flat_); if (moonHue.b > .001 && dot(flat_, moonWay) < .36) opens.z = moonOpen(P, flat_);
         vec3 seen = soft ? flesh(n, flat_, see, away, paint, rough, oil, dim) : lights(P, n, flat_, see, away, Look(paint, rough, metal, vec2(0)), dim, own.x, thin);
-        colour = vec4(mist(seen, away), 1); }`;
+        seen = mix(seen, vec3(dot(seen, vec3(.3, .55, .15))) * vec3(1.02, 1., .97), faded); // no lamp gives her colour back
+        colour = vec4(mist(seen + ember, away), 1); }`;
 
 /* Hair is thin, so its shadows need fewer looks at the shadow pictures */
 const QUICK = LIGHT.replace('i < 6; i++) sum += textureLod(shadows, vec3(q.xy + swirl(i, 6, turn)', 'i < 2; i++) sum += textureLod(shadows, vec3(q.xy + swirl(i, 2, turn)').replace('return sum / 6.;', 'return sum / 2.;')
@@ -134,12 +156,21 @@ export async function makeFlesh(engine, pack, { program, torch, small, stack, ha
     });
     const [skin, parts] = [await stack(pack.kids ? ['nurse_skin', 'kids_skin'] : ['nurse_skin'], small ? 1024 : 2048), await stack(['nurse_parts'], small ? 512 : 1024)];
     const number = (v) => (Number.isInteger(v) ? v + '.' : String(v));
+    // How far her face stands out along the middle, for what is behind it (maw.js)
+    const spots = new DataView(all.buffer, all.byteOffset + lods[0].from, lods[0].points * SIZE);
+    const outline = new Map();
+    for (let at = 0; at < spots.byteLength; at += SIZE) {
+        const [x, y, z] = [0, 4, 8].map((k) => spots.getFloat32(at + k, true));
+        if (spots.getUint8(at + 24) || Math.abs(x) > 0.0016 || y < 1.47 || y > 1.746 || z < 0) continue;
+        const step = Math.round(y / 0.004);
+        if (!(outline.get(step)?.[1] > z)) outline.set(step, [y, z]);
+    }
     const vertex = VERTEX(jaw.map(number).join());
     return {
-        shape: Object.assign(shapes[0], { rough: shapes[1], flesh: 'flesh', roots }),
+        shape: Object.assign(shapes[0], { rough: shapes[1], flesh: 'flesh', roots, outline: [...outline.values()].sort((a, b) => a[0] - b[0]) }),
         pictures: [...skin, ...parts],
         skin: program(vertex, SKIN(torch, eye.map(number))),
         hair: program(hair, HAIR(torch)),
-        dark: program(vertex, '#version 300 es\nprecision mediump float; void main() {}'),
+        dark: program(vertex, DARK),
     };
 }

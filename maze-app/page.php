@@ -4,6 +4,6 @@ require __DIR__.'/../vendor/autoload.php';
 $app = require __DIR__.'/../bootstrap/app.php';
 $app->make(Illuminate\Contracts\Console\Kernel::class)->bootstrap();
 config(['session.driver' => 'array']);
-$user = (new App\Models\User)->forceFill(['id' => 0, 'name' => 'Visitor', 'email' => '', 'role' => 'user']);
+$user = (new App\Models\User)->forceFill(['id' => 0, 'name' => 'Visitor', 'email' => '', 'role' => 'user'])->setRelation('student', null); // no visits in the app, so nothing asks the clinic
 Illuminate\Support\Facades\Auth::setUser($user);
 echo view('maze', ['user' => $user, 'errors' => new Illuminate\Support\ViewErrorBag])->render();

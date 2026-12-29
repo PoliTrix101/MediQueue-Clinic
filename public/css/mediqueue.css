@@ -403,6 +403,15 @@ a.tile:hover { border-color: var(--brand); background: var(--brand-soft); }
 .ticket-stub::after { bottom: -12px; }
 .ticket-stub strong { font-size: 46px; line-height: 1; font-variant-numeric: tabular-nums; letter-spacing: -.03em; }
 
+/* The way into the horror game: the colours of the sign in front of the school */
+.game-card { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 16px 28px; padding: 20px 28px; border-radius: 16px; background: #1d0808; color: #f6e9d2; }
+.game-card > div { flex: 1 1 320px; display: grid; gap: 4px; max-width: 74ch; }
+.game-card h2 { color: #ffd23f; font-size: 21px; }
+.game-card .small { color: #dcc9ae; }
+.game-card .btn { background: #c81e14; color: #fff; }
+.game-card .btn:hover { background: #a5160e; }
+.game-card :focus-visible { outline-color: #ffd23f; }
+
 /* Monthly bar chart ------------------------------------------------------ */
 
 .bars { display: grid; grid-template-columns: repeat(12, minmax(0, 1fr)); gap: 8px; height: 230px; list-style: none; }

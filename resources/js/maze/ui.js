@@ -105,12 +105,22 @@ export function hud({ you, books, need, mode, goal, prompt, explored, task }) {
     put('weak', you.torch && you.battery < 14, (weak) => find('.cell').classList.toggle('is-weak', weak));
     put('lit', you.torch, (lit) => find('[data-use="torch"]').classList.toggle('is-none', !lit));
 }
+/* The five places of the code of the chest (chest.js), in their order. null: nobody needs it any more. */
+export function code(signs) {
+    put('code', signs ? signs.map((sign) => sign || '_').join('') : '', (text) => {
+        const box = find('.hud-code');
+        const was = [...box.children].map((one) => one.textContent);
+        box.hidden = !text;
+        box.setAttribute('aria-label', `Code of the chest: ${[...text].join(' ')}`);
+        box.replaceChildren(...[...text].map((sign, i) => Object.assign(document.createElement('b'), { textContent: sign === '_' ? '' : sign, className: sign !== '_' && was[i] === '' ? 'is-new' : '' })));
+    });
+}
 /* What a video recorder writes over its picture. t: seconds, or null when there is no tape. */
 export function tape(t, words) {
     put('tape', t !== null, (is) => body.classList.toggle('is-taped', is));
     if (t === null) return;
     const two = (v) => String(Math.floor(v)).padStart(2, '0');
-    put('tape words', words, (text) => { find('.tape b').textContent = text; });
+    put('tape words', words, (text) => { Object.assign(find('.tape b'), { textContent: text, className: text === 'REWIND' ? 'is-back' : '' }); });
     put('tape time', `AM 3:33:${two(7 + t)}:${two((t % 1) * 25)}`, (text) => { find('.tape time').textContent = text; });
 }
 /* Makes a part of it move once */
@@ -193,6 +203,9 @@ export function drawNear(maze, been, you, exitSeen) {
         pen.lineWidth = 2; pen.strokeStyle = '#e9dfc6'; pen.stroke();
     };
     if (exitSeen) mark(maze.door.x, maze.door.z, '#a3170f');
+    const { chest } = maze;
+    if (chest?.hint) for (const one of maze.lies()) if (one.kind === 'block') mark(one.x, one.z, '#d08a1e');
+    if (chest?.known && !chest.holds.took) mark(chest.x, chest.z, '#6b4312');
     const gun = maze.loot.find((one) => one.kind === 'gun' && !one.took);
     if (gun) mark(gun.x, gun.z, '#123f63');
     pen.fillStyle = '#8f120c';
@@ -200,6 +213,23 @@ export function drawNear(maze, been, you, exitSeen) {
     pen.strokeStyle = '#1a0f0a';
     pen.lineWidth = 6;
     pen.beginPath(); pen.arc(middle, middle, 107, 0, 7); pen.stroke();
+}
+
+/* Two small pictures for the maps: the chest, and a block with its sign */
+export function drawChest(pen, x, y) {
+    pen.save();
+    Object.assign(pen, { fillStyle: '#8a5a22', strokeStyle: '#2a1606', lineWidth: 1.8, lineJoin: 'round' });
+    pen.beginPath(); pen.moveTo(x - 10, y - 1); pen.lineTo(x - 10, y - 4); pen.quadraticCurveTo(x, y - 14, x + 10, y - 4); pen.lineTo(x + 10, y + 8); pen.lineTo(x - 10, y + 8); pen.closePath(); pen.fill(); pen.stroke();
+    pen.beginPath(); pen.moveTo(x - 10, y - 1); pen.lineTo(x + 10, y - 1); pen.stroke();
+    pen.fillStyle = '#e8c25a'; pen.fillRect(x - 2, y - 2, 4, 5);
+    pen.restore();
+}
+export function drawBlock(pen, x, y, sign) {
+    pen.save();
+    Object.assign(pen, { fillStyle: '#e0a13a', strokeStyle: '#3a1d06', lineWidth: 1.6, font: '700 14px Georgia', textAlign: 'center', textBaseline: 'middle' });
+    pen.fillRect(x - 8, y - 8, 16, 16); pen.strokeRect(x - 8, y - 8, 16, 16);
+    pen.fillStyle = '#3a1d06'; pen.fillText(sign, x, y + 1);
+    pen.restore();
 }
 
 /* The map that lies somewhere in the maze: faint walls everywhere, dark ones where you have been, and the way out when you have seen it */
@@ -256,6 +286,17 @@ export function drawMap(maze, been, you, exitSeen) {
     pen.textBaseline = 'middle';
     pen.font = `700 ${Math.max(13, each * 0.62)}px Georgia`;
     if (exitSeen) pen.fillText('EXIT', ...spot(maze.exit));
+    const { chest } = maze;
+    if (chest?.hint) for (const one of maze.lies()) if (one.kind === 'block') drawBlock(pen, one.x / 3 * each, one.z / 3 * each, one.look.at(-1));
+    if (chest?.known && !chest.holds.took) {
+        const [a, b] = [chest.x / 3 * each, chest.z / 3 * each];
+        drawChest(pen, a, b);
+        pen.fillStyle = '#4a2c0c';
+        pen.font = '700 14px Georgia';
+        pen.fillText('CHEST', Math.min(Math.max(a, 16), 484), b > 470 ? b - 17 : b + 18);
+        pen.fillStyle = '#8f120c';
+        pen.font = `700 ${Math.max(13, each * 0.62)}px Georgia`;
+    }
     const gun = maze.loot.find((one) => one.kind === 'gun' && !one.took);
     if (gun) { // a ring around it that somebody drew with a pen
         const [a, b] = [gun.x / 3 * each, gun.z / 3 * each];

@@ -587,7 +587,7 @@ export function makeEngine(canvas) {
         check, // throws when this computer cannot draw it
         lens: () => { const shape = canvas.clientWidth / canvas.clientHeight; const high = shape > 1 ? 0.72 : 0.95; return [high * shape, high]; },
 
-        /* world: eye, ahead, torch { at, way, power }, flash [where, power], bounce [way, power], lamps, hue, things [{ shape, home, light, gone, near, glow, high, loose, held }], nurses [{ shape, bones, jaw, hair, hairHome, light, gone }],
+        /* world: eye, ahead, torch { at, way, power }, flash [where, power], bounce [way, power], lamps, hue, things [{ shape, home, light, gone, near, glow, high, loose, held }], nurses [{ shape, bones, jaw, split, hair, hairHome, light, gone }],
            fear, hurt, dark, light, calm, beat, tear, gore, tape, snow, base, zoom, roll */
         draw(world, time) {
             inside = world.film > 0 ? 1 : 0;
@@ -627,12 +627,13 @@ export function makeEngine(canvas) {
                 }
                 if (home) house(use, from, near, seen, which);
                 gl.disable(gl.CULL_FACE);
-                for (const { shape, bones, jaw, light, gone = 0 } of world.nurses) {
+                for (const { shape, bones, jaw, split = 0, light, gone = 0 } of world.nurses) {
                     if (!near && gone > 0.5) continue; // too thin for a shadow
                     ({ at } = use(shape.flesh ?? 'nurse'));
                     gl.uniform4f(at.own, light, 1, 0, gone);
                     gl.uniformMatrix4fv(at.bones, false, bones);
                     gl.uniform1f(at.jaw, jaw);
+                    gl.uniform1f(at.split, split);
                     gl.uniform1f(at.who, shape.who ?? -1);
                     const head = [0, 1, 2].map((r) => bones[64 + r] * HEAD[0] + bones[68 + r] * HEAD[1] + bones[72 + r] * HEAD[2] + bones[76 + r] - from[r]);
                     const body = shape.rough && Math.hypot(...head) > Math.min(near, shape.near ?? near) ? shape.rough : shape;
@@ -705,7 +706,7 @@ export function makeEngine(canvas) {
                 const mid = name === 'bulb' ? one.at : [one.at[0] + one.n[0] * 2.2, 0, one.at[2] + one.n[2] * 2.2];
                 const close = (x, z, more = 0) => Math.hypot(x - mid[0], z - mid[2]) < (name === 'bulb' ? 6.5 : 3.4) + more;
                 const moves = world.nurses.some(({ bones, hairHome }) => { const m = bones ?? hairHome; return m && close(m[12], m[14]); });
-                const doors = world.things.reduce((sum, { shape, home: m, loose }) => (shape.real && !loose && close(m[12], m[14], 1) ? sum + m[0] * 3.1 + m[2] : sum), key * 100);
+                const doors = world.things.reduce((sum, { shape, home: m, loose }) => (shape.real && !loose && close(m[12], m[14], 1) ? sum + m[0] * 3.1 + m[2] + m[5] * 1.7 : sum), key * 100); // m[5]: the lid of the chest
                 const was = real[name].was;
                 if (was && was.of === home && was.doors === doors && !moves && !was.moves) continue;
                 if (was && was.of === home && was.key === key && (count + (name === 'bulb' ? 0 : 1)) % 2) continue; // one after the other
@@ -868,7 +869,7 @@ export function makeEngine(canvas) {
             gl.uniform1i(post.deep, 4);
             gl.uniform1i(post.steps, how.steps);
             gl.uniform1f(post.real, film);
-            gl.uniform1f(post.hands, world.things.some(({ held }) => held) ? 1 : 0);
+            gl.uniform1f(post.hands, world.things.some(({ held, close }) => held || close) ? 1 : 0);
             gl.uniform2f(post.pixel, target.w, target.h);
             gl.uniform1i(post.blur, how.blur);
             gl.uniform1i(post.rims, target.many ? 0 : 1);

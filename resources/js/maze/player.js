@@ -3,7 +3,7 @@
 import * as sound from './audio.js';
 
 const PACE = { walk: 2.05, run: 4.1, low: 1.05 };
-const TALL = 1.62;
+export const TALL = 1.62;
 const clamp = (v, low, high) => Math.min(Math.max(v, low), high);
 
 export const keys = new Set();
@@ -62,11 +62,16 @@ export function lock(canvas) {
     Promise.resolve(canvas.requestPointerLock({ unadjustedMovement: true })).catch(() => Promise.resolve(canvas.requestPointerLock()).catch(() => {}));
 }
 
-export function makePlayer(maze, saved = {}) {
+/* Where you wake up, and which way you look then */
+export function startOf(maze) {
     const [x, z] = maze.middle(maze.start);
     const way = [0, 1, 2, 3].find((k) => maze.edge(...maze.at(maze.start), k) !== 1) ?? 0;
+    return { x, z, turn: [Math.PI / 2, 0, -Math.PI / 2, Math.PI][way] };
+}
+export function makePlayer(maze, saved = {}) {
+    const { x, z, turn } = startOf(maze);
     return {
-        x, z, turn: [Math.PI / 2, 0, -Math.PI / 2, Math.PI][way], height: 0, hp: 100, stamina: 100, sanity: 100, battery: 100, torch: true, medkit: 0, pills: 0, spare: 0, inhaler: 0, key: 0, map: false, gun: null,
+        x, z, turn, height: 0, hp: 100, stamina: 100, sanity: 100, battery: 100, torch: true, medkit: 0, pills: 0, spare: 0, inhaler: 0, key: 0, map: false, gun: null,
         ...saved, speed: [0, 0], tall: 0.5, gait: 0, side: 1, low: false, running: false, spent: false, hidden: null, caught: false, eye: [x, TALL, z], ahead: [0, 0, 1], bob: 0, roll: 0, shake: 0, forced: null,
     };
 }

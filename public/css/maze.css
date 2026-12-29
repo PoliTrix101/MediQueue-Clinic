@@ -90,6 +90,7 @@ kbd { display: inline-block; min-width: 26px; padding: 1px 7px; border: 1px soli
 .tape > * { position: absolute; font-style: normal; }
 .tape b { top: 6.5%; left: 5.5%; }
 .tape b::after { display: inline-block; width: .62em; height: .74em; margin-left: .5em; background: currentcolor; clip-path: polygon(0 0, 100% 50%, 0 100%); content: ""; }
+.tape b.is-back::after { width: 1.1em; clip-path: polygon(0 50%, 50% 0, 50% 50%, 100% 0, 100% 100%, 50% 50%, 50% 100%); }
 .tape i { top: 6.5%; right: 5.5%; }
 .tape span { bottom: 8%; left: 5.5%; }
 .tape time { right: 5.5%; bottom: 8%; font-variant-numeric: tabular-nums; }
@@ -101,7 +102,14 @@ kbd { display: inline-block; min-width: 26px; padding: 1px 7px; border: 1px soli
 .has-map .near { opacity: .9; }
 .has-map.is-reading .near { opacity: 0; }
 .has-map .hud-top { right: 214px; }
-.hud-goal { position: absolute; top: 28px; left: 28px; max-width: 34ch; color: var(--dim); }
+.hud-left { position: absolute; top: 28px; left: 28px; display: grid; gap: 12px; }
+.hud-goal { max-width: 34ch; color: var(--dim); }
+.hud-code { display: flex; justify-self: start; gap: 5px; }
+.hud-code[hidden] { display: none; }
+.hud-code b { display: grid; place-items: center; width: 27px; height: 29px; background: rgb(0 0 0 / 45%); box-shadow: inset 0 0 0 1px rgb(221 211 194 / 30%); font: 700 20px/1 Georgia, serif; }
+.hud-code b:not(:empty) { background: #7a5427; box-shadow: inset 0 0 0 2px #4d120d; color: #ffc35c; text-shadow: none; }
+.hud-code .is-new { animation: placed .8s; }
+@keyframes placed { 0% { scale: 2.4; opacity: 0; } 45% { scale: .9; opacity: 1; } 60% { scale: 1.12; background: #c98a35; } 100% { scale: 1; } }
 .hud-task { position: absolute; top: 24%; left: 50%; display: grid; gap: 8px; justify-items: center; width: 250px; text-align: center; translate: -50%; }
 .hud-task[hidden] { display: none; }
 .hud-task span { font: 700 27px/1.05 var(--loud); color: var(--fresh); }
@@ -223,7 +231,10 @@ kbd { display: inline-block; min-width: 26px; padding: 1px 7px; border: 1px soli
     .has-map .hud-top { top: 122px; right: 16px; }
     .has-map .touch-pause { top: 184px; right: 24px; }
     .is-touch .hud-items { font-size: 12px; }
-    .hud-goal { top: 16px; left: 16px; max-width: min(20ch, 100vw - 262px); font-size: 14px; }
+    .hud-left { top: 16px; left: 16px; gap: 8px; }
+    .hud-goal { max-width: min(20ch, 100vw - 262px); font-size: 14px; }
+    .hud-code { gap: 2px; }
+    .hud-code b { width: 17px; height: 21px; font-size: 14px; }
     .hud-bars { bottom: 18px; left: 16px; width: 168px; }
     .bar { grid-template-columns: 64px 1fr; }
     .hud-items { right: 16px; bottom: 14px; }
@@ -231,6 +242,9 @@ kbd { display: inline-block; min-width: 26px; padding: 1px 7px; border: 1px soli
     .options label input[type="range"] { grid-area: 2 / 1; }
 }
 @media (max-height: 480px) { /* a phone on its side */
+    .hud-left { top: 14px; gap: 8px; }
+    .hud-goal { max-width: 38ch; font-size: 14px; }
+    .hud-code b { width: 20px; height: 22px; font-size: 15px; }
     .hud-task { top: 80px; gap: 5px; }
     .hud-task span { font-size: 21px; }
     .note, .is-touch .note { top: 122px; bottom: auto; max-width: 40%; }

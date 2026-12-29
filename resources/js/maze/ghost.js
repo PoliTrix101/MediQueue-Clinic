@@ -61,6 +61,13 @@ export function makeGhost(maze, mode, body) {
     function vanish(wait) { her.wait = wait; set('vanish'); }
     const rest = () => mode.rest * (1 - 0.4 * her.angry);
 
+    /* You are back at the start. She is somewhere else, and leaves you alone for a while. In the last chase she is after you again as soon as she comes. */
+    her.off = () => {
+        set('away');
+        Object.assign(her, { wait: Math.max(rest(), 8), chases: her.final, way: [], sees: false, knows: 0, lost: 0, last: null, jump: null, claws: false });
+        body.put(-50, -50);
+        body.gone = 1;
+    };
     /* She got you, and now she is off, as fast as she can. front: the way you look, so that you see her go. */
     her.flee = (front) => {
         const from = cell();
@@ -291,7 +298,11 @@ export function makeGhost(maze, mode, body) {
 
         if (her.state === 'away') {
             her.wait -= s * (1 + her.angry);
-            if (her.wait <= 0) appear(player, safe ? 10 : 7, safe ? 20 : 16);
+            if (her.wait <= 0) {
+                appear(player, safe ? 10 : 7, safe ? 20 : 16);
+                if (her.chases && !safe) her.hunt();
+                her.chases = false;
+            }
             return null;
         }
         if (her.state === 'vanish') {

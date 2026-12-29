@@ -9,8 +9,10 @@ use App\Http\Controllers\NurseClinicRecordController;
 */
 
 use App\Http\Controllers\AuthController;
+use App\Http\Controllers\ClinicTurnController;
 use App\Http\Controllers\ExcuseLetterController;
 use App\Http\Controllers\GoogleController;
+use App\Http\Controllers\LibraryController;
 use App\Http\Controllers\MazeController;
 use App\Http\Controllers\MedicineRoomController;
 use App\Http\Controllers\PasswordController;
@@ -48,6 +50,7 @@ use App\Http\Controllers\Admin\RegistrationController;
 use App\Http\Controllers\Admin\UserController;
 use App\Http\Controllers\Admin\StudentController as AdminStudentController;
 use App\Http\Controllers\Admin\NurseController as AdminNurseController;
+use App\Http\Controllers\Admin\LibraryMedicineController;
 
 
 /*
@@ -82,6 +85,19 @@ Route::middleware('auth')->group(function () {
     Route::get('/maze/house', [MazeController::class, 'pack'])->name('maze.pack');
 });
 
+// Educational Horror Mode: a ghost asks about the medicines in the books. Its menu entry is in the maze.
+Route::get('/maze/library', [LibraryController::class, 'show'])->name('library');
+Route::middleware('auth')->group(function () {
+    Route::get('/maze/library/play', [LibraryController::class, 'game'])->name('library.game');
+    Route::get('/maze/library/medicines', [LibraryController::class, 'medicines'])->name('library.medicines');
+    Route::post('/maze/library/runs', [LibraryController::class, 'finish'])
+        ->middleware('throttle:60,1')->name('library.finish');
+});
+
+// Both games ask this every 20 seconds: is it the turn of this student in the real clinic?
+Route::get('/clinic/turn', ClinicTurnController::class)
+    ->middleware(['auth', 'throttle:30,1'])->name('clinic.turn');
+
 Route::post('/logout', [
     AuthController::class,
     'logout'
@@ -100,6 +116,7 @@ Route::post('/logout', [
 | - Registration (accounts for janitors and admin staff)
 | - Students
 | - Nurses
+| - Game Medicines (Educational Horror Mode)
 | - Reports
 | - Activity Logs
 | - Notifications
@@ -212,6 +229,18 @@ Route::middleware(['auth', 'role:admin'])
             AdminNurseController::class,
             'show'
         ])->name('nurses.show');
+
+
+        /*
+        |--------------------------------------------------------------------------
+        | GAME MEDICINES (Educational Horror Mode)
+        |--------------------------------------------------------------------------
+        */
+
+        Route::resource('game-medicines', LibraryMedicineController::class)
+            ->except('show')
+            ->parameters(['game-medicines' => 'medicine'])
+            ->names('library');
 
     });
 

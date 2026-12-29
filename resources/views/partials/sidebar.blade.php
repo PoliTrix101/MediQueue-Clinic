@@ -28,6 +28,7 @@
             ['admin.registration.create', 'Registration', 'plus', 'admin.registration.*'],
             ['admin.students.index', 'Students', 'student', 'admin.students.*'],
             ['admin.nurses.index', 'Nurses', 'stethoscope', 'admin.nurses.*'],
+            ['admin.library.index', 'Game Medicines', 'book', 'admin.library.*'],
             ['admin.reports.index', 'Reports', 'chart', 'admin.reports.*'],
             ['admin.activity-logs.index', 'Activity Logs', 'clock', 'admin.activity-logs.*'],
             ['admin.notifications.index', 'Notifications', 'alert', 'admin.notifications.*'],

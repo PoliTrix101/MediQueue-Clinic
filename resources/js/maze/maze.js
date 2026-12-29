@@ -1,6 +1,7 @@
 /* The maze: which walls stand, where the rooms, lamps, furniture, books and medicine are, and the questions everybody asks about it:
    what stops you, who sees whom, and which way leads somewhere. Metres: x goes right, z goes down the map and y goes up. */
 
+import { hideChest } from './chest.js';
 import { hangDoors } from './doors.js';
 
 export const CELL = 3;
@@ -9,6 +10,15 @@ export const THIN = 0.07; // half as thick as a wall
 export const GAP = 0.6; // half as wide as a doorway
 const [OPEN, WALL, DOOR] = [0, 1, 2];
 export const WAYS = [[1, 0], [0, 1], [-1, 0], [0, -1]];
+
+/* What the house is full of: [how often, what]. A part of `wants` can say it differently, as the library does (resources/js/library/library.js). */
+const FULL = {
+    rooms: 1 / 34, // for every cell
+    lockers: true,
+    first: [0.8, ['bed', 'bed', 'bed', 'desk', 'trolley', 'shelf', 'monitor']], // in rooms
+    second: [0.4, ['stand', 'wheelchair', 'trolley', 'sink']],
+    halls: [0.27, ['bed', 'wheelchair', 'wheelchair', 'stand', 'seats', 'seats', 'trolley', 'bin', 'sink']],
+};
 
 /* The same number always makes the same maze, so a run can go on after a reload */
 export function dice(seed) {
@@ -25,6 +35,7 @@ export function dice(seed) {
 }
 
 export function makeMaze(size, seed, wants) {
+    const full = { ...FULL, ...wants.full };
     const roll = dice(seed);
     const cells = size * size;
     const right = new Uint8Array(cells).fill(WALL); // between a cell and the next one to the right
@@ -51,7 +62,7 @@ export function makeMaze(size, seed, wants) {
 
     // Rooms of the old hospital, which never touch each other
     const rooms = [];
-    for (let tries = 0; tries < 400 && rooms.length < cells / 34; tries++) {
+    for (let tries = 0; tries < 400 && rooms.length < cells * full.rooms; tries++) {
         const [w, h] = roll.of([[2, 2], [3, 2], [2, 3], [3, 3]]);
         const [x, y] = [1 + Math.floor(roll() * (size - w - 1)), 1 + Math.floor(roll() * (size - h - 1))];
         if (rooms.some((one) => x < one.x + one.w + 1 && one.x < x + w + 1 && y < one.y + one.h + 1 && one.y < y + h + 1)) continue;
@@ -251,7 +262,7 @@ export function makeMaze(size, seed, wants) {
     if (!loot.some(({ kind }) => kind === 'map')) scatter('map', 1, 0);
     // Lockers to hide in, never too far away
     const lockers = [];
-    for (const c of free) {
+    for (const c of full.lockers ? free : []) {
         const [i, j] = at(c);
         if (crowded[c] || lockers.some((one) => Math.abs(at(one.cell)[0] - i) + Math.abs(at(one.cell)[1] - j) < 4)) continue;
         const locker = furnish(c, 'locker');
@@ -261,9 +272,8 @@ export function makeMaze(size, seed, wants) {
     for (let c = 0; c < cells; c++) {
         if (c === start || c === exit) continue;
         if (room[c] >= 0) {
-            if (roll() < 0.8) furnish(c, roll.of(['bed', 'bed', 'bed', 'desk', 'trolley', 'shelf', 'monitor']));
-            if (roll() < 0.4) furnish(c, roll.of(['stand', 'wheelchair', 'trolley', 'sink']));
-        } else if (roll() < 0.27) furnish(c, roll.of(['bed', 'wheelchair', 'wheelchair', 'stand', 'seats', 'seats', 'trolley', 'bin', 'sink']));
+            for (const [often, what] of [full.first, full.second]) if (roll() < often) furnish(c, roll.of(what));
+        } else if (roll() < full.halls[0]) furnish(c, roll.of(full.halls[1]));
     }
 
     /* One spot under a hole in the ceiling, on the way to the exit, where she waits for you. It has its own dice, or old runs would get another maze. */
@@ -285,10 +295,14 @@ export function makeMaze(size, seed, wants) {
     scatter('spare', wants.spares ?? 0, 6, free.filter((c) => c !== spot)); // batteries. They and the inhalers come last, or old runs would get another maze.
     scatter('inhaler', wants.inhalers ?? 0, 6, free.filter((c) => c !== spot));
 
+    // The chest with its blocks, at the very end for the same reason. It takes a book, or a key when there are no books.
+    const chest = hideChest({ maze: { size, cells, loot, start, exit, trap, room, at, middle, spread }, roll: dice(seed + 4711), crowded, furnish, push });
+
     const [ex, ez] = middle(exit);
     const [dx, dz] = WAYS[exitWay];
     return {
-        size, seed, cells, room, rooms, walls, lamps, things, loot, lockers, trap, start, exit, ...hung, edge, at, id, inside, middle, cellAt, spread, route, sees, push, closed, taken,
+        size, seed, cells, room, rooms, walls, lamps, things, loot, lockers, trap, chest, start, exit, ...hung, edge, at, id, inside, middle, cellAt, spread, route, sees, push, closed, taken,
+        lies: () => loot.filter((one) => !one.took && !one.kept), // what you can still take. kept: it is in the chest, and that is shut.
         door: { x: ex + dx * (CELL / 2 - THIN), z: ez + dz * (CELL / 2 - THIN), way: exitWay, turn: Math.atan2(-dx, -dz) },
     };
 }
@@ -296,5 +310,5 @@ export function makeMaze(size, seed, wants) {
 /* How wide, how deep and how high the furniture is */
 export const SIZES = {
     bed: [2.05, 0.92, 0.62], cabinet: [0.5, 0.44, 0.78], stool: [0.38, 0.38, 0.56], locker: [0.82, 0.62, 1.95], desk: [1.4, 0.65, 0.76], trolley: [0.8, 0.48, 0.86], shelf: [1.1, 0.4, 1.8],
-    stand: [0.4, 0.4, 1.9], wheelchair: [0.66, 0.9, 0.9], seats: [1.6, 0.55, 0.8], bin: [0.4, 0.4, 0.6], sink: [0.6, 0.48, 0.9], monitor: [0.5, 0.5, 1.4],
+    stand: [0.4, 0.4, 1.9], wheelchair: [0.66, 0.9, 0.9], seats: [1.6, 0.55, 0.8], bin: [0.4, 0.4, 0.6], sink: [0.6, 0.48, 0.9], monitor: [0.5, 0.5, 1.4], chest: [0.98, 0.74, 0.58],
 };

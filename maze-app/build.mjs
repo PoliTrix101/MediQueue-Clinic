@@ -74,6 +74,7 @@ const page = change(run('php', join(here, 'page.php')).replaceAll('\r\n', '\n'),
     [/<title>[^<]*<\/title>/, '<title>The Nurse in the Maze</title>'],
     [/<body [^>]*>/, '<body class="is-checking is-touch" data-pack="house.pack">'],
     [/<a href="[^"]*">Leave<\/a>/, '<a href="/leave">Leave</a>'],
+    [/<a class="to-library"[^>]*>[^<]*<\/a>\s*/, ''], // that mode asks the server for its medicines
     ['Mouse speed', 'Look speed'],
     [/<dl class="keys">[\s\S]*?<\/dl>/, `<dl class="keys">${Object.entries(KEYS).map(([key, what]) => `<div><dt><kbd>${key}</kbd></dt><dd>${what}</dd></div>`).join('')}</dl>`],
     [/<script type="module">[\s\S]*?<\/script>/, `<script src="app.js"></script>

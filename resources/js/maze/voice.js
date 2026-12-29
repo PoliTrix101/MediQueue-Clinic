@@ -4,14 +4,14 @@
 import { audio, node, now, out, ready, spot } from './audio.js';
 
 /* [tones], voice, breath, [hiss: how loud, how high, how wide], milliseconds. Two lists of tones: the mouth moves from one to the other. */
-const SOUNDS = {
+export const SOUNDS = {
     IY: [[290, 2250, 3000], null, 1, 0, null, 170], IH: [[400, 1950, 2600], null, 1, 0, null, 95], EH: [[560, 1760, 2550], null, 1, 0, null, 130], AA: [[740, 1180, 2600], null, 1, 0, null, 150], AH: [[640, 1220, 2550], null, 1, 0, null, 95],
     OW: [[560, 1020, 2400], [400, 780, 2350], 1, 0, null, 210], UW: [[330, 1150, 2250], [310, 900, 2200], 1, 0, null, 190], AY: [[740, 1200, 2550], [370, 2080, 2650], 1, 0, null, 240], EY: [[500, 1850, 2550], [320, 2200, 2750], 1, 0, null, 210], AW: [[740, 1280, 2500], [420, 880, 2350], 1, 0, null, 220],
     L: [[340, 950, 2850], null, 0.75, 0, null, 95], Y: [[270, 2250, 3050], null, 0.8, 0, null, 65], M: [[260, 1050, 2200], null, 0.5, 0, null, 95, 1], N: [[260, 1500, 2600], null, 0.5, 0, null, 85, 1],
     V: [[240, 1100, 2150], null, 0.42, 0.05, [0.07, 5200, 5000], 85], Z: [[250, 1400, 2550], null, 0.3, 0, [0.3, 6400, 1500], 100], S: [[320, 1400, 2550], null, 0, 0, [0.55, 6600, 1600], 125], F: [[340, 1100, 2100], null, 0, 0.05, [0.2, 6000, 6000], 115], H: [null, null, 0, 0.55, null, 65],
     '-D': [[210, 1650, 2650], null, 0.13, 0, null, 60], D: [[300, 1700, 2650], null, 0.3, 0.1, [0.32, 3900, 2600], 20], '-T': [[300, 1650, 2650], null, 0, 0, null, 65], T: [[330, 1700, 2650], null, 0, 0.3, [0.55, 4800, 2800], 42], '-P': [[280, 850, 2150], null, 0, 0, null, 95], P: [[300, 850, 2150], null, 0, 0.75, [0.5, 900, 900], 55], '.': [null, null, 0, 0, null, 120],
 };
-const WORDS = {
+export const WORDS = { // the library adds what its ghost says (resources/js/library/noise.js)
     please: '-P P L IY Z', find: 'F AY N -D D', me: 'M IY', dont: '-D D OW N -T T', move: 'M UW V', moved: 'M UW V -D D', lets: 'L EH -T S', play: '-P P L EY', no: 'N OW', you: 'Y UW', found: 'F AW N -D D', too: '-T T UW', late: 'L EY -T T', ha: 'H AA', hi: 'H IH', he: 'H EH',
 };
 
@@ -69,7 +69,7 @@ export function wave(line, { pitch = 260, small = 1.2, rough = 0, shake = 0.02, 
 }
 
 /* What they say, and in how many voices at once: [how loud, how]. Under a child there can be something bigger, half as high. */
-const LINES = {
+export const LINES = {
     find: { line: 'please:1.5:262:290 .:0.5 find:1.25:285:262 me:2.1:270:215', voices: [[1, { pitch: 262, breathy: 0.22, shake: 0.03, speed: 0.86 }], [0.16, { pitch: 262, small: 1.05, shake: 0.03, speed: 0.86, breathy: 1.4 }]] },
     still: { line: 'dont:1.1:235 move:1.4:225:200 .:2.6 dont:1:240 .:0.8 dont:1.2:235 move:2.6:225:165', voices: [[1, { pitch: 235, small: 1.17, breathy: 0.12, speed: 0.92 }], [0.4, { pitch: 235, small: 0.95, rough: 0.5, speed: 0.92, breathy: 0.3, half: true }]] },
     play: { line: 'lets:1.3:300:320 play:2.5:350:270', voices: [[1, { pitch: 320, small: 1.18, rough: 0.12, shake: 0.03, speed: 0.88, fall: 0 }], [0.4, { pitch: 320, small: 1.0, rough: 0.7, shake: 0.05, speed: 0.88, half: true }]] },

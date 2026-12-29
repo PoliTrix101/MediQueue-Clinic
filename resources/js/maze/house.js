@@ -2,6 +2,7 @@
    The walls, the doors and the furniture stand exactly where maze.js puts them, so nothing changes for whoever walks, hides or hunts here. Only the
    look does. Walls, floors and ceilings are flat: their boards, grooves and stains are painted once when the game loads (tiles in real.js). */
 
+import { chestBody, chestLid } from './chest.js';
 import { CELL, HIGH, THIN, GAP, WAYS, SIZES, dice } from './maze.js';
 import { Shape } from './models.js';
 import { H, TILES } from './real.js';
@@ -93,6 +94,16 @@ export function houseDoor(look = 0) {
     return s;
 }
 
+/* The locked chest (chest.js), or only its lid */
+export function houseChest(lid = false) {
+    const s = new Shape();
+    const roll = dice(lid ? 33 : 31);
+    const put = (made, soft, colour) => (lo, hi, grain, lean) => { if (lean) s.at(0, lean[0], lean[1], 0, lean[2]); beam(s, lo, hi, grain, roll, { made, soft, colour: colour?.() }); s.move = null; };
+    const iron = put(H.rust, 0.002, () => [255, 255, 255]);
+    (lid ? chestLid : chestBody)({ wood: put(H.timber, 0.004, () => [255, roll() * 36, 0]), iron: (lo, hi, lean) => iron(lo, hi, 0, lean), dark: (lo, hi) => { s.look(H.wire, 0x070504); s.box(...lo, ...hi); } });
+    return s;
+}
+
 /* The way out: the front door, with two leaves and iron on them. It faces z. */
 /* The fire that comes out of the gun: a star of thin sheets, and one across. It begins at 0 and points along z. */
 export function houseShot() {
@@ -125,7 +136,8 @@ const [US, VS, FLOOR] = [[0, 0.09, 0.32, 0.9, 1.5, 2.1, 2.68, 2.91, 3], [0, 0.12
 const between = (list, a, b) => [a, ...list.filter((v) => v > a + 0.02 && v < b - 0.02), b];
 
 /* Everything that stands still in the house, in blocks, and its windows. real: the shapes from the pack. */
-export function makeHouse(maze, real) {
+/* shelf: puts something on every bookshelf. Only the library does (resources/js/library/shelves.js). */
+export function makeHouse(maze, real, { shelf } = {}) {
     const { size, room, edge, at, id, middle, taken, inside } = maze;
     const roll = dice(maze.seed + 4242);
     let solid, soft, flat, props; // what is being built now. soft: thin things that you see from both sides
@@ -305,7 +317,7 @@ export function makeHouse(maze, real) {
             }
             for (const x of [-0.034, 0.034]) { at(x, 0.98, 0.29, 0, Math.PI / 2); turned(solid, [[0.012, 0], [0.007, 0.005], [0.007, 0.012], [0.014, 0.018], [0.015, 0.026], [0.009, 0.032], [0, 0.033]], 14, [255, 255, 255], H.rust); }
         },
-        shelf(t) { prop('bookshelf', t.x, 0, t.z, t.turn, [0.79, 0.87, 0.68]); },
+        shelf(t, at) { prop('bookshelf', t.x, 0, t.z, t.turn, [0.79, 0.87, 0.68]); shelf?.({ solid, at, roll }); },
         monitor(t) { prop('nightstand', t.x, 0, t.z, t.turn, [0.96, 0.95, 0.96]); prop('television', t.x, 0.59, t.z, t.turn, [0.82, 0.82, 0.82]); },
         wheelchair(t) { prop('wheelchair', t.x, 0, t.z, t.turn, [0.81, 0.86, 0.8]); },
         seats(t, at) { for (const x of [-0.5, 0.02, 0.52]) { at(x, 0, 0); prop('chair', solid.move[3], 0, solid.move[11], t.turn + (roll() - 0.5) * 0.7, [1, 1, 1]); } },
@@ -481,7 +493,9 @@ export function makeHouse(maze, real) {
     }
 
     /* Rugs, and what lies around: plaster under the holes, letters, bottles and broken boards ------------------------------ */
+    maze.rugs = []; // for fall.js: the blood lies on top of them
     const rug = (x, z, turn, [long, wide]) => {
+        maze.rugs.push([x, z]);
         soft.at(x, 0, z, turn); soft.made = H.rug;
         const k = roll() * 9;
         skin(soft, 30, 16, (p, q) => { const [a, b] = [(p - 0.5) * long, (0.5 - q) * wide]; const fold = 0.034 * Math.exp(-(((a - 0.35 - b * 0.5) / 0.06) ** 2)) * ease(-0.2, 0.5, b) + 0.02 * Math.exp(-(((a + 0.6 + b * 0.3) / 0.05) ** 2)) * ease(0.4, -0.3, b); return [a, 0.013 + fold + 0.003 * wave(a * 4, b * 5, k) - 0.006 * ease(0.47, 0.5, Math.max(Math.abs(p - 0.5), Math.abs(q - 0.5))), b + 0.02 * wave(a * 2, b, k)]; }, (p, q) => [p * 2.3, q * 1.5]);
@@ -500,7 +514,7 @@ export function makeHouse(maze, real) {
         into(blockOf(c));
         solid.cell = soft.cell = c;
         const shut = [0, 1, 2, 3].map((way) => edge(i, j, way) !== 0);
-        const free = (x, z, r) => maze.things.every((one) => one.cell !== c || Math.hypot(one.x - x, one.z - z) > r + 0.45);
+        const free = (x, z, r) => maze.things.every((one) => one.cell !== c || Math.hypot(one.x - x, one.z - z) > r + 0.45) && !maze.loot.some((one) => one.kind === 'block' && Math.hypot(one.x - x, one.z - z) < r + 0.14);
         const spot = () => [mx + (roll() - 0.5) * 2.5, mz + (roll() - 0.5) * 2.5];
         if (room[c] < 0 && !filled.has(c) && roll() < 0.16 && shut[0] !== shut[1]) rug(mx, mz, (roll() - 0.5) * 0.2 + (shut[0] ? Math.PI / 2 : 0), [2.3, 1.05]);
         const pile = leaks.find((one) => one.c === c);

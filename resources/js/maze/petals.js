@@ -57,7 +57,7 @@ const GORE = { // what each of them is made of. fang: teeth. slime: what still h
 };
 
 /* A tooth, from its root to where it points */
-function fang(shape, at, way, long, r, colour, sides = 6) {
+export function fang(shape, at, way, long, r, colour, sides = 6) {
     const w = unit(way);
     const u = unit(cross(abs(w[1]) > 0.9 ? [1, 0, 0] : [0, 1, 0], w));
     const v = cross(w, u);

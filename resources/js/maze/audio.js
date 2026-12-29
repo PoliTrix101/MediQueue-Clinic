@@ -332,6 +332,71 @@ export function thud() { // you, on the floor
     tone(out.effects, now(), 0.35, 105, 34, 1.2);
     puff(out.effects, now(), 0.16, 'lowpass', 700, 1, 0.9);
 }
+/* Her teeth close around your head. strong: from 0 to 1.5 */
+export function chomp(strong = 1) {
+    if (!ready()) return;
+    const t = now();
+    const to = node('Gain', { gain: 1.25 * strong }, out.effects, node('Gain', { gain: 0.25 }, out.echo));
+    tone(to, t, 0.24, 150, 34, 1.7);
+    puff(to, t, 0.05, 'bandpass', 2100, 1.2, 1.7); // teeth on teeth
+    for (let i = 0; i < 14; i++) puff(to, t + 0.02 + i * between(0.008, 0.021), between(0.02, 0.05), 'bandpass', between(700, 3600), 4, between(0.7, 1.7) * strong); // bone
+    puff(to, t + 0.06, 0.32, 'bandpass', 460, 2.6, 1.5, 1500);
+    for (let i = 0; i < 3; i++) puff(to, t + 0.2 + i * between(0.04, 0.07), 0.08, 'bandpass', between(300, 800), 5, 0.8, between(900, 1700)); // wet
+}
+/* Something comes off that was a part of you */
+export function rips() {
+    if (!ready()) return;
+    const t = now();
+    const to = node('Gain', { gain: 1.3 }, out.effects, node('Gain', { gain: 0.35 }, out.echo));
+    puff(to, t, 0.42, 'bandpass', 700, 1.6, 1.6, 3300);
+    for (let i = 0; i < 16; i++) puff(to, t + i * between(0.014, 0.028), 0.03, 'bandpass', between(1200, 4200), 5, between(0.5, 1.2));
+    puff(to, t + 0.3, 0.05, 'bandpass', 1500, 1, 2.2); // your neck
+    tone(to, t + 0.3, 0.2, 210, 48, 1.3);
+    for (let i = 0; i < 4; i++) puff(to, t + 0.38 + i * 0.09, 0.12, 'bandpass', between(320, 600), 4, 0.8, between(900, 1500));
+}
+export function gulp() {
+    if (!ready()) return;
+    const t = now();
+    const to = node('BiquadFilter', { type: 'lowpass', frequency: 900 }, node('Gain', { gain: 1.4 }, out.effects));
+    tone(to, t, 0.3, 230, 62, 1.6, 'sine', 0.05);
+    puff(to, t + 0.04, 0.3, 'bandpass', 380, 4, 1.5, 150);
+    tone(to, t + 0.34, 0.5, 74, 40, 1.1, 'sine', 0.1);
+}
+/* A head on a wooden floor */
+export function rolls(strong = 1) {
+    if (!ready()) return;
+    const t = now();
+    const to = node('Gain', { gain: strong }, out.effects, node('Gain', { gain: 0.3 }, out.echo));
+    tone(to, t, 0.16, 138, 52, 1.4);
+    puff(to, t, 0.07, 'lowpass', 850, 1, 1.2);
+    puff(to, t + 0.03, 0.14, 'bandpass', 540, 3, 0.7, 1200);
+    for (let i = 0; i < 3; i++) puff(to, t + 0.07 + i * between(0.03, 0.06), 0.03, 'bandpass', between(700, 1700), 4, 0.35);
+}
+/* Your ribs: one after another, and then what held them */
+export function ribs(strong = 1) {
+    if (!ready()) return;
+    const t = now();
+    const to = node('Gain', { gain: 1.2 * strong }, out.effects, node('Gain', { gain: 0.4 }, out.echo));
+    for (let i = 0; i < 4; i++) { const at = t + i * between(0.035, 0.06); puff(to, at, 0.04, 'bandpass', between(1100, 1900), 1.3, 1.8); tone(to, at, 0.07, between(300, 420), 110, 0.9); }
+    for (let i = 0; i < 12; i++) puff(to, t + between(0, 0.3), 0.025, 'bandpass', between(1800, 4600), 5, between(0.3, 0.9));
+    puff(to, t + 0.1, 0.4, 'bandpass', 520, 2, 1.4, 1800);
+}
+/* All of you at once: your body, your head, something that breaks, and then only a tone in your ears. alive: you still hear your heart */
+export function slam(alive = true) {
+    if (!ready()) return;
+    const t = now();
+    const to = node('Gain', { gain: 1.4 }, out.effects, node('Gain', { gain: 0.45 }, out.echo));
+    tone(to, t, 0.6, 92, 22, 1.9);
+    puff(to, t, 0.2, 'lowpass', 620, 1, 1.8);
+    puff(to, t, 0.05, 'bandpass', 2300, 1.4, 1.2);
+    for (let i = 0; i < 5; i++) puff(to, t + 0.015 + i * between(0.008, 0.022), 0.025, 'bandpass', between(900, 2600), 4, between(0.7, 1.4));
+    puff(to, t + 0.04, 0.3, 'bandpass', 540, 2.2, 1, 1300); // wet
+    tone(to, t + 0.17, 0.25, 118, 40, 0.8); // your head, once more
+    puff(to, t + 0.17, 0.08, 'lowpass', 900, 1, 0.8);
+    if (!alive) return;
+    tone(out.effects, t + 0.1, 2.6, 4300, 4150, 0.035, 'sine', 0.2);
+    [0.55, 1.25, 2.2, 3.5].forEach((at, i) => { for (const [wait, k] of [[0, 1], [0.16, 0.6]]) tone(out.effects, t + at + wait, 0.2, 62, 32, (0.8 - 0.17 * i) * k); }); // your heart, slower and slower
+}
 /* Teeth in your neck: skin, something that breaks, and how she drinks */
 export function bite() {
     if (!ready()) return;
@@ -353,6 +418,12 @@ export function take(kind) {
     if (kind === 'key') { for (let i = 0; i < 6; i++) { puff(out.effects, t + i * between(0.04, 0.07), 0.05, 'bandpass', between(3800, 6200), 11, 0.6); tone(out.effects, t + i * 0.055, 0.12, between(2400, 3900), 2300, 0.05); } return; }
     if (kind === 'book' || kind === 'map') for (let i = 0; i < 5; i++) puff(out.effects, t + i * 0.07, 0.09, 'bandpass', between(2400, 4600), 1.3, 0.22); // paper
     if (kind === 'map') return;
+    if (kind === 'block') { // wood on wood, and two notes of a music box
+        for (const [w, f] of [[0, 620], [0.09, 540]]) { tone(out.effects, t + w, 0.06, f, f * 0.8, 0.5); puff(out.effects, t + w, 0.03, 'bandpass', 1800, 4, 0.7); }
+        const to = node('Gain', { gain: 0.5 }, out.effects, out.echo);
+        for (const [w, f] of [[0.24, 1318], [0.46, 1245]]) { tone(to, t + w, 1.5, f, f * 0.998, 0.16); tone(to, t + w, 0.5, f * 3.01, f * 3, 0.05); }
+        return;
+    }
     if (kind === 'spare') { for (const w of [0, 0.07, 0.19]) { tone(out.effects, t + w, 0.07, between(900, 1300), 700, 0.35); puff(out.effects, t + w, 0.03, 'bandpass', 3400, 5, 0.6); } return; }
     if (kind === 'inhaler') { puff(out.effects, t + 0.02, 0.05, 'bandpass', 2100, 4, 0.5); tone(out.effects, t + 0.02, 0.06, 700, 320, 0.3); return; }
     if (kind === 'breath') { // a press, the cloud, and one deep breath in and out
@@ -413,6 +484,21 @@ export function tape(what, long = 4) {
         buzz(t, 0.24, 1.2); clunk(t + 0.3, 0.8);
         deck = null;
     }
+}
+/* The tape goes back, fast: the voices on it chirp, and the motor whines */
+export function winds(long) {
+    if (!ready()) return;
+    const t = now();
+    tone(taped(), t, long, 170, 640, 0.3, 'sawtooth', 0.2);
+    puff(taped(), t, long, 'bandpass', 5200, 0.8, 0.45);
+    for (let at = 0.05; at < long; at += between(0.03, 0.075)) tone(taped(), t + at, 0.045, between(800, 2400), between(1300, 3800), 0.17, 'triangle', 0.004);
+}
+/* Somebody drags you over a wooden floor */
+export function drags(long) {
+    if (!ready()) return;
+    const t = now();
+    const to = node('Gain', { gain: 0.9 }, out.effects, node('Gain', { gain: 0.3 }, out.echo));
+    for (let at = 0; at < long; at += between(0.2, 0.3)) { puff(to, t + at, 0.34, 'bandpass', between(420, 700), 1.1, 1.3, 260); puff(to, t + at, 0.2, 'lowpass', 300, 1, 0.9); if (Math.random() < 0.5) tone(to, t + at + 0.05, 0.12, between(95, 130), 48, 0.9); } // your clothes, and the boards
 }
 /* One plate of the face cracks out of its place. steel: it is the doll. */
 export function plate(steel, gain = 1) {
@@ -503,6 +589,7 @@ export function hinge(at, how, behind) {
     if (how === 'thud') { blow(t, 0.85); click(t + 0.03, 1700, 0.5); }
     if (how === 'locked') for (let i = 0; i < 5; i++) { click(t + i * between(0.07, 0.1), between(1100, 2300), 0.8); if (i % 2) blow(t + i * 0.09, 0.3); }
     if (how === 'unlock') { click(t, 3200, 0.5); click(t + 0.12, 2700, 0.6); blow(t + 0.24, 0.4); for (let i = 0; i < 14; i++) click(t + 0.35 + i * between(0.02, 0.045), between(2600, 5200), 0.35 * (1 - i / 18)); } // the chain falls
+    if (how === 'lid') { for (let i = 0; i < 5; i++) click(t + i * 0.11, 2400 + i * 260, 0.7); blow(t + 0.6, 0.5); creak(t + 0.66, 84, 150, 1.05, 0.8); } // five wheels turn, and then the lid
     if (how === 'knocks') { for (const w of [0, 0.19, 0.33]) blow(t + w * between(0.9, 1.15), between(0.7, 1.1)); for (let i = 0; i < 8; i++) puff(s.in, t + 0.1 + i * 0.05, 0.05, 'bandpass', between(2600, 4800), 7, 0.35); } // and her nails
     if (how === 'bursts') { blow(t, 1.6); puff(s.in, t, 0.4, 'bandpass', 1500, 0.8, 0.9, 500); blow(t + 0.16, 0.9); creak(t + 0.05, 240, 130, 0.5, 0.6); }
     s.end(5);

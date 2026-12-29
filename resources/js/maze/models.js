@@ -1,11 +1,12 @@
 /* Everything you see in the maze except the nurse, made from boxes, tubes and balls. The light of the lamps is counted here once for every
    corner of every shape, with the walls in between. The shader only makes each lamp brighter or darker. */
 
+import { BLOCK, chestBody, chestLid, CODE, draws } from './chest.js';
 import { CELL, HIGH, THIN, GAP, WAYS, SIZES, dice } from './maze.js';
 
 /* What a surface is made of. The shader (engine.js) paints it. */
 export const M = { wall: 0, floor: 1, ceiling: 2, metal: 3, cloth: 4, lamp: 5, decal: 6, wood: 7, glow: 8, face: 10, skin: 11, dress: 12, hair: 13, eye: 14, teeth: 15, book: 16, cap: 17, mouth: 18,
-    child: 20, gown: 21, stripes: 22, china: 23, black: 24, plush: 25, spark: 26, dead: 27, rubber: 28, rot: 29, wax: 30, human: 31, enamel: 32, meat: 33, steel: 34 }; // from 20: the three children
+    child: 20, gown: 21, stripes: 22, china: 23, black: 24, plush: 25, spark: 26, dead: 27, rubber: 28, rot: 29, wax: 30, human: 31, enamel: 32, meat: 33, steel: 34, pool: 35, wool: 36 }; // from 20: the three children. The last two: you, on the floor (fall.js)
 export const STRIDE = 32;
 
 export class Shape {
@@ -217,7 +218,7 @@ export function buildMaze(maze, real = false) {
     for (const thing of maze.things) {
         const { solid } = partOf(thing.cell);
         solid.cell = thing.cell;
-        FURNITURE[thing.kind](solid, thing, (x, y, z, turn = 0, lean = 0, tip = 0) => {
+        FURNITURE[thing.kind]?.(solid, thing, (x, y, z, turn = 0, lean = 0, tip = 0) => {
             const [c, s] = [Math.cos(thing.turn), Math.sin(thing.turn)];
             return solid.at(thing.x + x * c + z * s, y, thing.z - x * s + z * c, thing.turn + turn, lean, tip);
         }, dice(Math.floor(thing.some * 1e9)));
@@ -426,7 +427,40 @@ function pistol(s) {
 const dart = (s) => s.look(M.cloth, 0xd8d2c0).tube([0, 0, -0.012], [0, 0, 0.03], 0.0068, 0.0068, 9).look(M.glow, 0x2f8a4c).tube([0, 0, -0.004], [0, 0, 0.02], 0.0071, 0.0071, 9)
     .look(M.metal, 0xc9cdcf).tube([0, 0, 0.03], [0, 0, 0.038], 0.0068, 0.0015, 9).tube([0, 0, 0.036], [0, 0, 0.062], 0.0012, 0.0006, 5).look(M.glow, 0xb3122c).tube([0, 0, -0.045], [0, 0, -0.01], 0.013, 0.003, 9);
 
+/* The chest and its lid (chest.js), of old boards and rusty iron */
+function chest(make) {
+    const s = new Shape();
+    let tone = 0;
+    const box = (lo, hi, lean) => { if (lean) s.at(0, lean[0], lean[1], 0, lean[2]); s.box(...lo, ...hi); s.move = null; };
+    make({
+        wood: (lo, hi, _, lean) => { s.look(M.wood, [0x4a3020, 0x3f291b, 0x553824][tone++ % 3]); box(lo, hi, lean); },
+        iron: (lo, hi, lean) => { s.look(M.metal, 0x55504a); box(lo, hi, lean); },
+        dark: (lo, hi) => { s.look(M.black, 0x050403); box(lo, hi); },
+    });
+    return s;
+}
+/* A toy block of a child, with the same sign on all sides, so that you can read it from everywhere */
+const FACES = [[[1, 0, 0], [0, 1, 0], [0, 0, 1]], [[-1, 0, 0], [0, 1, 0], [0, 0, -1]], [[0, 0, -1], [0, 1, 0], [1, 0, 0]], [[0, 0, 1], [0, 1, 0], [-1, 0, 0]], [[1, 0, 0], [0, 0, -1], [0, 1, 0]]];
+function block(sign) {
+    const s = new Shape();
+    const half = BLOCK / 2;
+    s.look(M.wood, 0x4a2f18).box(-half, 0, -half, half, BLOCK, half);
+    for (const [r, u, n] of FACES) {
+        const middle = n.map((v, i) => v * (half + 0.0012) + (i === 1 ? half : 0));
+        s.look(M.cloth, 0x6b1a12); // a painted frame
+        for (const [a, b, k] of [[r, u, 1], [r, u, -1], [u, r, 1], [u, r, -1]]) s.sheet(middle.map((v, i) => v - b[i] * half + a[i] * (k > 0 ? half - 0.014 : -half)), b.map((v) => v * BLOCK), a.map((v) => v * 0.014), n);
+        s.look(M.glow, 0xf0a030);
+        draws(sign, s.sheet.bind(s), middle.map((v, i) => v + n[i] * 0.0012), r, u, n, 0.098);
+    }
+    return s;
+}
+/* One sign that lights up on the lock */
+function sign(one) { const s = new Shape(); s.look(M.glow, 0xf0a030); draws(one, s.sheet.bind(s), [0, 0, 0], [1, 0, 0], [0, 1, 0], [0, 0, 1], 0.056, 0.19); return s; }
+
 export const ITEMS = {
+    chest: () => chest(chestBody),
+    chestLid: () => chest(chestLid),
+    ...Object.fromEntries([...new Set(CODE)].flatMap((one) => [[`block${one}`, () => block(one)], [`sign${one}`, () => sign(one)]])),
     gun() { // it lies on its side, and the darts lie next to it
         const s = new Shape();
         pistol(s.at(-0.09, 0.02, -0.05, Math.PI / 2, 0, Math.PI / 2));

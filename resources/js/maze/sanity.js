@@ -11,7 +11,7 @@ export function makeMind({ maze, you, fake, eyes, say, name }) {
     let next = 14;
     let watching = []; // pairs of eyes in the dark
     let time = 0;
-    const WORDS = [`${name}…`, 'SHE IS BEHIND YOU', 'you never left the waiting room', `it is your turn, ${name}`, 'DO NOT BLINK', 'that was not your footstep', 'TURN AROUND', 'she remembers your name', 'the pills are not helping', 'LIE DOWN'];
+    const WORDS = [`${name}…`, 'SHE IS BEHIND YOU', 'you never left the waiting room', `she is looking for you, ${name}`, 'DO NOT BLINK', 'that was not your footstep', 'TURN AROUND', 'she remembers your name', 'the pills are not helping', 'LIE DOWN'];
 
     /* A spot so far away, in this direction from where you look, that you can see from here */
     function open(low, high, from, to) {

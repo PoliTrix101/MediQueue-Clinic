@@ -1,0 +1,20 @@
+/* The message of the real clinic over the horror games (resources/views/partials/clinic-turn.blade.php): the colours and the letters of mediqueue.css */
+.turn { width: min(480px, calc(100vw - 32px)); max-height: calc(100dvh - 32px); padding: 0; overflow: auto; border: 0; border-radius: 16px; background: #fff; color: #172033; font: 16px/1.5 "Segoe UI Variable Text", "Segoe UI", system-ui, -apple-system, Roboto, "Helvetica Neue", Arial, sans-serif; text-align: left; text-shadow: none; box-shadow: 0 24px 80px rgb(0 0 0 / 60%); color-scheme: light; }
+.turn::backdrop { background: rgb(13 27 76 / 82%); }
+.turn-main { display: grid; gap: 12px; padding: 24px 28px 26px; background: #2563eb; color: #fff; }
+.turn-from { display: flex; align-items: center; gap: 12px; font-size: 14px; }
+.turn-from img { padding: 4px; border-radius: 10px; background: #fff; }
+.turn-from strong { display: block; font-size: 17px; line-height: 1.2; }
+.turn h2 { margin-top: 6px; font-size: clamp(30px, 8vw, 40px); font-weight: 700; line-height: 1.1; letter-spacing: -.02em; text-wrap: balance; }
+.turn h2:focus { outline: 0; } /* it only has the focus so that a key that you still press does not answer */
+.turn-text { font-size: 18px; }
+.turn-number { display: flex; align-items: baseline; gap: 10px; padding-top: 12px; border-top: 2px dashed rgb(255 255 255 / 55%); }
+.turn-number strong { font-size: 34px; line-height: 1; font-variant-numeric: tabular-nums; }
+.turn-real { font-size: 15px; }
+.turn-acts { display: flex; flex-wrap: wrap; gap: 10px; padding: 18px 28px 22px; }
+.turn-acts > * { flex: 1 1 180px; display: grid; place-items: center; min-height: 48px; padding: 10px 18px; border: 1px solid #c5ccd8; border-radius: 8px; background: #fff; color: #172033; font-size: 16px; font-weight: 600; text-align: center; text-decoration: none; }
+.turn-acts > :hover { background: #f7f8fa; }
+.turn-acts a { border-color: #2563eb; background: #2563eb; color: #fff; }
+.turn-acts a:hover { background: #1d4ed8; }
+.turn-acts :focus-visible { outline: 3px solid #1d4ed8; outline-offset: 3px; }
+@media (max-height: 460px) { .turn-main { gap: 7px; padding: 14px 22px; } .turn h2 { margin: 0; font-size: 26px; } .turn-from img { width: 30px; height: 30px; } .turn-number { padding-top: 7px; } .turn-acts { padding: 12px 22px; } }

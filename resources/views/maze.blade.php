@@ -96,7 +96,7 @@
 
     <div class="hud" aria-hidden="true">
         <div class="hud-top"><p class="hud-books"><span>Books collected</span> <b>0 / 0</b></p><p class="hud-mode"></p></div>
-        <p class="hud-goal"></p>
+        <div class="hud-left"><p class="hud-goal"></p><p class="hud-code" hidden></p></div>
         <div class="hud-task" hidden><span></span><i><b></b></i></div>
         <canvas class="near" width="224" height="224"></canvas>
         <div class="hud-bars">
@@ -133,11 +133,12 @@
         <nav>
             <button type="button" data-do="continue" hidden>Continue</button>
             <button type="button" data-do="modes">New game</button>
+            <a class="to-library" href="{{ route('library') }}">Educational Horror Mode</a>
             <button type="button" data-do="options">Options</button>
             <button type="button" data-do="controls">Controls</button>
             <a href="{{ route($user->dashboardRoute()) }}">Leave</a>
         </nav>
-        <p class="page-note">Flickering lights, loud sounds and jumpscares. Wear headphones. You can turn the flashing down in Options.</p>
+        <p class="page-note">Flickering lights, loud sounds, jumpscares and a lot of blood. Wear headphones. You can turn the flashing down in Options.</p>
     </section>
 
     <section class="page" data-page="modes" aria-labelledby="modesTitle" hidden>
@@ -200,6 +201,7 @@
     </section>
 
     <p class="loading" role="status">The doors are closing…</p>
+    @include('partials.clinic-turn')
     <script type="module">
         const body = document.body;
         const lose = (text) => { const card = document.querySelector('.card'); card.dataset.state = 'refused'; card.querySelector('.card-state span').textContent = text; };

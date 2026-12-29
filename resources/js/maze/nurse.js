@@ -5,6 +5,7 @@
 
 import { Shape, M, STRIDE } from './models.js';
 import { HEAD } from './engine.js';
+import { bendMaw, makeMaw } from './maw.js';
 import { CELL, HIGH, THIN } from './maze.js';
 
 const [min, max, abs, hypot] = [Math.min, Math.max, Math.abs, Math.hypot];
@@ -281,15 +282,19 @@ export class Nurse {
         this.engine = engine;
         this.shape = shape;
         this.bones = new Float32Array(17 * 16);
+        if (shape.outline && engine.real.child) { // what is behind her face, once for all of her bodies
+            shape.maw ??= engine.real.child.dress(makeMaw(shape.outline), 'girl');
+            this.halves = new Float32Array(17 * 16);
+        }
         this.limbs = [0, 1, 2, 3].map(() => ({ spot: [0, 0, 0], from: [0, 0, 0], to: [0, 0, 0], step: 1 }));
-        Object.assign(this, { x: 0, z: 0, turn: 0, speed: 0, rear: 0, jaw: 0.2, wide: 0.2, gone: 1, light: 0, roll: 0, rollTo: 0, twist: 0, twistTo: 0, look: [0, 1, 0], face: [0, 0, 1], life: Math.random() * 99, next: 0, reach: 0, spread: 0, lift: 0, cling: 0, climb: 0, hang: 0, fly: 0, low: 0, limp: 0 }); // cling: where she wants to be. 0 the floor, 1 the wall to her left, -1 the one to her right, 2 the ceiling. climb: how far she is.
-        // spread: her arms go around you and not at you. fly: metres in the air. low: 1 when she is about to leap. limp: 1 when a dart put her down.
+        Object.assign(this, { x: 0, z: 0, turn: 0, speed: 0, rear: 0, jaw: 0.2, wide: 0.2, gone: 1, light: 0, roll: 0, rollTo: 0, twist: 0, twistTo: 0, look: [0, 1, 0], face: [0, 0, 1], life: Math.random() * 99, next: 0, reach: 0, spread: 0, lift: 0, cling: 0, climb: 0, hang: 0, fly: 0, low: 0, limp: 0, split: 0 }); // cling: where she wants to be. 0 the floor, 1 the wall to her left, -1 the one to her right, 2 the ceiling. climb: how far she is.
+        // spread: her arms go around you and not at you. fly: metres in the air. split: 1 when her face is open. low: 1 when she is about to leap. limp: 1 when a dart put her down.
         this.makeHair();
     }
 
     /* She is somewhere else at once */
     put(x, z, turn = this.turn) {
-        Object.assign(this, { x, z, turn, speed: 0, fresh: true, climb: this.cling, fly: 0 });
+        Object.assign(this, { x, z, turn, speed: 0, fresh: true, climb: this.cling, fly: 0, split: 0 });
     }
 
     /* Turns what was worked out on the floor to the wall or to the ceiling: [three axes, and a spot] */
@@ -421,6 +426,16 @@ export class Nurse {
         this.fresh = false;
     }
 
+    /* What engine.js draws of her. While her face is open, her own mouth is shut. */
+    drawn(light) {
+        if (this.gone > 0.98) return [];
+        const gone = this.gone < 0.03 ? 0 : this.gone;
+        const split = this.halves ? max(this.split, 0) : 0;
+        const all = [{ shape: this.shape, bones: this.bones, jaw: this.wide * (1 - 0.92 * min(split * 1.4, 1)), split, hair: this.hair, light, gone }];
+        if (split > 0.02) all.push({ shape: this.shape.maw, bones: bendMaw(this.halves, this.bones, split, this.life), jaw: 0, light, gone });
+        return all;
+    }
+
     /* Two bones from a root to a goal, bent towards pole */
     limb(k, root, goal, one, two, pole, front) {
         const way = add(goal, root, -1);
@@ -484,6 +499,7 @@ export class Nurse {
         const { roots } = this.shape;
         const { fine } = this;
         const points = (KNOTS - 1) * fine + 1;
+        const free = 0.07 + 0.1 * this.split; // so far to the left and to the right there is no hair over her face
         for (let i = 0; i < this.roots.length; i++) {
             const { at, long, wide, across } = this.roots[i];
             for (let j = 0; j < KNOTS; j++) {
@@ -498,7 +514,7 @@ export class Nurse {
                 const [lx, ly, lz] = [64, 68, 72].map((c) => dx * m[c] + dy * m[c + 1] + dz * m[c + 2]); // seen from her head
                 const in_ = hypot(lx / wide_, ly / high_, (lz + back_) / deep_);
                 if (in_ < 1) { const out_ = 1 / max(in_, 0.2) - 1; for (const q of [p, o]) { q[k] += dx * out_; q[k + 1] += dy * out_; q[k + 2] += dz * out_; } }
-                if (!across && lz > 0 && ly > -0.26 && ly < 0.08 && abs(lx) < 0.07) { const out_ = ((lx < 0 ? -0.07 : 0.07) - lx) * 0.5; for (let r = 0; r < 3; r++) { p[k + r] += m[64 + r] * out_; o[k + r] += m[64 + r] * out_; } } // you must see her face
+                if ((!across || this.split > 0.1) && lz > 0 && ly > -0.26 && ly < 0.08 && abs(lx) < free) { const out_ = ((lx < 0 ? -free : free) - lx) * 0.5; for (let r = 0; r < 3; r++) { p[k + r] += m[64 + r] * out_; o[k + r] += m[64 + r] * out_; } } // you must see her face
                 [dx, dy, dz] = [p[k] - p[k - 3], p[k + 1] - p[k - 2], p[k + 2] - p[k - 1]];
                 const far = hypot(dx, dy, dz) || 1;
                 p[k] = p[k - 3] + (dx / far) * long; p[k + 1] = max(p[k - 2] + (dy / far) * long, 0.012); p[k + 2] = p[k - 1] + (dz / far) * long;

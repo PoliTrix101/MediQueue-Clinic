@@ -2,18 +2,25 @@
 
 The horror game behind the front door of the school. People get there from the login page: look inside the clinic, walk around, cross the lawn and press the door (`enterSchool` in `public/js/pov.js`). The address is `/maze`.
 
+The menu also links to a second game in the same house, Educational Horror Mode (`resources/js/library`). It uses these files too, so look there as well when you change them.
+
 Nobody plays without an account. Guests only get the login, and these scripts are not in `public/`: `MazeController` sends them, all in one answer, to people who are logged in.
 
 | File | What it does |
 |---|---|
 | `main.js` | Starts everything, one run of the game, saving, winning and losing |
 | `maze.js` | Makes a new maze for every run: corridors, rooms, lamps, lockers, and where the things lie |
+| `chest.js` | The locked chest and the toy blocks with its code: where they lie, what is said about them, and how they are built. The library uses it too |
 | `doors.js` | The doors: which are open, shut or locked, where the keys may lie, and how a door swings |
 | `models.js` | The shapes of the walls, the furniture and the things you can take |
 | `engine.js` | Draws it all with WebGL 2, without a library |
 | `real.js` | Real materials and real light: photos of surfaces, the tiles for walls, floors and ceilings (`BAKE`), and the shadows of the flashlight, a bulb and the moon |
 | `house.js` | The old house that the whole maze is in: walls, floors, windows, doors and beams, and what every piece of furniture becomes |
-| `flesh.js` | How the nurse looks: her skin, eyes, teeth, uniform and hair |
+| `flesh.js` | How the nurse looks: her skin, eyes, teeth, uniform and hair, and the cut through her face |
+| `maw.js` | What is behind her face when it splits from her hair to her chin: the throat and the teeth on both halves |
+| `fall.js` | Your death. There are four, and they take turns: your head is bitten off, or eaten, you are stabbed, or your ribs are opened. The doll always uses her knife |
+| `corpse.js` | The shapes for it: your body on its face and on its back, the mouth around you, and the arms of the nurse and of the doll |
+| `back.js` | After every jumpscare you wake up at the start. Everybody has their own way to bring you there (`PLAYS`). The library uses it too |
 | `child.js` | How the three children look: skin, porcelain, eyes, clothes and hair, and the inside of their faces |
 | `nurse.js` | How she crawls, and how her hair moves. Also her old body, for when the pack cannot be loaded |
 | `ghost.js` | What she wants. **The difficulties are the table `MODES` here** |
@@ -28,24 +35,50 @@ Nobody plays without an account. Guests only get the login, and these scripts ar
 | `player.js` | Keys, mouse, touch, walking and the flashlight |
 | `audio.js` | All sounds and the music. There are no recordings |
 | `ui.js` | The card with your account, menus, bars and the map |
+| `turn.js` | The message of the real clinic: it is your turn, or it is time to go. The library uses it too |
 
 The number of books of a difficulty stands in `MODES` and in the menu in `resources/views/maze.blade.php`. Change both.
 
+## The message of the clinic
+
+Many people play while they wait for the nurse. Both games ask the server every 20 seconds (`turn.js`, `/clinic/turn`), and it answers with one of two messages, or with none. `ClinicTurnController` decides, with the same rules as the dashboard:
+
+- **It is your turn**: the nurse has opened the visit.
+- **Time to go to the clinic**: 30 minutes before the booked time for who is next, and 10 minutes before it for the others (`NEXT` and `SOON`). Not when the visit was missed, and not when every nurse of the day is out.
+
+The game pauses under it. While something runs that cannot be paused (a jumpscare, a question of a ghost, or loading) the message waits until that is over. Its buttons do nothing in the first second, because who plays presses keys all the time. A message that you closed does not come back in the same tab. After an hour without a key or a touch nobody asks any more, so that a shared computer still logs out by itself.
+
+It looks like MediQueue and not like the game (`resources/views/partials/clinic-turn.blade.php`, `public/css/turn.css`). **No scare may say that it is somebody's turn**: a student who really waits would believe it, and after that nobody would believe the real message. The Android app has no account, so it does not have this.
+
 The map lies in the maze like the books do, once in every run, between a fifth and half of the way to the exit. Without it, M shows nothing.
+
+One of the books is in a locked chest (`chest.js`). Its code is `CODE`: BIT3B. Five toy blocks with these signs lie on the floor all over the maze, and each one goes to its own place in the code by itself, at the top left of the screen and on the lock. With all five the chest opens. In No Ghost, where there are no books, it holds one of the keys. The chest and the blocks never lie behind a locked door. The map marks the chest as soon as you have seen it or have the whole code, and the missing blocks when only the book in the chest is left. The blocks are at the end of `maze.loot`, before the gun: a run that was kept before there was a chest goes on with an open one (`before` in `build`). `maze.lies()` is everything that you can still take, without what is in the shut chest. `node --test tests/js/chest.test.mjs` checks many mazes.
 
 E opens and closes a door. A shut one stops you and her, and nobody sees through it. She opens it, but that takes her a moment. Some rooms are locked (`locks` in `MODES` says how many). A key opens one room, whichever you like, and is then used up. There are as many keys as locked rooms, no key lies behind a lock, and the exit, the map and the start never do either. The map shows the locks in red.
 
 She crawls on the floor, the walls and the ceiling (`cling` in `ghost.js` chooses, `surface` in `nurse.js` turns her body). She has to come down for doorways and to catch you.
 
-Every maze has one hole in the ceiling (`trap` in `maze.js`), on the way to the exit, with blood around it. She falls out of it once in every run. It costs sanity, not health. In No Ghost nothing happens there.
+Every maze has one hole in the ceiling (`trap` in `maze.js`), on the way to the exit, with blood around it. She falls out of it once in every run. It costs sanity, not health, and you are back at the start. In No Ghost nothing happens there.
 
-When she catches you (`hit` in `main.js`, played by `scare.js`): she screams, stabs you twice, bites your neck, and then flees at once (`flee` in `ghost.js`) until she is out of sight. You cannot lose more health while she holds you. If it kills you, you fall and see her go. The times of the blows are `STABS` and `BITE`.
+When she catches you (`hit` in `main.js`, played by `scare.js`): she screams, stabs you twice, bites your neck, and then drags you back to the start. After that she is away for at least 8 seconds (`off` in `ghost.js`, it goes faster the more books you have). In the last chase she hunts you again as soon as she is back. You cannot lose more health while she holds you. Her face splits lengthwise while she screams (`splitAt` in `maw.js`, `split` in `nurse.js`: 0 is shut, 1 is open). The times of the blows are `STABS` and `BITE`.
+
+Every jumpscare that you live through ends at the start (`takenBack` in `main.js`, `back.js`). Your books, your things, your map and the open doors stay as they are: only your place changes. Who closes the page in the middle of it is at the start too (`keep`). Each of them has its own way:
+- **The nurse** drags you over the floor, with her face to you, in the direction with the most room.
+- **The hole in the ceiling:** she pulls you up into it, and you fall out of the ceiling at the start.
+- **The face on your left:** everything turns around you, faster and faster.
+- **The lost girl** winds the tape back. You fly backwards along the way that you really came (`back.walked` keeps it, without the circles), or along the shortest one after a reload.
+- **The smiling boy:** you blink, and are nearer to the start every time. He stands there and comes closer (`STANDS`).
+- **The broken doll** throws you away, head over heels.
+
+With "less flashing" nothing turns and there is no snow. `node --test tests/js/back.test.mjs` plays all of them in many mazes.
+
+Without health you die (`fall.js`), whoever got you. Every death is a list of scenes in `PLAYS`, with how long each one takes. Her arms end 1.2 metres behind her hands, so let them come from a side where that end is out of the picture. It looks for a direction with enough room on the floor. Without `house.pack` there is no body and no pool, and the game is over right after you hit the floor.
 
 After the last book a tranq gun lies on a cabinet or a stool about six cells away, and the map marks it. Who has no map yet gets one with that book. It has two darts (`DARTS` in `gun.js`). R loads them, and only then can you shoot, with a click or with Space. The bar shows what is loaded and what is not: `2 / 0`. A dart puts her down for three seconds (`STUN`), also in the air.
 
 In that last hunt she can also leap at you (`LEAP` in `ghost.js`). She crouches and screams for 0.6 seconds, flies up to 11 metres at 10.5 metres a second, and then needs 5 seconds before the next one. She only leaps when she sees you and nothing is in between, so a corner, a locker or a shut door helps. On Easy she lands behind somebody who runs away, on Nightmare she does not.
 
-When less than 45 sanity is left, your head sometimes turns to the left by itself, and her face is right there (`LEFT` in `scare.js`). It is a hallucination, so it takes no health. The first one comes after 3 to 9 seconds, the next ones after about 20 to 60. It never comes while she hunts you or is near, in a locker, or where a wall is too close.
+When less than 45 sanity is left, your head sometimes turns to the left by itself, and her face is right there (`LEFT` in `scare.js`). It is a hallucination, so it takes no health. The first one comes after 3 to 9 seconds, the next ones after 75 to 130 (`again`): it costs you your place now, so it must not come too often. It never comes while she hunts you or is near, in a locker, or where a wall is too close.
 
 The flashlight runs on batteries, for about four and a half minutes, and does not charge itself. New ones lie in the maze (`spares` in `MODES`), and 3 puts them in. Who has the map also sees a small round one at the top right (`drawNear` in `ui.js`). It only shows what is near. The exit and the tranq gun are dots at its edge while they are far away.
 
@@ -54,7 +87,7 @@ Three children come too, one at a time (`visit.js`). Seconds between two visits:
 - **The smiling boy** says "Don't move". He stands in front of you, behind you, or to your left or right, by chance (`beside`), and you hear where. When he has said it, do not take a step for 3 (6) seconds. You may look around. Then his balloon bursts, and he is gone.
 - **The broken doll** shouts "LET'S PLAY!!", laughs and runs after you with a knife for 5 (8) seconds. She is a little faster than the nurse (`hunt`), up to 3.97 metres a second, and you run 4.1: who runs at once gets away. She cannot open doors.
 
-Who fails sees one of them very close, like on an old video tape (`tape` and `snow` in `engine.js`, `tape` in `ui.js` and `audio.js`). It twitches (`twitches` in `kids.js`), its face cracks into eight plates, and they fly open like a flower (`petals.js`). In the middle is a worse face (`INSIDE` in `kids.js`). You only see that when they get you. The timing is in `shifts` in `scare.js`. While the tape runs, the picture has only 500 lines: that is how a video looks, and it leaves the time to draw a face this close. It costs 60% of what the nurse takes. In the last chase all three come together, again and again, and only run after you. Then they also break through shut doors. There is no "don't move" there: nobody could stand still then, because the nurse is there too. A dart puts a child down for three seconds, and then it is gone.
+Who fails sees one of them very close, like on an old video tape (`tape` and `snow` in `engine.js`, `tape` in `ui.js` and `audio.js`). It twitches (`twitches` in `kids.js`), its face cracks into eight plates, and they fly open like a flower (`petals.js`). In the middle is a worse face (`INSIDE` in `kids.js`). You only see that when they get you. The timing is in `shifts` in `scare.js`, and `COMES` there gives each of them its own way to your face: the girl climbs up on you, the boy pulls you down to where he is, and the doll jumps from one side to the other and stabs three times. While the tape runs, the picture has only 500 lines: that is how a video looks, and it leaves the time to draw a face this close. It costs 60% of what the nurse takes. In the last chase all three come together, again and again, and only run after you. Then they also break through shut doors. There is no "don't move" there: nobody could stand still then, because the nurse is there too. A dart puts a child down for three seconds, and then it is gone.
 
 An inhaler (`inhalers` in `MODES`) gives back 35 of 100 stamina at once. The key is 4.
 

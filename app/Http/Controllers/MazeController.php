@@ -2,9 +2,9 @@
 
 namespace App\Http\Controllers;
 
+use App\Http\Controllers\Concerns\SendsGameScripts;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\File;
 use Symfony\Component\HttpFoundation\BinaryFileResponse;
 
 /**
@@ -13,6 +13,8 @@ use Symfony\Component\HttpFoundation\BinaryFileResponse;
  */
 class MazeController extends Controller
 {
+    use SendsGameScripts;
+
     private const ROLES = ['admin' => 'Administrator', 'nurse' => 'Nurse', 'staff' => 'Staff', 'user' => 'Student'];
 
     public function show(Request $request)
@@ -34,16 +36,9 @@ class MazeController extends Controller
         ])->header('Cache-Control', 'no-store, private');
     }
 
-    /** All scripts of the game in one answer. One by one they would take ten times as long to get here. */
     public function game(Request $request): JsonResponse
     {
-        $files = collect(File::files(resource_path('js/maze')))->filter(fn ($file) => $file->getExtension() === 'js');
-        $response = response()->json($files->mapWithKeys(fn ($file) => [$file->getFilenameWithoutExtension() => $file->getContents()]));
-        $response->setEtag(md5($response->getContent()));
-        $response->headers->set('Cache-Control', 'private, no-cache'); // the browser asks every time, but only gets it again after a change
-        $response->isNotModified($request);
-
-        return $response;
+        return $this->scripts($request, 'maze');
     }
 
     /** The pictures and shapes of the house, in one file (resources/maze/README.md says where they come from). Only for accounts, like the game. */
