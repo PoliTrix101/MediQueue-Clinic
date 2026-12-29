@@ -116,6 +116,19 @@ class LoginPageTest extends TestCase
         $this->assertEqualsCanonicalizing(array_unique($books[1]), array_unique($pages[1]));
     }
 
+    public function test_a_sign_invites_to_the_horror_game_and_warns_about_it(): void
+    {
+        $this->get(route('login'))->assertOk()
+            ->assertSee('js/sign.js?v=', false)
+            ->assertSee('data-maze="' . route('maze') . '"', false)
+            ->assertSee('Enter at your own risk.', false); // for screen readers, because the words on the sign are a picture
+
+        $sign = file_get_contents(public_path('js/sign.js'));
+        foreach (['Bored waiting in the queue?', 'HORROR GAME', 'EDUCATIONAL HORROR GAME', 'WARNING', 'ENTER AT YOUR OWN RISK!', 'nightmares', 'do not play this game.'] as $words) {
+            $this->assertStringContainsString($words, $sign);
+        }
+    }
+
     public function test_every_place_inside_the_clinic_has_its_pictures(): void
     {
         preg_match_all('/data-place="(\w+)"/', $this->get(route('login'))->getContent(), $buttons);

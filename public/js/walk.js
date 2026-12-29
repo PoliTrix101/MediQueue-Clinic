@@ -665,12 +665,13 @@ function cards(points, box, leaves) {
     return out;
 }
 
-/* wall: what hangs on the walls, framed: how the photo looks, and wind: all three from pov.js */
-export async function load(gl, get, small, wall, framed, wind, paper, { cut, free, furnish }) {
+/* wall: what hangs on the walls, framed: how the photo looks, and wind: all three from pov.js. The last ones come from things.js and sign.js. */
+export async function load(gl, get, small, wall, framed, wind, paper, { cut, free, furnish, block, raise }) {
     const shapes = await get('walk.bin').then(unpack);
     const { lists, parts, flats, plants, grid, lamps } = shapes;
     const loose = cut(shapes); // the things that you can use (things.js)
     free(lists.walls, grid);
+    block(lists.walls, grid);
 
     const programs = {};
     function compile(shaders) {
@@ -1300,6 +1301,8 @@ export async function load(gl, get, small, wall, framed, wind, paper, { cut, fre
 
     const things = furnish(gl, loose, { compile, bundle, HEAD, GUST, fixed, stores, people, box: (at, [x, y, z, a, b, c]) => { gl.uniform3f(at.low, x, y, z); gl.uniform3f(at.size, a, b, c); } });
 
+    const sign = raise(gl, { compile, bundle, HEAD, small }); // the carnival sign on the way to the school
+
     /* The light in the air at a place, from six sides */
     function air([x, y]) {
         const [xs, ys] = [17, [-5.2, -3.4, -1.6]];
@@ -1560,6 +1563,7 @@ export async function load(gl, get, small, wall, framed, wind, paper, { cut, fre
         things.drawPieces(at, true, light, seen);
         things.drawCraft({ use, light, seen, windy });
         shelves?.drawDrawers({ use, light, seen });
+        if (!inStore) sign.draw({ use, light, seen, moves: blows });
 
         if (inStore) shelves?.draw({ use, light, eye, seen });
         else if (seen(paper.middle, 0.3)) {
@@ -1646,6 +1650,7 @@ export async function load(gl, get, small, wall, framed, wind, paper, { cut, fre
         gl.uniform1f(at.power, { day: 0.05, dusk: 0.3, night: 0.42 }[light.sky]);
         gl.bindVertexArray(glows);
         gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, lamps.length);
+        if (!inStore) sign.shine({ use, light, seen, right, up, moves: blows });
 
         gl.depthMask(true);
         shelves?.drawHeld({ use, light, view, square });

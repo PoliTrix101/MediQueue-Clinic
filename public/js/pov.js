@@ -754,16 +754,21 @@ let met = new Set(); // who already said something
 let clinic;
 let coming; // the same while it loads
 let script = dialog.dataset.walk;
-let { things } = dialog.dataset;
+let { things, sign } = dialog.dataset;
+let onSign; // from sign.js: whether a press is on the carnival sign before the school
 const canWalk = Boolean(gl && window.DecompressionStream && window.OffscreenCanvas);
 if (!canWalk) bar.querySelector('[data-place="walk"]').remove();
 
 /* Loads the live clinic with the light of one sky. Returns what puts that light in place. */
 async function prepareClinic(next) {
-    coming ??= Promise.all([import(script), import(things)]).then(([{ load }, tools]) => load(gl, get, isSmall(), WALL, FRAMED, WIND, PAPER, tools)).catch((error) => {
+    coming ??= Promise.all([import(script), import(things), import(sign)]).then(([{ load }, tools, board]) => {
+        ({ onSign } = board);
+        return load(gl, get, isSmall(), WALL, FRAMED, WIND, PAPER, { ...tools, ...board });
+    }).catch((error) => {
         coming = null;
         script = `${dialog.dataset.walk}&again=${Date.now()}`; // a browser never asks twice for a script that did not load
         things = `${dialog.dataset.things}&again=${Date.now()}`;
+        sign = `${dialog.dataset.sign}&again=${Date.now()}`;
         throw error;
     });
     const made = await coming;
@@ -984,6 +989,14 @@ function onGate(event) {
     const long = (GATE.y - eye[1]) / way[1];
     const [x, z] = [eye[0] + way[0] * long, eye[2] + way[2] * long];
     return long > 0 && x > GATE.from && x < GATE.to && z > -0.1 && z < GATE.high;
+}
+
+/* The carnival sign over the path (sign.js). A press on it takes you to that door and in. On the way you can still change your mind. */
+function pressSign(event) {
+    const { live, eye } = views.at(-1);
+    if (!live || eye[1] > -0.1 || !onSign(eye, towards(event))) return false;
+    walkTo([5.5, GATE.y + 1.2], enterSchool);
+    return true;
 }
 
 async function enterSchool() {
@@ -1538,6 +1551,8 @@ world.addEventListener('click', (event) => {
         startWriting();
     } else if (event.target === canvas && views.length && onGate(event)) {
         enterSchool();
+    } else if (event.target === canvas && views.length && pressSign(event)) {
+        speak();
     } else if (event.target === canvas && views.length && onThing(event)) {
         speak();
     } else if (event.target === canvas && views.length) {

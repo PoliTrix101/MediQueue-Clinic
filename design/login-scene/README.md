@@ -67,6 +67,12 @@ The clouds and the plane move while you walk. Blender puts them into the picture
 
 You jump with the space bar and crouch with C. `LEAP` and `DUCK` in `pov.js` say how high and how low. The map only knows where the walls are, and not how high they are, so you cannot jump onto furniture or crawl under it.
 
+## The sign for the horror game
+
+Who is already logged in does not see this page, so the student dashboard has its own card for the game (`game-card` in `resources/views/student/dashboard.blade.php`).
+
+The carnival sign over the path to the school, the arrow and the yellow board with the warning do not come from Blender. `public/js/sign.js` makes them, so you can change them without rendering. `WORDS` at the top of that file has all the words. If you change the warning, change it for screen readers too: it is on the button of the school door in `clinic-inside.blade.php`. A press on the sign takes you to the door of the school and into the game. The 360° pictures do not show the sign.
+
 ## Things that you can use
 
 This works only while you walk. You press a thing, or its round button when you are near.
