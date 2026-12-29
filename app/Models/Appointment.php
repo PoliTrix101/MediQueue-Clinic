@@ -116,6 +116,19 @@ class Appointment extends Model
         return Carbon::parse($this->appointment_date->toDateString() . ' ' . $this->appointment_time);
     }
 
+    // Only a finished visit proves that the student was at the clinic.
+    // Staff have no classes, so the letter is only for students.
+    public function hasLetter(): bool
+    {
+        return $this->status === 'completed' && $this->student && ! $this->student->position;
+    }
+
+    // Printed on the excuse letter, such as 2026-00012.
+    public function letterNumber(): string
+    {
+        return $this->appointment_date->format('Y') . '-' . str_pad($this->id, 5, '0', STR_PAD_LEFT);
+    }
+
     public function hasEnded(): bool
     {
         return $this->startsAt()->addMinutes(self::SLOT_MINUTES)->isPast();

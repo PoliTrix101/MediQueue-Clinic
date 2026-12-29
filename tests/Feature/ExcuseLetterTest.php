@@ -131,6 +131,79 @@ class ExcuseLetterTest extends TestCase
         $this->assertStringContainsString("{$booked}, and the student was attended to from 10:15 AM to 11:20 AM. We kindly ask", $letter());
     }
 
+    public function test_the_nurse_can_check_if_a_letter_is_real(): void
+    {
+        $visit = $this->visit();
+        $number = $visit->letterNumber();
+        $this->assertMatchesRegularExpression('/^2026-\d{5}$/', $number);
+        $check = fn (string $typed) => $this->actingAs($this->nurse)->get(route('nurse.letters', ['number' => $typed]))->assertOk();
+
+        // The number on the paper is the one that works here.
+        $this->actingAs($visit->student->user)->get(route('student.appointments.letter', $visit->id))->assertSee("Letter no. {$number}");
+
+        foreach ([$number, "Letter no. {$number}", str_replace('-', '', $number), " 2026 - {$visit->id} "] as $typed) {
+            $check($typed)->assertSee('This number is real')
+                ->assertSee("Letter no. {$number}")->assertSee('Ana Cruz')->assertSee($visit->student->student_id)->assertSee('BSIT, 2nd Year')
+                ->assertSee('Tuesday, March 10, 2026')->assertSee('9:00 AM to 9:30 AM')
+                // The teacher may be looking at the screen too.
+                ->assertDontSee('Private headache');
+        }
+
+        // The letter opens from here, and goes back to here.
+        $letter = route('nurse.appointment.letter', [$visit->id, 'check' => 1]);
+        $check($number)->assertSee($letter);
+        $this->get($letter)->assertOk()->assertSee(route('nurse.letters', ['number' => $number]));
+    }
+
+    public function test_a_made_up_letter_number_is_not_found(): void
+    {
+        $visit = $this->visit();
+        $waiting = $this->visit('approved');
+        $staff = $this->visit('completed', ['position' => 'Janitor']);
+        $this->actingAs($this->nurse);
+
+        // A wrong year, a visit that does not exist, one that is not finished, and one of a staff member.
+        foreach ([str_replace('2026', '2025', $visit->letterNumber()), '2026-99999', $waiting->letterNumber(), $staff->letterNumber()] as $number) {
+            $this->get(route('nurse.letters', ['number' => $number]))->assertOk()
+                ->assertSee('No letter has this number')->assertDontSee('This number is real')->assertDontSee('Ana Cruz');
+        }
+
+        foreach (['hello', '12', '2026', '2026-1-2', '2026-' . str_repeat('9', 30), '<b>2026</b>'] as $typed) {
+            $this->get(route('nurse.letters', ['number' => $typed]))->assertOk()
+                ->assertSee('Type the whole number')->assertDontSee('No letter has this number')->assertDontSee('<b>2026</b>', false);
+        }
+
+        $this->get(route('nurse.letters'))->assertOk()->assertSee('Is this letter real?')->assertDontSee('Type the whole number');
+        $this->get('/nurse/letters?number[]=1')->assertOk();
+    }
+
+    public function test_the_letter_check_shows_the_times_from_before_a_correction(): void
+    {
+        $visit = $this->visit();
+        $record = ClinicRecord::create(['student_id' => $visit->student_id, 'appointment_id' => $visit->id, 'nurse_id' => $this->nurse->id, 'visit_date' => '2026-03-10', 'time_in' => '10:15', 'time_out' => '11:20']);
+        $page = fn () => $this->actingAs($this->nurse)->get(route('nurse.letters', ['number' => $visit->letterNumber()]))->assertOk();
+
+        $page()->assertSee('10:15 AM to 11:20 AM')->assertDontSee('corrected the times');
+
+        // Other corrections are about health, so they do not belong here.
+        $record->correct(['assessment' => 'Secret migraine'], [], $this->nurse->id);
+        $page()->assertDontSee('corrected the times')->assertDontSee('Secret migraine');
+
+        $record->correct(['time_out' => '11:45'], [], $this->nurse->id);
+        $page()->assertSee('10:15 AM to 11:45 AM')->assertSee('corrected the times')->assertSee('11:20 AM');
+    }
+
+    public function test_only_a_nurse_can_check_letters(): void
+    {
+        $visit = $this->visit();
+        $url = route('nurse.letters', ['number' => $visit->letterNumber()]);
+
+        $this->get($url)->assertRedirect(route('login'));
+        foreach ([$visit->student->user, User::factory()->create(['role' => 'admin'])] as $user) {
+            $this->actingAs($user)->get($url)->assertForbidden();
+        }
+    }
+
     public function test_unknown_names_leave_a_line_to_write_on(): void
     {
         config(['clinic.dean' => null]);

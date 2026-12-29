@@ -18,6 +18,7 @@
             ['nurse.appointments', 'Appointments', 'calendar', 'nurse.appointment*'],
             ['nurse.consultations', 'Consultations', 'stethoscope', 'nurse.consultation*'],
             ['nurse.clinic.records', 'Clinic Records', 'record', 'nurse.clinic.records*'],
+            ['nurse.letters', 'Check a Letter', 'paper', 'nurse.letters'],
             ['nurse.storage', 'Storage', 'pill', 'nurse.storage*'],
             ['nurse.report', 'Monthly Report', 'chart', 'nurse.report'],
             ['nurse.students', 'Students and Staff', 'users', 'nurse.students*'],

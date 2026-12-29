@@ -1296,6 +1296,14 @@ body:has(> .is-in) .auth { box-shadow: 0 0 0 16px var(--surface); } /* so that n
 .letter-signatures strong, .letter-signatures small { display: block; line-height: 1.5; }
 .letter-signatures small { color: var(--ink-2); font-size: 13px; }
 
+/* The nurse checks if a letter is real */
+.toolbar .letter-number { flex: 0 1 320px; }
+.toolbar > .hint { flex-basis: 100%; margin-top: 0; }
+.letter-tips { padding-top: 18px; border-top: 1px solid var(--line); }
+.letter-tips h3 { font-size: 15px; }
+.letter-tips ul { margin-top: 8px; padding-left: 20px; color: var(--ink-2); }
+.letter-tips li { margin-top: 4px; }
+
 /* The privacy notice */
 .notice h2 { margin-top: 28px; font-size: 19px; }
 .notice ul { margin-top: 10px; padding-left: 22px; }

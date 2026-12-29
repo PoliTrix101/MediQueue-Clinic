@@ -8,7 +8,7 @@
 
 @section('body')
 <div class="letter-bar">
-    <x-back :href="$backUrl">Back to appointments</x-back>
+    <x-back :href="$back[1]">{{ $back[0] }}</x-back>
     <button type="button" class="btn btn-primary" onclick="window.print()">Print or save as PDF</button>
 </div>
 
@@ -23,7 +23,7 @@
 
     <div class="letter-meta">
         <span>{{ today()->format('F j, Y') }}</span>
-        <span>Letter no. {{ $start->format('Y') }}-{{ str_pad($appointment->id, 5, '0', STR_PAD_LEFT) }}</span>
+        <span>Letter no. {{ $appointment->letterNumber() }}</span>
     </div>
 
     <h1>Excuse Letter</h1>
@@ -64,6 +64,9 @@
         @endforeach
     </div>
 
-    <p class="letter-note">This letter is valid only when signed by both the Head Nurse and the Dean.</p>
+    <p class="letter-note">
+        This letter is valid only when signed by both the Head Nurse and the Dean.<br>
+        To check if it is real, give the letter number to the School Clinic.
+    </p>
 </main>
 @endsection

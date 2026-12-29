@@ -521,6 +521,11 @@ Route::middleware(['auth', 'role:nurse', 'password.changed', 'visits.close'])->g
         'show'
     ])->name('nurse.appointment.letter');
 
+    Route::get('/nurse/letters', [
+        ExcuseLetterController::class,
+        'check'
+    ])->name('nurse.letters');
+
 
     /*
     |--------------------------------------------------------------------------

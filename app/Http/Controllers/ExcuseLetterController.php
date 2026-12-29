@@ -4,6 +4,7 @@ namespace App\Http\Controllers;
 
 use App\Models\Appointment;
 use App\Models\User;
+use Illuminate\Http\Request;
 use Illuminate\Support\Carbon;
 
 /*
@@ -12,17 +13,62 @@ use Illuminate\Support\Carbon;
  */
 class ExcuseLetterController extends Controller
 {
-    public function show(Appointment $appointment)
+    public function show(Request $request, Appointment $appointment)
     {
-        $user = auth()->user();
+        $user = $request->user();
         $student = $appointment->student;
 
         abort_unless($user->role === 'nurse' || $student?->user_id === $user->id, 403);
 
-        // Only a finished visit proves that the student was at the clinic.
-        // Staff have no classes, so the letter is only for students.
-        abort_unless($appointment->status === 'completed' && $student && ! $student->position, 404);
+        abort_unless($appointment->hasLetter(), 404);
 
+        $headNurses = User::active()->where('role', 'nurse')->where('nurse_position', 'Head Nurse')->limit(2)->pluck('name');
+        $back = match (true) {
+            $user->role !== 'nurse' => ['Back to appointments', route('student.appointments')],
+            $request->boolean('check') => ['Back to the letter check', route('nurse.letters', ['number' => $appointment->letterNumber()])],
+            default => ['Back to appointments', route('nurse.appointments')],
+        };
+
+        return view('excuse-letter', $this->times($appointment) + [
+            'appointment' => $appointment,
+            'student' => $student,
+            // With none or several, the name is written by hand.
+            'headNurse' => $headNurses->count() === 1 ? $headNurses->first() : null,
+            'dean' => config('clinic.dean'),
+            'back' => $back,
+        ]);
+    }
+
+    /*
+     * A teacher asks if a letter is real, and the nurse types its number. A copied number is real too,
+     * so the page shows what the letter must say. The reason for the visit stays out of it.
+     */
+    public function check(Request $request)
+    {
+        $typed = is_string($request->query('number')) ? trim(mb_substr($request->query('number'), 0, 40)) : '';
+
+        // "2026-00012", "2026 12", "202600012" and "Letter no. 2026-00012" are all the same letter.
+        $isNumber = preg_match('/^\D*(\d{4})(?|\D+(\d{1,9})|(\d{5,9}))\D*$/', $typed, $parts) === 1;
+        $visit = $isNumber
+            ? Appointment::with(['student', 'clinicRecord.corrections'])->whereYear('appointment_date', $parts[1])->find((int) $parts[2])
+            : null;
+        $visit = $visit?->hasLetter() ? $visit : null;
+
+        return view('nurse.letter-check', ($visit ? $this->times($visit) : []) + [
+            'typed' => $typed,
+            'isNumber' => $isNumber,
+            'visit' => $visit,
+            // A letter that was printed before a correction still has the old times.
+            'oldTimes' => collect($visit?->clinicRecord?->corrections)
+                ->flatMap(fn ($correction) => collect($correction->details)
+                    ->whereIn('label', ['Time in', 'Time out'])
+                    ->map(fn ($change) => $change + ['date' => $correction->created_at])),
+        ]);
+    }
+
+    /** The booked time, and the hours that the nurse wrote down. */
+    private function times(Appointment $appointment): array
+    {
         [$start, $end] = [$appointment->startsAt(), $appointment->startsAt()->addMinutes(Appointment::SLOT_MINUTES)];
 
         // The times that the nurse wrote down. The clinic can be late, so they may differ from the booked time.
@@ -35,19 +81,6 @@ class ExcuseLetterController extends Controller
             [$start, $end] = [$seenAt ?? $start, $seenUntil];
         }
 
-        $headNurses = User::active()->where('role', 'nurse')->where('nurse_position', 'Head Nurse')->limit(2)->pluck('name');
-
-        return view('excuse-letter', [
-            'appointment' => $appointment,
-            'student' => $student,
-            'start' => $start,
-            'end' => $end,
-            'seenAt' => $seenAt,
-            'seenUntil' => $seenUntil,
-            // With none or several, the name is written by hand.
-            'headNurse' => $headNurses->count() === 1 ? $headNurses->first() : null,
-            'dean' => config('clinic.dean'),
-            'backUrl' => route($user->role === 'nurse' ? 'nurse.appointments' : 'student.appointments'),
-        ]);
+        return compact('start', 'end', 'seenAt', 'seenUntil');
     }
 }
