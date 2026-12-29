@@ -21,6 +21,7 @@ class VisitUpdated extends Notification
         'completed' => ['icon' => 'record', 'route' => 'student.history'],
         'cancelled' => ['icon' => 'alert', 'route' => 'student.appointments'],
         'no_show' => ['icon' => 'clock', 'route' => 'student.appointments.create'],
+        'unanswered' => ['icon' => 'clock', 'route' => 'student.appointments.create'],
     ];
 
     public function __construct(private Appointment $appointment, private string $event)
@@ -51,6 +52,7 @@ class VisitUpdated extends Notification
             'completed' => ['Visit finished', "The record of your visit on {$when} is in your medical history.", null],
             'cancelled' => ['Visit cancelled', "Your visit on {$when} was cancelled by the nurse.", $this->appointment->cancel_reason],
             'no_show' => ['Visit missed', "You did not come to your visit on {$when}. You can book again.", null],
+            'unanswered' => ['Request not answered', "The clinic did not answer your request for {$when} in time. You can book again.", null],
         };
 
         return [

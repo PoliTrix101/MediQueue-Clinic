@@ -154,7 +154,7 @@ class ClinicChatbot
 
     private function nurses(): string
     {
-        $names = fn (string $status) => User::where('role', 'nurse')->where('nurse_status', $status)->orderBy('name')->pluck('name')->implode(', ');
+        $names = fn (string $status) => User::active()->where('role', 'nurse')->where('nurse_status', $status)->orderBy('name')->pluck('name')->implode(', ');
         $now = $names('in');
         $busy = $names('busy');
 

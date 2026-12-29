@@ -77,6 +77,7 @@ class NurseScheduleController extends Controller
     {
         $nurses = DB::table('users')
             ->where('role', 'nurse')
+            ->whereNull('archived_at')
             ->select(
                 'id',
                 'name',
@@ -100,6 +101,7 @@ class NurseScheduleController extends Controller
                 'users.nurse_position',
                 'users.nurse_status'
             )
+            ->whereNull('users.archived_at')
             ->orderBy('nurse_schedules.schedule_date', 'asc')
             ->get();
 

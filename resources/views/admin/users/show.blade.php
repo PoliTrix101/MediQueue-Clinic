@@ -2,10 +2,24 @@
 
 @section('title', 'User Details')
 
+@php
+    // What each kind of account can do, for an admin who is not sure.
+    $can = [
+        'admin' => ['Create accounts for staff and nurses', 'Archive the accounts of people who left', 'Correct the name and ID of a student', 'Change the medicines in the game', 'See how many appointments there are, but no medical records'],
+        'nurse' => ['Run the queue and take walk-ins', 'Write and read clinic records', 'Keep count of the medicine in storage', 'Set their schedule'],
+        'staff' => ['Book clinic visits', 'See their own medical history'],
+    ][$user->role] ?? ['Book clinic visits', 'See their own medical history', 'Print their own excuse letters'];
+    $page = match (true) {
+        $user->role === 'nurse' => [route('admin.nurses.show', $user), 'Open nurse details'],
+        $user->role === 'user' && $user->student !== null => [route('admin.students.show', $user->student), 'Open student details'],
+        default => null,
+    };
+@endphp
+
 @section('content')
 <x-back :href="route('admin.users.index')">Back to users</x-back>
-
 @include('partials.temporary-password')
+<x-archived :user="$user" />
 
 <section class="card profile-head">
     <x-avatar :name="$user->name ?? ''" class="avatar-lg" />
@@ -14,48 +28,53 @@
         <p class="muted">{{ $user->email }}</p>
     </div>
     <x-role :value="$user->role" />
+    @if($page)
+        <a href="{{ $page[0] }}" class="btn btn-secondary">{{ $page[1] }}</a>
+    @endif
 </section>
 
-<section class="card">
-    <div class="card-head"><h2>Account information</h2></div>
-    <dl class="card-body details">
-        <x-detail label="User ID" :value="$user->id" />
-        <x-detail label="Email status"><x-verified :value="$user->email_verified_at" /></x-detail>
-        <x-detail label="Registered" :value="$user->created_at?->format('F j, Y g:i A')" />
-        <x-detail label="Last updated" :value="$user->updated_at?->format('F j, Y g:i A')" />
-    </dl>
-</section>
+<div @class(['split' => ! $user->isArchived()])>
+    <div class="stack">
+        @if($user->role === 'staff')
+            <section class="card">
+                <div class="card-head"><h2>Staff information</h2></div>
+                <dl class="card-body details">
+                    <x-detail label="Staff ID" :value="$user->student?->student_id" />
+                    <x-detail label="Position" :value="$user->student?->position" />
+                    <x-detail label="Contact number" :value="$user->student?->contact_number" />
+                </dl>
+            </section>
+        @endif
 
-<section class="card">
-    <div class="card-head"><h2>Role and access</h2></div>
-    <dl class="card-body details">
-        @php([$level, $work] = [
-            'admin' => ['System administrator', 'System and user management'],
-            'nurse' => ['Clinic nurse', 'Clinic operations and student healthcare'],
-            'staff' => ['Staff', 'Appointment and clinic service requests'],
-        ][$user->role] ?? ['Student', 'Appointment and clinic service requests'])
-        <x-detail label="Access level" :value="$level" />
-        <x-detail label="Main responsibility" :value="$work" />
-    </dl>
-</section>
-
-@if($user->role === 'staff')
-    <section class="card">
-        <div class="card-head"><h2>Staff information</h2></div>
-        <div class="card-body">
-            <dl class="details">
-                <x-detail label="Staff ID" :value="$user->student?->student_id" />
-                <x-detail label="Position" :value="$user->student?->position" />
-                <x-detail label="Contact number" :value="$user->student?->contact_number" />
-                <x-detail label="Password"><x-password-state :temporary="$user->must_change_password" /></x-detail>
+        <section class="card">
+            <div class="card-head"><h2>Account</h2></div>
+            <dl class="card-body details">
+                <x-detail label="Logs in with"><x-login-way :user="$user" /></x-detail>
+                <x-detail label="Email status"><x-verified :value="$user->email_verified_at" /></x-detail>
+                <x-detail label="Registered" :value="$user->created_at?->format('F j, Y g:i A')" />
+                <x-detail label="Last updated" :value="$user->updated_at?->format('F j, Y g:i A')" />
+                <x-detail label="User number" :value="$user->id" />
             </dl>
-            <form method="POST" action="{{ route('admin.users.temporary-password', $user) }}" class="form-actions" data-confirm="Create a new temporary password?" data-confirm-text="The password {{ $user->name }} uses now will stop working." data-confirm-button="Create password" data-confirm-safe>
-                @csrf
-                <button type="submit" class="btn btn-secondary">New temporary password</button>
-            </form>
-        </div>
-    </section>
-@endif
+        </section>
+    </div>
 
-<div class="alert"><x-icon name="alert" /> <span>Consultations, the queue and nurse schedules are managed by the nurse.</span></div>
+    @unless($user->isArchived())
+    <div class="stack">
+        @if($user->role === 'staff')
+            <x-password-reset :user="$user" owner="staff" />
+        @endif
+
+        <section class="card">
+            <div class="card-head"><h2>What this account can do</h2></div>
+            <ul class="card-body ticks">
+                @foreach($can as $thing)
+                    <li><x-icon name="check" /> {{ $thing }}</li>
+                @endforeach
+            </ul>
+        </section>
+
+        <x-archive-account :user="$user" />
+    </div>
+    @endunless
+</div>
 @endsection

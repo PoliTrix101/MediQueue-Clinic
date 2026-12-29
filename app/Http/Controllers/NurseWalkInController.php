@@ -35,7 +35,7 @@ class NurseWalkInController extends Controller
             'student' => $student,
             'isNew' => $isNew,
             'typed' => $isNew ? $this->guess($search) : [],
-            'matches' => $student || $isNew || $search === '' ? null : Student::search($search)
+            'matches' => $student || $isNew || $search === '' ? null : Student::with('user')->search($search)
                 ->orderBy('last_name')
                 ->orderBy('first_name')
                 ->limit(self::MATCHES_SHOWN)

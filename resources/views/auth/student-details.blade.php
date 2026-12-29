@@ -6,7 +6,7 @@
 <main class="auth-form auth-alone">
     <div>
         <h1>Your student details</h1>
-        <p class="muted">You are logged in as {{ auth()->user()->email }}. {{ $student ? 'The clinic now needs to know who to call for you in an emergency. You only do this once.' : 'The clinic needs these details before you can book a visit.' }}</p>
+        <p class="muted">You are logged in as {{ auth()->user()->email }}. {{ $student ? 'The clinic needs a few more details to keep you safe. Fill in what is missing and check the rest. You only do this once.' : 'The clinic needs these details before you can book a visit.' }}</p>
 
         <form method="POST" action="{{ route('student.details.store') }}">
             @csrf
@@ -18,6 +18,7 @@
                 <x-input name="year_level" label="Year level" maxlength="50" placeholder="e.g. 1st Year" />
                 <x-input name="section" label="Section" maxlength="50" placeholder="e.g. A" />
             @endunless
+            @include('partials.health-fields')
             @include('partials.contact-fields')
             <button type="submit" class="btn btn-primary btn-block">Save and continue</button>
         </form>

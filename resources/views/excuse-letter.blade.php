@@ -40,8 +40,10 @@
             at <strong>{{ $start->format('g:i A') }}</strong>.@endif
         @else
             had an appointment and was attended to at the School Clinic on
-            <strong>{{ $start->format('l, F j, Y') }}</strong>, scheduled from
-            <strong>{{ $start->format('g:i A') }}</strong> to <strong>{{ $end->format('g:i A') }}</strong>.
+            <strong>{{ $start->format('l, F j, Y') }}</strong>. The appointment was scheduled from
+            <strong>{{ $start->format('g:i A') }}</strong> to <strong>{{ $end->format('g:i A') }}</strong>@if($seenAt && $seenUntil), and
+            the student was attended to from <strong>{{ $seenAt->format('g:i A') }}</strong> to <strong>{{ $seenUntil->format('g:i A') }}</strong>@elseif($seenAt), and
+            the student was attended to at <strong>{{ $seenAt->format('g:i A') }}</strong>@endif.
         @endif
     </p>
 

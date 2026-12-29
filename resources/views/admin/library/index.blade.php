@@ -3,31 +3,54 @@
 @section('title', 'Game Medicines')
 @section('subtitle', 'The books in Educational Horror Mode, and how players do')
 
-@section('content')
-<section class="card">
-    <div class="card-head">
-        <div>
-            <h2>Medicines</h2>
-            <p>{{ $medicines->total() }} in the game. {{ $medicines->total() > 10 ? 'Every run uses 10 of them, chosen by chance.' : 'A run uses all of them.' }}</p>
-        </div>
-        <a href="{{ route('admin.library.create') }}" class="btn btn-primary btn-sm"><x-icon name="plus" /> Add medicine</a>
-    </div>
+@php
+    $search = request('search');
+    $link = fn (?string $sort) => route('admin.library.index', array_filter(['sort' => $sort, 'search' => $search]));
+@endphp
 
-    <div class="table-wrap">
-        <table class="table">
-            <thead>
-                <tr><th>Medicine</th><th>Drug class</th><th>Definition</th><th>Common use</th><th>Missed</th><th>Action</th></tr>
-            </thead>
-            <tbody>
-                @foreach($medicines as $medicine)
-                    <tr>
-                        <td><strong>{{ $medicine->name }}</strong></td>
-                        <td class="cell-text">{{ $medicine->drug_class }}</td>
-                        <td class="cell-text">{{ $medicine->definition }}</td>
-                        <td class="cell-text">{{ $medicine->common_use }}</td>
-                        <td class="num">{{ number_format((int) $medicine->misses_sum_times) }}</td>
-                        <td>
-                            <div class="stock">
+@section('content')
+<dl class="stats">
+    <x-stat label="Medicines" :value="number_format($total)" icon="book" :note="$total > 10 ? 'Each run uses 10, by chance' : 'Each run uses all of them'" />
+    <x-stat label="Players" :value="number_format($played->players)" icon="users" note="Finished at least one run" />
+    <x-stat label="Runs" :value="number_format($played->runs)" icon="walk" note="Won or lost" />
+    <x-stat label="Wins" :value="number_format($played->wins)" icon="check" :note="$played->runs ? round($played->wins / $played->runs * 100) . '% of all runs' : 'No runs yet'" />
+</dl>
+
+<div class="page-bar">
+    <nav class="tabs" aria-label="Order of the books">
+        <a href="{{ $link(null) }}" class="tab" @if(! $mostMissed) aria-current="page" @endif>A to Z</a>
+        <a href="{{ $link('missed') }}" class="tab" @if($mostMissed) aria-current="page" @endif>Most missed first</a>
+    </nav>
+    <a href="{{ route('admin.library.create') }}" class="btn btn-primary"><x-icon name="plus" /> Add medicine</a>
+</div>
+
+<section class="log" aria-label="Medicines">
+    <form method="GET" action="{{ route('admin.library.index') }}" class="toolbar log-filters">
+        @if($mostMissed)
+            <input type="hidden" name="sort" value="missed">
+        @endif
+        <div class="field log-search">
+            <label for="search">Search</label>
+            <div class="search">
+                <x-icon name="search" />
+                <input type="search" id="search" name="search" class="input" value="{{ $search }}" maxlength="100" placeholder="Name, drug class or what it does" autocomplete="off">
+            </div>
+        </div>
+        <button type="submit" class="btn btn-primary">Show</button>
+    </form>
+
+    <x-filter-chips route="admin.library.index" :filters="['search' => $search ? '“' . $search . '”' : null]" :keep="['sort']" :total="$medicines->total()" noun="medicine" />
+
+    @if($medicines->isEmpty())
+        <x-empty icon="book" title="No medicine found"><p>Check the spelling, or add it to the game.</p></x-empty>
+    @else
+        <ul class="books">
+            @foreach($medicines as $medicine)
+                <li>
+                    <x-book :medicine="$medicine">
+                        <div class="book-foot">
+                            <span>{{ $medicine->misses_sum_times ? 'Missed ' . number_format($medicine->misses_sum_times) . ' ' . Str::plural('time', (int) $medicine->misses_sum_times) : 'Never missed' }}</span>
+                            <div class="row">
                                 <a href="{{ route('admin.library.edit', $medicine) }}" class="btn btn-secondary btn-sm" aria-label="Edit {{ $medicine->name }}">Edit</a>
                                 <form method="POST" action="{{ route('admin.library.destroy', $medicine) }}"
                                     data-confirm="Delete {{ $medicine->name }}?"
@@ -38,50 +61,41 @@
                                     <button type="submit" class="btn btn-danger btn-sm" aria-label="Delete {{ $medicine->name }}">Delete</button>
                                 </form>
                             </div>
-                        </td>
-                    </tr>
-                @endforeach
-            </tbody>
-        </table>
-    </div>
-    {{ $medicines->links('partials.pagination') }}
+                        </div>
+                    </x-book>
+                </li>
+            @endforeach
+        </ul>
+        {{ $medicines->links('partials.pagination') }}
+    @endif
 </section>
 
-<div class="split">
+<div class="halves">
+    <section class="card">
+        <div class="card-head"><h2>Most missed</h2><p>Wrong answers, or none in time</p></div>
+        @if($missed->isEmpty())
+            <x-empty icon="book" title="Nothing missed yet"><p>Medicines that players get wrong show up here.</p></x-empty>
+        @else
+            <x-graph-bars class="card-body" :rows="$missed->map(fn ($medicine) => ['label' => $medicine->name, 'value' => (int) $medicine->misses_sum_times, 'href' => route('admin.library.edit', $medicine)])->all()" name="Medicine" unit="miss" />
+        @endif
+    </section>
+
     <section class="card">
         <div class="card-head"><h2>Best scores</h2></div>
         @if($scores->isEmpty())
             <x-empty icon="chart" title="Nobody has played yet"><p>Scores show up here after the first run.</p></x-empty>
         @else
-            <div class="table-wrap">
-                <table class="table">
-                    <thead><tr><th>Player</th><th>Best score</th><th>Most books</th><th>Runs</th><th>Wins</th></tr></thead>
-                    <tbody>
-                        @foreach($scores as $score)
-                            <tr>
-                                <td><x-person :name="$score->user->name" :note="$score->user->email" :photo="$score->user->student?->profile_photo" /></td>
-                                <td class="num"><strong>{{ number_format($score->best_score) }}</strong></td>
-                                <td class="num">{{ $score->best_books }}</td>
-                                <td class="num">{{ number_format($score->runs) }}</td>
-                                <td class="num">{{ number_format($score->wins) }}</td>
-                            </tr>
-                        @endforeach
-                    </tbody>
-                </table>
-            </div>
-        @endif
-    </section>
-
-    <section class="card">
-        <div class="card-head"><h2>Most missed</h2></div>
-        @if($missed->isEmpty())
-            <x-empty icon="book" title="Nothing missed yet"><p>Medicines that players get wrong show up here.</p></x-empty>
-        @else
-            <dl class="card-body details details-list">
-                @foreach($missed as $medicine)
-                    <x-detail :label="$medicine->name" :value="$medicine->misses_sum_times . ' ' . Str::plural('time', (int) $medicine->misses_sum_times) . ', by ' . $medicine->misses_count . ' ' . Str::plural('player', $medicine->misses_count)" />
+            <ol class="ranking">
+                @foreach($scores as $score)
+                    <li>
+                        <x-person :name="$score->user->name" :note="$score->runs . ' ' . Str::plural('run', $score->runs) . ', ' . $score->wins . ' ' . Str::plural('win', $score->wins)" :photo="$score->user->student?->profile_photo" />
+                        <div class="ranking-score">
+                            <strong>{{ number_format($score->best_score) }}</strong>
+                            <small>{{ $score->best_books }} {{ Str::plural('book', $score->best_books) }}</small>
+                        </div>
+                    </li>
                 @endforeach
-            </dl>
+            </ol>
         @endif
     </section>
 </div>

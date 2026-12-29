@@ -46,6 +46,7 @@ use App\Http\Controllers\NurseWalkInController;
 |--------------------------------------------------------------------------
 */
 
+use App\Http\Controllers\Admin\ArchiveController;
 use App\Http\Controllers\Admin\DashboardController;
 use App\Http\Controllers\Admin\RegistrationController;
 use App\Http\Controllers\Admin\UserController;
@@ -117,6 +118,7 @@ Route::post('/logout', [
 | - Registration (accounts for janitors and admin staff)
 | - Students
 | - Nurses
+| - Archive (accounts of people who left)
 | - Game Medicines (Educational Horror Mode)
 | - Reports
 | - Activity Logs
@@ -137,7 +139,7 @@ Route::post('/logout', [
 |--------------------------------------------------------------------------
 */
 
-Route::middleware(['auth', 'role:admin'])
+Route::middleware(['auth', 'role:admin', 'visits.close'])
     ->prefix('admin')
     ->name('admin.')
     ->group(function () {
@@ -226,10 +228,42 @@ Route::middleware(['auth', 'role:admin'])
             'index'
         ])->name('nurses.index');
 
+        Route::get('/nurses/create', [
+            AdminNurseController::class,
+            'create'
+        ])->name('nurses.create');
+
+        Route::post('/nurses', [
+            AdminNurseController::class,
+            'store'
+        ])->name('nurses.store');
+
         Route::get('/nurses/{nurse}', [
             AdminNurseController::class,
             'show'
         ])->name('nurses.show');
+
+
+        /*
+        |--------------------------------------------------------------------------
+        | ARCHIVE (accounts of people who left)
+        |--------------------------------------------------------------------------
+        */
+
+        Route::get('/archive', [
+            ArchiveController::class,
+            'index'
+        ])->name('archive.index');
+
+        Route::post('/users/{user}/archive', [
+            ArchiveController::class,
+            'store'
+        ])->name('archive.store');
+
+        Route::delete('/users/{user}/archive', [
+            ArchiveController::class,
+            'destroy'
+        ])->name('archive.destroy');
 
 
         /*
@@ -269,7 +303,7 @@ Route::middleware(['auth', 'role:admin'])
 |--------------------------------------------------------------------------
 */
 
-Route::middleware(['auth', 'role:nurse', 'password.changed'])->group(function () {
+Route::middleware(['auth', 'role:nurse', 'password.changed', 'visits.close'])->group(function () {
 
     /*
     |--------------------------------------------------------------------------
@@ -339,6 +373,11 @@ Route::middleware(['auth', 'role:nurse', 'password.changed'])->group(function ()
         'updateClass'
     ])->name('nurse.students.class');
 
+    Route::put('/nurse/students/{student}/health', [
+        StudentController::class,
+        'updateHealth'
+    ])->name('nurse.students.health');
+
 
     /*
     |--------------------------------------------------------------------------
@@ -374,6 +413,12 @@ Route::middleware(['auth', 'role:nurse', 'password.changed'])->group(function ()
         NurseController::class,
         'consultation'
     ])->name('nurse.consultation');
+
+    // The notes, while the nurse types
+    Route::post('/nurse/consultation/{id}/draft', [
+        NurseController::class,
+        'saveDraft'
+    ])->name('nurse.consultation.draft');
 
     // An emergency came in
     Route::post('/nurse/consultation/{id}/hold', [
@@ -636,7 +681,7 @@ Route::middleware(['auth', 'role:user'])->group(function () {
 |--------------------------------------------------------------------------
 */
 
-Route::middleware(['auth', 'role:user,staff', 'password.changed', 'student.details'])->group(function () {
+Route::middleware(['auth', 'role:user,staff', 'password.changed', 'student.details', 'visits.close'])->group(function () {
 
     /*
     |--------------------------------------------------------------------------

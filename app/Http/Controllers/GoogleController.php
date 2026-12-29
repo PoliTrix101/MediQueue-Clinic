@@ -61,6 +61,10 @@ class GoogleController extends Controller
                 . config('services.google.student_domain') . ' account.');
         }
 
+        if ($user->isArchived()) {
+            return $this->fail(User::ARCHIVED_MESSAGE);
+        }
+
         Auth::login($user);
         $request->session()->regenerate();
 

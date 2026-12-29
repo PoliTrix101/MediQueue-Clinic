@@ -27,8 +27,13 @@ class Student extends Model
         'emergency_contact',
         'guardian_name',
         'guardian_contact',
+        'allergies',
+        'health_conditions',
          'profile_photo',
     ];
+
+    // Medical notes, which only the nurse and the person may read.
+    protected $hidden = ['allergies', 'health_conditions'];
 
     protected $casts = [
         'date_of_birth' => 'date',
@@ -58,11 +63,50 @@ class Student extends Model
         'section' => ['nullable', 'string', 'max:50'],
     ];
 
+    // What the nurse must know before giving medicine. Empty means that nobody has asked yet, so having none is written as "None".
+    public const HEALTH = ['allergies' => 'Allergies', 'health_conditions' => 'Health conditions'];
+
+    public const HEALTH_MESSAGES = [
+        'allergies.required' => 'Write your allergies. If you have none, write “None”.',
+        'health_conditions.required' => 'Write your health conditions. If you have none, write “None”.',
+    ];
+
+    // Students must answer. Staff may, and the nurse asks when there is time.
+    public static function healthRules(bool $required): array
+    {
+        return array_fill_keys(array_keys(self::HEALTH), [$required ? 'required' : 'nullable', 'string', 'max:500']);
+    }
+
     // Students from before these fields existed still have to give them. Staff do not.
-    public function needsContacts(): bool
+    public function needsDetails(): bool
     {
         return ! $this->position
-            && collect(self::CONTACT_RULES)->keys()->contains(fn ($field) => blank($this->$field));
+            && collect(self::CONTACT_RULES + self::HEALTH)->keys()->contains(fn ($field) => blank($this->$field));
+    }
+
+    // The allergies and conditions to warn about. Only these exact words mean none. Anything else is shown, to be safe.
+    public function healthRisks(): array
+    {
+        return array_filter($this->only(array_keys(self::HEALTH)), fn ($text) => filled($text) && ! self::meansNone($text));
+    }
+
+    // The names of what nobody has asked yet.
+    public function healthUnknown(): array
+    {
+        return array_filter(self::HEALTH, fn ($column) => blank($this->$column), ARRAY_FILTER_USE_KEY);
+    }
+
+    private static function meansNone(string $text): bool
+    {
+        return in_array(Str::lower(trim($text, " \n\r\t.!")), ['none', 'no', 'n/a', 'wala', 'wala po', 'none known', 'no allergies', 'no known allergies'], true);
+    }
+
+    // Leaves out the health boxes that nobody changed. A page can stay open for a while, and saving it must
+    // not undo what the nurse or the person wrote in the meantime. $shown: what the boxes had when it opened.
+    public static function changedHealth(array $values, mixed $shown): array
+    {
+        return array_filter($values, fn ($value, $column) => ! isset(self::HEALTH[$column])
+            || $value !== (is_array($shown) ? $shown[$column] ?? null : null), ARRAY_FILTER_USE_BOTH);
     }
 
     // Lets pages use $student->name.
@@ -95,9 +139,27 @@ class Student extends Model
         }
 
         // What the nurse wrote stays where the new details are empty.
-        $profile->update(['user_id' => $user->id] + array_filter($details, 'filled'));
+        $profile->update(['user_id' => $user->id] + $profile->healthWith($details) + array_filter($details, 'filled'));
 
         return $profile;
+    }
+
+    // The nurse may know of an allergy that the person leaves out when signing up, so neither answer replaces the other.
+    private function healthWith(array $details): array
+    {
+        $both = [];
+
+        foreach ($this->healthRisks() as $column => $known) {
+            $new = $details[$column] ?? null;
+
+            $both[$column] = match (true) {
+                blank($new) || self::meansNone($new) || Str::contains($known, $new, ignoreCase: true) => $known,
+                Str::contains($new, $known, ignoreCase: true) => $new,
+                default => "{$known}\n{$new}",
+            };
+        }
+
+        return $both;
     }
 
     // Compares whole words, so "Ana Cruz" fits "Ana Marie Dela Cruz". One word in common is not enough.
@@ -110,10 +172,15 @@ class Student extends Model
         return $shared >= 2 && $shared === min(count($mine), count($theirs));
     }
 
-    // Leaves out people whom only the nurse knows, from a walk-in without an account.
+    // Leaves out people whom only the nurse knows, from a walk-in without an account, and accounts in the archive.
     public function scopeRegistered(Builder $query): void
     {
-        $query->whereNotNull('user_id');
+        $query->whereHas('user', fn ($user) => $user->active());
+    }
+
+    public function scopeNotArchived(Builder $query): void
+    {
+        $query->whereDoesntHave('user', fn ($user) => $user->archived());
     }
 
     // Janitors and admin staff also have a clinic profile here, with a position.

@@ -4,7 +4,12 @@
 @section('subtitle', 'Nurse accounts registered in MediQueue')
 
 @section('content')
-<x-filter table="#listTable" label="Filter nurses on this page" />
+<div class="page-bar">
+    @if($nurses->isNotEmpty())
+        <x-filter table="#listTable" label="Filter nurses on this page" />
+    @endif
+    <a href="{{ route('admin.nurses.create') }}" class="btn btn-primary"><x-icon name="plus" /> New nurse account</a>
+</div>
 
 <section class="card">
     <div class="card-head">
@@ -13,21 +18,25 @@
     </div>
 
     @if($nurses->isEmpty())
-        <x-empty icon="stethoscope" title="Nothing here yet"><p>There are no nurse accounts.</p></x-empty>
+        <x-empty icon="stethoscope" title="No nurse accounts yet">
+            <p>The clinic needs a nurse to approve visits and write records.</p>
+            <a href="{{ route('admin.nurses.create') }}" class="btn btn-primary">Create the first one</a>
+        </x-empty>
     @else
         <div class="table-wrap">
-            <table class="table" id="listTable">
+            <table class="table table-open" id="listTable">
                 <thead>
-                    <tr><th>Nurse</th><th>Position</th><th>Email</th><th>Registered</th><th>Action</th></tr>
+                    <tr><th>Nurse</th><th>Position</th><th>Now</th><th>Logs in with</th><th class="cell-extra">Registered</th><th><span class="sr-only">Open</span></th></tr>
                 </thead>
                 <tbody>
                     @foreach($nurses as $nurse)
                         <tr>
-                            <td><x-person :name="$nurse->name ?? ''" :note="$nurse->email" :photo="$nurse->profile_photo" /></td>
+                            <td><x-person :name="$nurse->name ?? ''" :note="$nurse->email" :photo="$nurse->profile_photo" :href="route('admin.nurses.show', $nurse)" /></td>
                             <td>{{ $nurse->nurse_position ?: 'Nurse' }}</td>
-                            <td><x-verified :value="$nurse->email_verified_at" /></td>
-                            <td class="nowrap">{{ $nurse->created_at?->format('M d, Y') ?? '—' }}</td>
-                            <td><a href="{{ route('admin.nurses.show', $nurse) }}" class="btn btn-secondary btn-sm">View</a></td>
+                            <td><x-availability :value="$nurse->nurse_status" /></td>
+                            <td><x-login-way :user="$nurse" /></td>
+                            <td class="nowrap cell-extra">{{ $nurse->created_at?->format('M j, Y') ?? '—' }}</td>
+                            <td><x-icon name="next" /></td>
                         </tr>
                     @endforeach
                 </tbody>

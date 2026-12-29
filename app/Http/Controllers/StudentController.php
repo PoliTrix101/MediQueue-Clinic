@@ -14,7 +14,9 @@ class StudentController extends Controller
         $search = $request->input('search');
         $group = in_array($request->input('group'), ['students', 'staff'], true) ? $request->input('group') : 'all';
 
+        // Who is in the archive can still be found for a walk-in, and through the clinic records.
         $matches = Student::with('user')
+            ->notArchived()
             ->search($search, ['position', 'course', 'year_level'])
             ->latest();
 
@@ -123,6 +125,16 @@ class StudentController extends Controller
         return redirect()
             ->back(fallback: route('nurse.students.show', $student))
             ->with('success', "The class of {$student->name} was saved.");
+    }
+
+    // An empty box means that nobody has asked yet.
+    public function updateHealth(Request $request, Student $student)
+    {
+        $student->update(Student::changedHealth($request->validate(Student::healthRules(false)), $request->input('health_shown')));
+
+        return redirect()
+            ->route('nurse.students.show', $student)
+            ->with('success', "The health information of {$student->name} was saved.");
     }
 
     public function destroy(Student $student)

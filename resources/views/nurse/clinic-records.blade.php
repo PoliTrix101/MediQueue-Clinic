@@ -63,13 +63,8 @@
         @endif
 
         @forelse($records->groupBy(fn ($record) => $record->visit_date->toDateString()) as $visits)
-            @php($date = $visits[0]->visit_date)
             <section class="log-day">
-                <h2 class="log-date">
-                    <strong>{{ $date->format('j') }}</strong>
-                    <span>{{ $date->format('F Y') }}</span>
-                    <small>{{ $date->isToday() ? 'Today' : ($date->isYesterday() ? 'Yesterday' : $date->format('l')) }}</small>
-                </h2>
+                <x-log-date :date="$visits[0]->visit_date" tag="h2" />
                 <ul class="log-visits">
                     @foreach($visits as $record)
                         @php($student = $record->student)
@@ -82,18 +77,7 @@
                                 </div>
                             </div>
 
-                            <div class="log-class">
-                                @if($student?->position)
-                                    <span class="section-sign"><span>Staff</span> <b>{{ $student->position }}</b></span>
-                                @else
-                                    @if($student?->section)
-                                        <span class="section-sign"><span>Section</span> <b>{{ $student->section }}</b></span>
-                                    @else
-                                        <span class="section-sign is-missing">No section yet</span>
-                                    @endif
-                                    <small>{{ collect([$student?->year_level, $student?->course])->filter()->implode(' · ') ?: 'No course or year yet' }}</small>
-                                @endif
-                            </div>
+                            <x-class-sign :student="$student" />
 
                             <div class="log-notes">
                                 <h3>{{ $record->symptoms ?: 'No complaint written' }}</h3>
@@ -104,9 +88,7 @@
                             </div>
 
                             <div class="log-when">
-                                @if($record->visit_type)
-                                    <span @class(['log-type', 'is-injury' => $record->visit_type === 'injury'])><x-icon :name="$record->visit_type === 'injury' ? 'bandage' : 'thermometer'" /> {{ ucfirst($record->visit_type) }}</span>
-                                @endif
+                                <x-visit-type :value="$record->visit_type" />
                                 @if($record->time_in)
                                     <time>{{ \Carbon\Carbon::parse($record->time_in)->format('g:i A') }}</time>
                                 @endif

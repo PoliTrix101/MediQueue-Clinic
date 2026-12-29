@@ -13,10 +13,12 @@ return Application::configure(basePath: dirname(__DIR__))
         health: '/up',
     )
     ->withMiddleware(function (Middleware $middleware): void {
+        $middleware->web(append: \App\Http\Middleware\EnsureAccountActive::class);
         $middleware->alias([
             'role' => \App\Http\Middleware\RoleMiddleware::class,
             'password.changed' => \App\Http\Middleware\EnsurePasswordChanged::class,
             'student.details' => \App\Http\Middleware\EnsureStudentDetails::class,
+            'visits.close' => \App\Http\Middleware\CloseUnansweredVisits::class,
         ]);
     })
     ->withExceptions(function (Exceptions $exceptions): void {
@@ -27,5 +29,18 @@ return Application::configure(basePath: dirname(__DIR__))
                     ->withInput($request->only('email'))
                     ->withErrors(['email' => 'This page was open for too long. Please log in again.']);
             }
+        });
+
+        // The same on every other page. Scripts get the 419 itself, because they look at the status.
+        $exceptions->render(function (HttpException $e, Request $request) {
+            if ($e->getStatusCode() !== 419 || $request->header('Sec-Fetch-Mode') !== 'navigate') {
+                return null;
+            }
+
+            // Somebody who has logged in again, for example in another tab, gets the form back as it was.
+            return $request->user()
+                ? back()->withInput($request->except('_token', 'current_password', 'password', 'password_confirmation'))
+                    ->with('error', 'This page was open for too long, so nothing was saved. Please check it and try again.')
+                : redirect()->route('login')->withErrors(['email' => 'This page was open for too long. Please log in again.']);
         });
     })->create();

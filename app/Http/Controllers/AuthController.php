@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Models\User;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\RateLimiter;
@@ -39,13 +40,23 @@ class AuthController extends Controller
             ]);
         }
 
-        if (Auth::attempt($credentials, $request->boolean('remember'))) {
+        $archived = false;
+        $isActive = function (User $user) use (&$archived) {
+            return ! ($archived = $user->isArchived());
+        };
+
+        if (Auth::attemptWhen($credentials, $isActive, $request->boolean('remember'))) {
             RateLimiter::clear($key);
             $request->session()->regenerate();
 
             $dashboard = route(Auth::user()->dashboardRoute());
 
             return $request->expectsJson() ? response()->json(['redirect' => $dashboard]) : redirect($dashboard);
+        }
+
+        // Only somebody with the right password learns this.
+        if ($archived) {
+            throw ValidationException::withMessages(['email' => User::ARCHIVED_MESSAGE]);
         }
 
         RateLimiter::hit($key);

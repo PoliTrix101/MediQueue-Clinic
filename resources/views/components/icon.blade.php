@@ -2,6 +2,7 @@
 @php
     $paths = [
         'alert' => '<circle cx="12" cy="12" r="9"/><path d="M12 7.5v5M12 16h.01"/>',
+        'archive' => '<path d="M3 4h18v5H3zM5 9v10a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1V9M10 13h4"/>',
         'back' => '<path d="M19 12H5M11 6l-6 6 6 6"/>',
         'bandage' => '<rect x="1.5" y="7.5" width="21" height="9" rx="4.5" transform="rotate(-45 12 12)"/><path d="m8.8 8.8 6.4 6.4M15.2 8.8l-6.4 6.4"/>',
         'bell' => '<path d="M6 16.5V11a6 6 0 0 1 12 0v5.5l1.5 1.5h-15zM10 20.5a2.2 2.2 0 0 0 4 0M12 3v2"/>',

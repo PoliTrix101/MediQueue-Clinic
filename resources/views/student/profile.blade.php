@@ -23,7 +23,7 @@
         @csrf
         @method('PUT')
         <div class="form-grid">
-            <x-input name="student_id" :label="$student->position ? 'Staff ID' : 'Student ID'" :value="$student->student_id" hint="Your ID cannot be changed here." readonly />
+            <x-input name="student_id" :label="$student->position ? 'Staff ID' : 'Student ID'" :value="$student->student_id" :hint="$student->position ? 'Your ID cannot be changed here.' : 'Ask the admin if your ID is wrong.'" readonly />
             <x-input name="email" label="Email address" type="email" :value="$student->user?->email" :hint="$student->position ? 'Ask the admin if this must change.' : 'Your email is managed by the school.'" readonly />
             @if($student->position)
                 <x-input name="first_name" label="First name" :value="$student->first_name" required />
@@ -43,6 +43,7 @@
                 <textarea id="address" name="address" class="input">{{ old('address', $student->address) }}</textarea>
                 @error('address')<p class="field-error">{{ $message }}</p>@enderror
             </div>
+            @include('partials.health-fields')
             @unless($student->position)
                 @include('partials.contact-fields')
             @endunless

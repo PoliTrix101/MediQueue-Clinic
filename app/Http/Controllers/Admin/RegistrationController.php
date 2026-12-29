@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers\Admin;
 
+use App\Http\Controllers\Concerns\GivesTemporaryPasswords;
 use App\Http\Controllers\Controller;
 use App\Models\Student;
 use App\Models\User;
@@ -16,9 +17,11 @@ use Illuminate\Validation\ValidationException;
  */
 class RegistrationController extends Controller
 {
+    use GivesTemporaryPasswords;
+
     public const POSITIONS = ['Admin Staff', 'Janitor', 'Other Staff'];
 
-    private const ID_USED = 'This staff ID is already used in MediQueue. Check the number, or ask the clinic nurse for help.';
+    private const ID_USED = 'This staff ID is already used in MediQueue. Check the number, look for it in Users and in the Archive, or ask the clinic nurse for help.';
 
     public function create()
     {
@@ -39,6 +42,7 @@ class RegistrationController extends Controller
             'id_checked' => ['accepted'],
         ], [
             'student_id.unique' => self::ID_USED,
+            'email.unique' => User::emailUsedMessage($request->input('email'), 'This email already has a MediQueue account.'),
             'id_checked.accepted' => 'Check a valid ID before you create the account.',
         ], [
             'student_id' => 'staff ID',
@@ -75,7 +79,7 @@ class RegistrationController extends Controller
      */
     public function resetPassword(User $user)
     {
-        abort_unless(in_array($user->role, ['staff', 'nurse'], true), 404);
+        abort_unless(in_array($user->role, ['staff', 'nurse'], true) && ! $user->isArchived(), 404);
 
         $password = $this->temporaryPassword();
 
@@ -85,15 +89,5 @@ class RegistrationController extends Controller
             ->route($user->role === 'nurse' ? 'admin.nurses.show' : 'admin.users.show', $user)
             ->with('success', "New temporary password created for {$user->name}.")
             ->with('temporary_password', ['email' => $user->email, 'password' => $password]);
-    }
-
-    // No letters or numbers that look alike on paper, such as l and 1 or o and 0.
-    private function temporaryPassword(): string
-    {
-        $characters = 'abcdefghjkmnpqrstuvwxyz23456789';
-
-        return collect(range(1, 10))
-            ->map(fn () => $characters[random_int(0, strlen($characters) - 1)])
-            ->implode('');
     }
 }

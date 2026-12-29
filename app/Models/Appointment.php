@@ -56,6 +56,34 @@ class Appointment extends Model
         $query->whereIn('status', self::ACTIVE)->whereDate('appointment_date', '>=', today());
     }
 
+    // A request that was not answered before its day was over can no longer be approved, so it is closed.
+    public static function closeUnanswered(): void
+    {
+        $old = fn () => static::where('status', 'pending')->where('appointment_date', '<', today()->toDateString());
+
+        foreach ($old()->get() as $visit) {
+            // Of two pages that open at the same moment, only one closes it and tells the student.
+            $closed = $old()->whereKey($visit->id)->update([
+                'status' => 'cancelled',
+                'cancel_reason' => 'The clinic did not answer this request in time. You can book again.',
+            ]);
+
+            // Older than a week is no news any more.
+            if ($closed && $visit->appointment_date->gte(today()->subWeek())) {
+                $visit->notifyStudent('unanswered');
+            }
+        }
+    }
+
+    // For an account that goes into the archive. A visit that has started stays open, because the nurse must finish it.
+    public static function cancelBookingsOf(Student $student): void
+    {
+        foreach (static::where('student_id', $student->id)->upcoming()->where('status', '!=', 'in_consultation')->lockForUpdate()->get() as $visit) {
+            $visit->update(['status' => 'cancelled', 'cancel_reason' => 'Your account was archived, so this visit was cancelled.']);
+            $visit->queueTicket()->update(['status' => 'cancelled']);
+        }
+    }
+
     // Visits with a booked time. A walk-in has none: its time is when the nurse let the person in,
     // so it takes no slot and has no place or number in the queue.
     public function scopeBooked(Builder $query): void
@@ -104,6 +132,12 @@ class Appointment extends Model
     {
         return ! $this->walk_in && (($this->status === 'approved' && $this->startsAt()->isPast())
             || ($this->status === 'in_consultation' && $this->appointment_date->isBefore(today())));
+    }
+
+    // Its time is over, but the nurse has neither finished it nor marked it as a no-show.
+    public function isLeftOpen(): bool
+    {
+        return $this->canBeNoShow() || ($this->status === 'in_consultation' && $this->appointment_date->isBefore(today()));
     }
 
     public function studentCanCancel(): bool

@@ -13,7 +13,7 @@ use Throwable;
 
 /**
  * Asks new students for their student ID after their first Google login, and
- * older students for the emergency contacts they have not given yet.
+ * older students for the emergency contacts and health information they have not given yet.
  */
 class StudentDetailsController extends Controller
 {
@@ -24,7 +24,7 @@ class StudentDetailsController extends Controller
     {
         $student = $request->user()->student;
 
-        if ($student && ! $student->needsContacts()) {
+        if ($student && ! $student->needsDetails()) {
             return redirect()->route('user.dashboard');
         }
 
@@ -37,13 +37,14 @@ class StudentDetailsController extends Controller
     public function store(Request $request)
     {
         if ($student = $request->user()->student) {
-            if (! $student->needsContacts()) {
+            if (! $student->needsDetails()) {
                 return redirect()->route('user.dashboard');
             }
 
-            $student->update($request->validate(Student::CONTACT_RULES, Student::CONTACT_MESSAGES));
+            $details = $request->validate(Student::CONTACT_RULES + Student::healthRules(true), Student::CONTACT_MESSAGES + Student::HEALTH_MESSAGES);
+            $student->update(Student::changedHealth($details, $request->input('health_shown')));
 
-            return redirect()->route('user.dashboard')->with('success', 'Your emergency contacts are saved.');
+            return redirect()->route('user.dashboard')->with('success', 'Your details are saved.');
         }
 
         $validated = $request->validate([
@@ -53,9 +54,9 @@ class StudentDetailsController extends Controller
             'course' => ['nullable', 'string', 'max:100'],
             'year_level' => ['nullable', 'string', 'max:50'],
             'section' => ['nullable', 'string', 'max:50'],
-        ] + Student::CONTACT_RULES, [
+        ] + Student::CONTACT_RULES + Student::healthRules(true), [
             'student_id.unique' => self::ID_USED,
-        ] + Student::CONTACT_MESSAGES, [
+        ] + Student::CONTACT_MESSAGES + Student::HEALTH_MESSAGES, [
             'student_id' => 'student ID',
         ]);
 

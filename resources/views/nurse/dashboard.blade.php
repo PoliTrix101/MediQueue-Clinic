@@ -11,6 +11,10 @@
     <x-stat label="Completed" :value="$completed" icon="check" note="All time" />
 </dl>
 
+@if($leftOpen)
+    <div class="alert alert-warn" role="status"><x-icon name="clock" /> <span><strong>{{ $leftOpen }} {{ $leftOpen === 1 ? 'visit from a past day is' : 'visits from past days are' }} still open.</strong> If the student came, finish the notes. If not, mark it as a no-show. <a href="{{ route('nurse.consultations') }}">Open the list</a></span></div>
+@endif
+
 <section class="card">
     <div class="card-head">
         <h2>Today's visits</h2>

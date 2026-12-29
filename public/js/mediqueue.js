@@ -47,6 +47,14 @@
         });
     });
 
+    /* <span data-preview="field" data-empty="Name"> shows what is typed in that field */
+    document.querySelectorAll('[data-preview]').forEach((place) => {
+        const input = document.querySelector(`[name="${place.dataset.preview}"]`);
+        const show = () => { place.textContent = input.value.trim() || place.dataset.empty; };
+        input.addEventListener('input', show);
+        show();
+    });
+
     /* The eye that shows a password: <x-show-password for="inputId" /> */
     document.querySelectorAll('[data-show-password]').forEach((eye) => {
         const input = document.getElementById(eye.dataset.showPassword);
@@ -81,6 +89,96 @@
         update();
     });
 
+    /* The visit form: <form data-login-check="url" data-autosave>
+       data-autosave sends the notes to that address while the nurse types, and when the page is left.
+       Before the form itself is sent, the same address tells if the login still works. If it ended, the form stays
+       on the screen with everything in it. */
+    const loginChecks = new WeakMap(); // form => a function that gives true when it can be sent
+    document.querySelectorAll('form[data-login-check]').forEach((form) => {
+        const autosave = form.hasAttribute('data-autosave');
+        const status = document.querySelector('[data-save-status]');
+        let changed = form.hasAttribute('data-unsaved'); // it came back with a mistake to correct
+        let failed = false;
+        let sending = false;
+        let timer = null;
+
+        const say = (text, isBad = false) => {
+            status.textContent = text;
+            status.classList.toggle('is-bad', isBad);
+        };
+        const later = () => {
+            if (autosave && !sending) timer ??= setTimeout(save, failed ? 15000 : 3000);
+        };
+
+        async function save(keepalive = false) {
+            clearTimeout(timer);
+            timer = null;
+            const data = new FormData(form);
+            const headers = { Accept: 'application/json', 'X-Requested-With': 'XMLHttpRequest' };
+            // The cookie has the newest token, also after a new login in another tab.
+            const cookie = document.cookie.match(/(?:^|; )XSRF-TOKEN=([^;]*)/);
+            if (cookie) {
+                data.delete('_token');
+                headers['X-XSRF-TOKEN'] = decodeURIComponent(cookie[1]);
+            }
+            const hadChanges = changed;
+            if (autosave) changed = false;
+            let problem = 'Check the connection.';
+            try {
+                const response = await fetch(form.dataset.loginCheck, { method: 'POST', body: data, headers, keepalive: keepalive === true });
+                if (response.status === 409) {
+                    say('This visit is not open any more.', true);
+                    return true; // sending the form tells why
+                }
+                if (response.ok && !response.redirected) {
+                    const { saved, token } = await response.json();
+                    form.elements._token.value = token;
+                    failed = false;
+                    say(saved ? `Notes saved at ${new Date().toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}` : '');
+                    // What the health boxes have now is what the server has, see Student::changedHealth.
+                    if (saved) form.querySelectorAll('[name^="health_shown["]').forEach((shown) => { shown.value = data.get(shown.name.slice(13, -1)) ?? ''; });
+                    return true;
+                }
+                if ([401, 403, 419].includes(response.status) || response.redirected) problem = 'You were logged out. Log in again in another tab, then come back here.';
+            } catch { /* no connection */ }
+            changed ||= hadChanges;
+            failed = true;
+            say(`Not saved. ${problem}`, true);
+            if (changed) later();
+            return false;
+        }
+        loginChecks.set(form, save);
+
+        form.addEventListener('input', () => { changed = true; later(); });
+        const leave = () => { if (autosave && changed && !sending) save(true); };
+        addEventListener('pagehide', leave);
+        document.addEventListener('visibilitychange', () => {
+            if (document.hidden) leave();
+            else if (failed) save();
+        });
+        addEventListener('beforeunload', (event) => {
+            if (changed && !sending && (failed || !autosave)) event.preventDefault();
+        });
+        form.addEventListener('sending', () => { sending = true; });
+        addEventListener('pageshow', () => { sending = false; }); // also after going back to this page
+
+        // First the login, then the question of data-confirm.
+        let checking = false;
+        let checked = false;
+        form.addEventListener('submit', async (event) => {
+            if (checked) return;
+            event.preventDefault();
+            event.stopImmediatePropagation();
+            if (checking) return;
+            checking = true;
+            checked = await save();
+            checking = false;
+            if (checked) form.requestSubmit();
+            checked = false;
+        });
+        if (changed) later();
+    });
+
     /* <form data-confirm="Question?" data-confirm-button="Yes, cancel it">
        data-confirm-note="field" also asks for a message, and puts it in that hidden field. */
     const confirmDialog = document.getElementById('confirmDialog');
@@ -106,15 +204,19 @@
     confirmDialog?.querySelector('[data-yes]').addEventListener('click', () => {
         confirmDialog.close();
         if (pending?.dataset.confirmNote) pending.elements[pending.dataset.confirmNote].value = confirmNoteText.value;
+        pending?.dispatchEvent(new Event('sending'));
         pending?.submit();
     });
 
     /* <button type="button" form="formId" data-send-to="url"> sends the form to another address as it is, without
        checks or questions. The address is put back, so that the form still works after going back to this page. */
     document.querySelectorAll('[data-send-to]').forEach((button) => {
-        button.addEventListener('click', () => {
+        button.addEventListener('click', async () => {
+            const check = loginChecks.get(button.form);
+            if (check && !(await check())) return;
             const action = button.form.getAttribute('action');
             button.form.setAttribute('action', button.dataset.sendTo);
+            button.form.dispatchEvent(new Event('sending'));
             button.form.submit();
             button.form.setAttribute('action', action);
         });

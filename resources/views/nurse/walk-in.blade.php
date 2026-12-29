@@ -32,7 +32,7 @@
             <ul class="list">
                 @foreach($matches as $match)
                     <li>
-                        <x-person :name="$match->name" :note="collect(['ID: ' . $match->student_id, $match->position ?: $match->course, $match->year_level, $match->user_id ? null : 'No account yet'])->filter()->implode(' · ')" :photo="$match->profile_photo" />
+                        <x-person :name="$match->name" :note="collect(['ID: ' . $match->student_id, $match->position ?: $match->course, $match->year_level, $match->user_id ? null : 'No account yet', $match->user?->isArchived() ? 'Account in the archive' : null])->filter()->implode(' · ')" :photo="$match->profile_photo" />
                         <a href="{{ route('nurse.walk-in.create', ['student' => $match->id]) }}" class="btn btn-primary btn-sm" aria-label="Choose {{ $match->name }}">Choose</a>
                     </li>
                 @endforeach
@@ -98,6 +98,9 @@
                     @unless($student->user_id)
                         <x-detail label="Account" value="No account yet" />
                     @endunless
+                    @if($student->user?->isArchived())
+                        <x-detail label="Account" value="In the archive" />
+                    @endif
                 </dl>
             </aside>
         @endif

@@ -38,7 +38,7 @@
                         <label for="nurse_position">Position</label>
                         <select name="nurse_position" id="nurse_position" class="input">
                             <option value="">Select your position</option>
-                            @foreach(['Clinic Nurse', 'Head Nurse', 'School Nurse', 'Clinic Assistant'] as $position)
+                            @foreach(\App\Models\User::NURSE_POSITIONS as $position)
                                 <option value="{{ $position }}" @selected(old('nurse_position', $user->nurse_position) === $position)>{{ $position }}</option>
                             @endforeach
                         </select>

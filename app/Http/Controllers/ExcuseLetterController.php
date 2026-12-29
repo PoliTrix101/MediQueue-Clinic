@@ -25,20 +25,25 @@ class ExcuseLetterController extends Controller
 
         [$start, $end] = [$appointment->startsAt(), $appointment->startsAt()->addMinutes(Appointment::SLOT_MINUTES)];
 
-        // A walk-in has no booked time, so the letter gives the times that the nurse wrote down.
+        // The times that the nurse wrote down. The clinic can be late, so they may differ from the booked time.
+        $record = $appointment->clinicRecord;
+        $seenAt = $record?->time_in ? Carbon::parse($appointment->appointment_date->toDateString() . ' ' . $record->time_in) : null;
+        $seenUntil = $record?->time_out ? Carbon::parse($appointment->appointment_date->toDateString() . ' ' . $record->time_out) : null;
+
+        // A walk-in has no booked time.
         if ($appointment->walk_in) {
-            $record = $appointment->clinicRecord;
-            $start = $record?->time_in ? Carbon::parse($appointment->appointment_date->toDateString() . ' ' . $record->time_in) : $start;
-            $end = $record?->time_out ? Carbon::parse($appointment->appointment_date->toDateString() . ' ' . $record->time_out) : null;
+            [$start, $end] = [$seenAt ?? $start, $seenUntil];
         }
 
-        $headNurses = User::where('role', 'nurse')->where('nurse_position', 'Head Nurse')->limit(2)->pluck('name');
+        $headNurses = User::active()->where('role', 'nurse')->where('nurse_position', 'Head Nurse')->limit(2)->pluck('name');
 
         return view('excuse-letter', [
             'appointment' => $appointment,
             'student' => $student,
             'start' => $start,
             'end' => $end,
+            'seenAt' => $seenAt,
+            'seenUntil' => $seenUntil,
             // With none or several, the name is written by hand.
             'headNurse' => $headNurses->count() === 1 ? $headNurses->first() : null,
             'dean' => config('clinic.dean'),

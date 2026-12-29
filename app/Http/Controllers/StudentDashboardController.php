@@ -93,10 +93,7 @@ class StudentDashboardController extends Controller
             ->latest('updated_at')
             ->first();
 
-        // Every nurse of that day is out, for example after the visit was booked.
-        $nurseOut = $appointment
-            && $appointment->status !== 'in_consultation'
-            && $this->nurseAvailability()->get($appointment->appointment_date->toDateString())?->isEmpty();
+        $nurseOut = $this->noNurseFor($appointment);
 
 
         /*
@@ -110,6 +107,7 @@ class StudentDashboardController extends Controller
                 'role',
                 'nurse'
             )
+            ->whereNull('archived_at')
             ->select(
                 'id',
                 'name',
@@ -143,6 +141,7 @@ class StudentDashboardController extends Controller
                 'users.nurse_position',
                 'users.nurse_status'
             )
+            ->whereNull('users.archived_at')
             ->orderBy(
                 'nurse_schedules.schedule_date',
                 'asc'
@@ -175,6 +174,15 @@ class StudentDashboardController extends Controller
     }
 
 
+    // Every nurse of that day is out, for example after the visit was booked.
+    private function noNurseFor(?Appointment $appointment): bool
+    {
+        return $appointment
+            && $appointment->status !== 'in_consultation'
+            && $this->nurseAvailability()->get($appointment->appointment_date->toDateString())?->isEmpty();
+    }
+
+
     /*
     |--------------------------------------------------------------------------
     | My Appointments
@@ -185,22 +193,24 @@ class StudentDashboardController extends Controller
     {
         $student = $this->getStudent();
 
-        $appointments = Appointment::with(
-            'queueTicket'
-        )
-            ->where(
-                'student_id',
-                $student->id
-            )
+        // The next visit is on the ticket, and all others are in the list below it.
+        $next = $this->nextVisit($student);
+
+        $visits = Appointment::with('service')
+            ->where('student_id', $student->id)
+            ->when($next['appointment'], fn ($query, $visit) => $query->whereKeyNot($visit->id))
             // A cancelled walk-in is a mistake of the nurse, such as the wrong person.
             ->whereNot(fn ($query) => $query->where('walk_in', true)->where('status', 'cancelled'))
-            ->latest()
+            ->orderByDesc('appointment_date')
+            ->orderByDesc('appointment_time')
             ->get();
 
-        return view(
-            'student.appointments',
-            compact('appointments')
-        );
+        return view('student.appointments', $next + [
+            'visits' => $visits,
+            'nurseOut' => $this->noNurseFor($next['appointment']),
+            'canBook' => ! $this->openVisit($student),
+            'getsLetter' => ! $student->position,
+        ]);
     }
 
 
@@ -224,18 +234,6 @@ class StudentDashboardController extends Controller
     }
 
 
-    // A student has one open booking at a time, so nobody can fill the whole day.
-    // A visit whose time is over does not count, so a student who missed it can book again.
-    private function openVisit(Student $student): ?Appointment
-    {
-        return Appointment::where('student_id', $student->id)
-            ->booked()
-            ->upcoming()
-            ->orderBy('appointment_date')
-            ->orderBy('appointment_time')
-            ->get()
-            ->first(fn ($visit) => $visit->status === 'in_consultation' || ! $visit->hasEnded());
-    }
 
 
     /*
@@ -395,20 +393,16 @@ class StudentDashboardController extends Controller
         $student = $this->getStudent();
 
 
-        $records = ClinicRecord::with(
-            'appointment'
-        )
-            ->where(
-                'student_id',
-                $student->id
-            )
-            ->latest()
-            ->get();
-
+        // Newest visit first. A record can be written later than the visit, so its own date does not tell the order.
+        $records = ClinicRecord::with('appointment.service')
+            ->where('student_id', $student->id)
+            ->latest('id')
+            ->get()
+            ->sortByDesc(fn ($record) => $record->startedAt() ?? $record->visit_date);
 
         return view(
             'student.history',
-            compact('records')
+            compact('student', 'records')
         );
     }
 
@@ -488,7 +482,7 @@ class StudentDashboardController extends Controller
                 'max:2048',
             ],
 
-        ] + ($student->position ? [] : Student::CONTACT_RULES), Student::CONTACT_MESSAGES);
+        ] + ($student->position ? [] : Student::CONTACT_RULES) + Student::healthRules(! $student->position), Student::CONTACT_MESSAGES + Student::HEALTH_MESSAGES);
 
 
         /*
@@ -537,7 +531,7 @@ class StudentDashboardController extends Controller
         */
 
         $student->update(
-            $validated
+            Student::changedHealth($validated, $request->input('health_shown'))
         );
 
 

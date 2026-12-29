@@ -4,8 +4,10 @@ namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
 use Illuminate\Support\Carbon;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
+use Illuminate\Support\Facades\Validator;
 use Illuminate\Support\Arr;
 use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
@@ -13,6 +15,7 @@ use App\Http\Controllers\Concerns\ChecksAppointmentSlots;
 use App\Models\Appointment;
 use App\Models\ClinicRecord;
 use App\Models\QueueTicket;
+use App\Models\Student;
 use App\Services\SmsSender;
 
 class NurseController extends Controller
@@ -64,6 +67,13 @@ class NurseController extends Controller
 
         $inConsultation = DB::table('appointments')
             ->where('status', 'in_consultation')
+            ->whereDate('appointment_date', $today)
+            ->count();
+
+        // Only the nurse knows if these students came.
+        $leftOpen = DB::table('appointments')
+            ->whereIn('status', ['approved', 'in_consultation'])
+            ->whereDate('appointment_date', '<', $today)
             ->count();
 
         $completed = DB::table('appointments')
@@ -77,6 +87,7 @@ class NurseController extends Controller
                 'waitingStudents',
                 'todayAppointmentsCount',
                 'inConsultation',
+                'leftOpen',
                 'completed'
             )
         );
@@ -382,7 +393,7 @@ class NurseController extends Controller
             $appointment->id
         )->first();
 
-        // Notes from before an emergency. They stay saved until the visit is completed.
+        // Notes that were typed before, such as until an emergency. They stay saved until the visit is completed.
         if (! $clinicRecord && $draft = json_decode((string) $appointment->draft, true)) {
             $clinicRecord = new ClinicRecord($draft);
         }
@@ -440,7 +451,7 @@ class NurseController extends Controller
                 'clinicRecord',
                 'timeIn',
                 'isBack'
-            )
+            ) + ['student' => Student::find($appointment->actual_student_id)]
         );
     }
 
@@ -466,12 +477,7 @@ class NurseController extends Controller
 
             $wasOnHold = $appointment->isOnHold();
 
-            $appointment->update([
-                'held_at' => $appointment->held_at ?? now(),
-                'draft' => array_filter($this->typedNotes($request), fn ($value, $field) => isset(ClinicRecord::CHECKS[$field])
-                    ? is_array($value)
-                    : is_scalar($value), ARRAY_FILTER_USE_BOTH),
-            ]);
+            $this->keepNotes($request, $appointment, ['held_at' => $appointment->held_at ?? now()]);
 
             // A double click is one emergency.
             if (! $wasOnHold) {
@@ -484,6 +490,49 @@ class NurseController extends Controller
         return redirect()->route('nurse.walk-in.create')->with(...$held
             ? ['success', "{$held->student->name} is on hold and your notes are saved. Now find the person with the emergency."]
             : ['error', 'That visit was not open any more, so it was not put on hold.']);
+    }
+
+    /*
+    | The visit form sends its notes here while the nurse types, so that nothing is lost when the page is left
+    | or the login ends. It also asks here if the login still works before it is sent, see mediqueue.js.
+    */
+    public function saveDraft(Request $request, $id)
+    {
+        $status = DB::transaction(function () use ($request, $id) {
+            $appointment = Appointment::lockForUpdate()->findOrFail($id);
+
+            if ($appointment->status === 'in_consultation') {
+                $this->keepNotes($request, $appointment);
+            }
+
+            return $appointment->status;
+        });
+
+        // The notes of a finished visit are only changed with its button, which keeps the old version.
+        return response()->json(
+            ['saved' => $status === 'in_consultation', 'token' => csrf_token()],
+            in_array($status, ['in_consultation', 'completed'], true) ? 200 : 409
+        );
+    }
+
+    // Keeps the notes as they are, without checks, until the visit is completed.
+    private function keepNotes(Request $request, Appointment $appointment, array $values = []): void
+    {
+        $appointment->update($values + [
+            'draft' => array_filter($this->typedNotes($request), fn ($value, $field) => isset(ClinicRecord::CHECKS[$field])
+                ? is_array($value)
+                : is_scalar($value), ARRAY_FILTER_USE_BOTH),
+        ]);
+        $this->saveHealth($request, $appointment->student_id);
+    }
+
+    // The allergies and health conditions in the visit form belong to the person, not to this one visit.
+    private function saveHealth(Request $request, ?int $studentId): void
+    {
+        // Without a message about it, because an emergency does not wait for a box with too much text.
+        $typed = Validator::make($request->only(array_keys(Student::HEALTH)), Student::healthRules(false))->valid();
+
+        Student::find($studentId)?->update(Student::changedHealth($typed, $request->input('health_shown')));
     }
 
     // What is in the visit form, by the column it belongs to. Browsers leave out a group
@@ -546,7 +595,7 @@ class NurseController extends Controller
             'accompanied_by' => 'nullable|string|max:100',
             'conscious_state' => ['nullable', Rule::in(ClinicRecord::CONSCIOUS_STATES)],
             'parents_notified' => 'nullable|boolean',
-        ];
+        ] + Student::healthRules(false);
 
         foreach (ClinicRecord::CHECKS as $field => $options) {
             $rules[$field] = 'nullable|array';
@@ -604,6 +653,8 @@ class NurseController extends Controller
             } else {
                 ClinicRecord::create($values + ['appointment_id' => $appointment->id, 'nurse_id' => auth()->id()]);
             }
+
+            $this->saveHealth($request, $appointment->student_id);
 
             DB::table('appointments')
                 ->where('id', $id)
@@ -724,6 +775,10 @@ class NurseController extends Controller
             return $this->cannotReschedule();
         }
 
+        if ($why = $this->hasOtherVisit($appointment)) {
+            return $this->cannotReschedule($why);
+        }
+
         return view('nurse.reschedule', [
             'appointment' => $appointment,
             'availability' => $this->nurseAvailability(),
@@ -735,7 +790,7 @@ class NurseController extends Controller
 
     public function rescheduleAppointment(Request $request, SmsSender $sms, $id)
     {
-        Appointment::findOrFail($id);
+        $studentId = Appointment::findOrFail($id)->student_id;
 
         $validated = $request->validate([
             ...$this->slotRules(),
@@ -744,11 +799,15 @@ class NurseController extends Controller
 
         $date = $validated['appointment_date'];
 
-        $moved = $this->takeSlot($date, $validated['appointment_time'], fn () => DB::transaction(function () use ($id, $date, $validated) {
+        $move = fn () => DB::transaction(function () use ($id, $date, $validated) {
             $appointment = Appointment::lockForUpdate()->findOrFail($id);
 
             if ($appointment->walk_in || ! in_array($appointment->status, Appointment::ACTIVE, true)) {
                 return null;
+            }
+
+            if ($why = $this->hasOtherVisit($appointment)) {
+                return $why;
             }
 
             $ticket = $appointment->queueTicket;
@@ -777,10 +836,16 @@ class NurseController extends Controller
             $appointment->notifyStudent('moved');
 
             return $appointment->setRelation('queueTicket', $ticket);
-        }));
+        });
 
-        if (! $moved) {
-            return $this->cannotReschedule();
+        // The same lock as for booking, so that the student cannot book another visit at this moment.
+        $moved = Cache::lock('student-booking:' . $studentId, 10)->block(
+            5,
+            fn () => $this->takeSlot($date, $validated['appointment_time'], $move)
+        );
+
+        if (! $moved instanceof Appointment) {
+            return $this->cannotReschedule($moved);
         }
 
         $message = 'Appointment moved to ' . Carbon::parse($date . ' ' . $validated['appointment_time'])->format('l, F j \a\t g:i A') . '.';
@@ -822,11 +887,20 @@ class NurseController extends Controller
                 : ' It still needs approval.');
     }
 
-    private function cannotReschedule()
+    private function cannotReschedule(?string $why = null)
     {
         return redirect()
             ->route('nurse.appointments')
-            ->with('error', 'Walk-ins and finished or cancelled appointments cannot be rescheduled.');
+            ->with('error', $why ?? 'Walk-ins and finished or cancelled appointments cannot be rescheduled.');
+    }
+
+    // A student who missed a visit can book again. Moving the missed one would then give them two.
+    private function hasOtherVisit(Appointment $appointment): ?string
+    {
+        $other = $appointment->student ? $this->openVisit($appointment->student, $appointment->id) : null;
+
+        return $other ? "{$appointment->student->name} already has another visit on {$other->startsAt()->format('l, F j \a\t g:i A')},"
+            . ' so this one was not moved. Cancel one of the two, or mark the missed one as a no-show.' : null;
     }
 
 

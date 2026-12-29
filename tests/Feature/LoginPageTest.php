@@ -240,7 +240,7 @@ class LoginPageTest extends TestCase
             ->assertSessionHasInput('email', 'ana@example.com')
             ->assertSessionMissing('_old_input.password');
 
-        // Only the login page does this.
+        // Scripts get the error itself. For other pages, see NotesAutosaveTest.
         $this->post(route('logout'))->assertStatus(419);
     }
 }

@@ -114,6 +114,23 @@ class ExcuseLetterTest extends TestCase
         $this->assertSame(['Juan Dela Cruz', 'Juan Dela Cruz'], [$student->fresh()->name, $user->fresh()->name]);
     }
 
+    public function test_the_letter_also_has_the_hours_that_the_nurse_wrote_down(): void
+    {
+        $visit = $this->visit();
+        $record = ClinicRecord::create(['student_id' => $visit->student_id, 'appointment_id' => $visit->id, 'nurse_id' => $this->nurse->id, 'visit_date' => '2026-03-10']);
+        $letter = fn () => preg_replace("/\s+/", " ", strip_tags($this->actingAs($this->nurse)->get(route('nurse.appointment.letter', $visit->id))->assertOk()->getContent()));
+        $booked = "on Tuesday, March 10, 2026. The appointment was scheduled from 9:00 AM to 9:30 AM";
+
+        $this->assertStringContainsString("{$booked}. We kindly ask", $letter());
+
+        // The clinic was late.
+        $record->update(['time_in' => '10:15']);
+        $this->assertStringContainsString("{$booked}, and the student was attended to at 10:15 AM. We kindly ask", $letter());
+
+        $record->update(['time_out' => '11:20']);
+        $this->assertStringContainsString("{$booked}, and the student was attended to from 10:15 AM to 11:20 AM. We kindly ask", $letter());
+    }
+
     public function test_unknown_names_leave_a_line_to_write_on(): void
     {
         config(['clinic.dean' => null]);

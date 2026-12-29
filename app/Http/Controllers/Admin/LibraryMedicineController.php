@@ -13,12 +13,24 @@ use Illuminate\Validation\Rule;
  */
 class LibraryMedicineController extends Controller
 {
-    public function index()
+    public function index(Request $request)
     {
+        $request->validate(['search' => 'nullable|string|max:100']);
+        $words = preg_split('/[\s,]+/', (string) $request->query('search'), -1, PREG_SPLIT_NO_EMPTY);
+        $mostMissed = $request->query('sort') === 'missed';
+
         return view('admin.library.index', [
-            'medicines' => LibraryMedicine::withSum('misses', 'times')->orderBy('name')->paginate(15),
+            'medicines' => LibraryMedicine::withSum('misses', 'times')
+                ->tap(fn ($query) => collect($words)->each(fn ($word) => $query->whereAny(['name', 'drug_class', 'definition', 'common_use'], 'like', "%{$word}%")))
+                ->when($mostMissed, fn ($query) => $query->orderByDesc('misses_sum_times'))
+                ->orderBy('name')
+                ->paginate(12)
+                ->withQueryString(),
+            'mostMissed' => $mostMissed,
+            'total' => LibraryMedicine::count(),
+            'played' => LibraryScore::selectRaw('COUNT(*) AS players, COALESCE(SUM(runs), 0) AS runs, COALESCE(SUM(wins), 0) AS wins')->toBase()->first(),
             'missed' => LibraryMedicine::whereHas('misses')->withSum('misses', 'times')->withCount('misses')->orderByDesc('misses_sum_times')->orderBy('name')->limit(5)->get(),
-            'scores' => LibraryScore::with(['user:id,name,email', 'user.student'])->orderByDesc('best_score')->orderBy('updated_at')->limit(10)->get(),
+            'scores' => LibraryScore::with(['user:id,name,email', 'user.student'])->whereHas('user', fn ($user) => $user->active())->orderByDesc('best_score')->orderBy('updated_at')->limit(10)->get(),
         ]);
     }
 

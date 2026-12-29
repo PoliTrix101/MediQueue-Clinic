@@ -16,12 +16,18 @@
     <div class="alert" role="status"><x-icon name="undo" /> <span><strong>Back to {{ $appointment->first_name }}.</strong> The visit is not on hold any more, and your notes are here again.</span></div>
 @endif
 
+{{-- Not on a finished visit: that page only corrects what was written then. --}}
+@if($student && ! $isDone)
+    <x-health-alert :student="$student" />
+@endif
+
 <div class="split">
     <section class="card">
         {{-- It stays in view, because an emergency can come while the nurse is far down the form. --}}
         <div @class(['card-head', 'card-head-stays' => ! $isDone])>
             <h2>Consultation notes</h2>
             <div class="row">
+                <span class="save-status" data-save-status role="status">@unless($isDone)Notes save by themselves @endunless</span>
                 <x-status :value="$appointment->status" />
                 @if(! $isDone)
                     {{-- Not a submit button: it is the first one, so Enter in a text box would press it. --}}
@@ -30,6 +36,7 @@
             </div>
         </div>
         <form action="{{ route('nurse.consultation.complete', $appointment->id) }}" method="POST" id="visitForm" class="card-body visit-form"
+            data-login-check="{{ route('nurse.consultation.draft', $appointment->id) }}" @unless($isDone) data-autosave @endunless @if($errors->any()) data-unsaved @endif
             data-confirm="{{ $isDone ? 'Save changes to this record?' : 'Complete this consultation?' }}"
             data-confirm-text="{{ $isDone ? 'The old version stays in the history of this record, with your name.' : 'The notes will be saved to the student\'s clinic record.' }}"
             data-confirm-button="{{ $isDone ? 'Save changes' : 'Complete consultation' }}" data-confirm-safe>
@@ -57,6 +64,10 @@
                     ['medicine_given', 'medicine_given'],
                     ['notes', 'notes'],
                 ] as [$field, $column])
+                    {{-- Right before the treatment and the medicine. They are saved to the profile, for the next visits too. --}}
+                    @if($field === 'treatment' && $student && ! $isDone)
+                        <x-health-inputs :person="$student" flag />
+                    @endif
                     <div @class(['field', 'for-illness' => $field === 'medicine_given'])>
                         <label for="{{ $field }}">
                             @if($illnessLabels[$column] === ($injuryLabels[$column] ?? $illnessLabels[$column]))

@@ -86,17 +86,46 @@ class ClinicRecord extends Model
         'parents_notified' => 'boolean',
     ];
 
-    /** The nurse's notes with their labels. Records from before the visit form keep their old labels. */
-    public function noteDetails(): array
+    // Records from before the visit form keep their old labels.
+    private function noteLabels(): array
     {
-        $labels = self::NOTES[$this->visit_type] ?? [
+        return self::NOTES[$this->visit_type] ?? [
             'symptoms' => 'Symptoms',
             'assessment' => 'Diagnosis',
             'treatment' => 'Treatment',
             'notes' => 'Additional notes',
         ];
+    }
 
-        return collect($labels)->mapWithKeys(fn ($label, $column) => [$label => $this->$column])->all();
+    /** The nurse's notes with their labels. */
+    public function noteDetails(): array
+    {
+        return collect($this->noteLabels())->mapWithKeys(fn ($label, $column) => [$label => $this->$column])->all();
+    }
+
+    /** The same notes for the patient, in plain words and without the empty ones. The complaint is the title there. */
+    public function notesForPatient(): array
+    {
+        $labels = [
+            'assessment' => $this->visit_type === 'injury' ? 'Assessment' : 'Diagnosis',
+            'treatment' => 'Treatment',
+            'medicine_given' => 'Medicine given',
+            'notes' => 'Notes from the nurse',
+        ];
+
+        return collect($labels)
+            ->intersectByKeys($this->noteLabels())
+            ->map(fn ($label, $column) => ['label' => $label, 'text' => $this->$column])
+            ->filter(fn ($note) => filled($note['text']))
+            ->all();
+    }
+
+    /** When the visit began: the time that the nurse wrote down, or else the booked time. */
+    public function startedAt(): ?Carbon
+    {
+        $time = $this->time_in ?? $this->appointment?->appointment_time;
+
+        return $time ? Carbon::parse($this->visit_date->toDateString() . ' ' . $time) : null;
     }
 
     /** Vital signs, observations and what happened after the visit, with their labels. */

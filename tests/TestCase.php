@@ -13,5 +13,7 @@ abstract class TestCase extends BaseTestCase
         'emergency_contact' => '09171234567',
         'guardian_name' => 'Pedro Cruz',
         'guardian_contact' => '09181234567',
+        'allergies' => 'None',
+        'health_conditions' => 'None',
     ];
 }

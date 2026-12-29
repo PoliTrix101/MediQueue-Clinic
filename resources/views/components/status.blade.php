@@ -11,6 +11,7 @@
         'completed' => ['Completed', 'ok'],
         'cancelled' => ['Cancelled', 'bad'],
         'no_show' => ['No-show', 'bad'],
+        'not_closed' => ['Not closed yet', 'none'],
     ][$value] ?? [ucfirst(str_replace('_', ' ', $value ?: 'Unknown')), 'none'];
 @endphp
 <span class="badge badge-{{ $tone }}">{{ $label }}</span>

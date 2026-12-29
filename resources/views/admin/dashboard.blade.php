@@ -5,61 +5,73 @@
 
 @section('content')
 <dl class="stats">
-    <x-stat label="Users" :value="$totalUsers" icon="users" />
-    <x-stat label="Students" :value="$totalStudents" icon="student" />
-    <x-stat label="Staff" :value="$totalStaff" icon="user" />
-    <x-stat label="Nurses" :value="$totalNurses" icon="stethoscope" />
+    <x-stat label="Users" :value="number_format($totalUsers)" icon="users" :href="route('admin.users.index')" />
+    <x-stat label="Students" :value="number_format($totalStudents)" icon="student" :href="route('admin.students.index')" />
+    <x-stat label="Staff" :value="number_format($totalStaff)" icon="user" :href="route('admin.users.index', ['role' => 'staff'])" />
+    <x-stat label="Nurses" :value="number_format($totalNurses)" icon="stethoscope" :href="route('admin.nurses.index')" />
 </dl>
 
-<div class="split">
-    <section class="card">
-        <div class="card-head">
-            <h2>Appointments per month</h2>
-            <p>{{ now()->year }}</p>
-        </div>
-        <div class="card-body">
-            @php($highest = max(1, ...$monthData))
-            <ol class="bars">
-                @foreach($monthLabels as $i => $label)
-                    <li>
-                        <div><b>{{ $monthData[$i] ?: '' }}</b><i style="height: {{ round($monthData[$i] / $highest * 85, 1) }}%"></i></div>
-                        <span aria-hidden="true">{{ substr($label, 0, 1) }}</span>
-                        <span class="sr-only">{{ $label }}: {{ $monthData[$i] }}</span>
-                    </li>
-                @endforeach
-            </ol>
-        </div>
-    </section>
-
-    <section class="card">
-        <div class="card-head">
-            <h2>Appointment status</h2>
-            <p>{{ $totalAppointments }} total</p>
-        </div>
-        <ul class="list">
-            <li><x-status value="pending" /> <strong class="num">{{ $pendingAppointments }}</strong></li>
-            <li><x-status value="approved" /> <strong class="num">{{ $approvedAppointments }}</strong></li>
-            <li><x-status value="in_consultation" /> <strong class="num">{{ $inConsultationAppointments }}</strong></li>
-            <li><x-status value="completed" /> <strong class="num">{{ $completedAppointments }}</strong></li>
-            <li><x-status value="cancelled" /> <strong class="num">{{ $cancelledAppointments }}</strong></li>
-            <li><x-status value="no_show" /> <strong class="num">{{ $noShowAppointments }}</strong></li>
-        </ul>
-    </section>
+{{-- The year is for all three graphs under it --}}
+<div class="section-head">
+    <div>
+        <h2>Clinic appointments</h2>
+        <p>{{ number_format($totalVisits) }} in {{ $year }}, cancelled ones included</p>
+    </div>
+    @if(count($years) > 1)
+        <nav class="tabs" aria-label="Year">
+            @foreach($years as $choice)
+                <a href="{{ route('admin.dashboard', ['year' => $choice]) }}" class="tab" @if($choice === $year) aria-current="page" @endif>{{ $choice }}</a>
+            @endforeach
+        </nav>
+    @endif
 </div>
 
-<section class="card">
-    <div class="card-head"><h2>Recent appointments</h2></div>
-    @if($recentAppointments->isEmpty())
-        <x-empty icon="calendar" title="No appointments yet" />
-    @else
-        <ul class="list">
-            @foreach($recentAppointments as $appointment)
-                <li>
-                    <div><strong>#{{ $appointment->id }}</strong> <span class="muted">{{ $appointment->appointment_date?->format('M d, Y') ?? '—' }}</span></div>
-                    <x-status :value="$appointment->shownStatus()" />
-                </li>
-            @endforeach
-        </ul>
-    @endif
-</section>
+@if($totalVisits === 0)
+    <section class="card"><x-empty icon="chart" title="No appointments in {{ $year }}"><p>The graphs show up here after the first booking or walk-in.</p></x-empty></section>
+@else
+    <section class="card">
+        <div class="card-head"><h3>Appointments per month</h3></div>
+        <x-graph-columns class="card-body" :columns="$months" :series="['Booked', 'Walk-in']" name="Month" unit="appointment" />
+    </section>
+
+    <div class="halves halves-even">
+        <section class="card">
+            <div class="card-head"><h3>What happened to them</h3></div>
+            <x-graph-bars class="card-body" :rows="$statuses" name="Status" unit="appointment" />
+        </section>
+        <section class="card">
+            <div class="card-head"><h3>Busiest days of the week</h3></div>
+            <x-graph-bars class="card-body" :rows="$weekdays" name="Day" unit="appointment" />
+        </section>
+    </div>
+@endif
+
+<div class="section-head"><h2>Right now</h2></div>
+
+<div class="halves">
+    <section class="card">
+        <div class="card-head"><h3>Students in each course</h3></div>
+        @if($courses)
+            <x-graph-bars class="card-body lying-long" :rows="$courses" name="Course" unit="student" />
+        @else
+            <x-empty icon="student" title="No students yet" />
+        @endif
+    </section>
+
+    <section class="card">
+        <div class="card-head"><h3>Newest appointments</h3></div>
+        @if($recentAppointments->isEmpty())
+            <x-empty icon="calendar" title="No appointments yet" />
+        @else
+            <ul class="list">
+                @foreach($recentAppointments as $appointment)
+                    <li>
+                        <div><strong>#{{ $appointment->id }}</strong> <span class="muted">{{ $appointment->appointment_date?->format('D, M j, Y') ?? '—' }}</span></div>
+                        <x-status :value="$appointment->shownStatus()" />
+                    </li>
+                @endforeach
+            </ul>
+        @endif
+    </section>
+</div>
 @endsection

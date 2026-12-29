@@ -4,50 +4,52 @@
 
 @section('content')
 <x-back :href="route('admin.nurses.index')">Back to nurses</x-back>
-
-@include('partials.temporary-password')
+@include('partials.temporary-password', ['receiver' => 'nurse'])
+<x-archived :user="$nurse" />
 
 <section class="card profile-head">
     <x-avatar :name="$nurse->name ?? ''" :photo="$nurse->profile_photo" class="avatar-lg" />
     <div>
         <h2>{{ $nurse->name ?? 'Unknown nurse' }}</h2>
-        <p class="muted">{{ $nurse->email }}</p>
+        <p class="muted">{{ $nurse->nurse_position ?: 'Nurse' }}</p>
     </div>
-    <x-role value="nurse" />
+    <x-availability :value="$nurse->nurse_status" />
 </section>
 
-<section class="card">
-    <div class="card-head"><h2>Account information</h2></div>
-    <dl class="card-body details">
-        <x-detail label="User ID" :value="$nurse->id" />
-        <x-detail label="Position" :value="$nurse->nurse_position" />
-        <x-detail label="Email status"><x-verified :value="$nurse->email_verified_at" /></x-detail>
-        <x-detail label="Registered" :value="$nurse->created_at?->format('F j, Y g:i A')" />
-        <x-detail label="Last updated" :value="$nurse->updated_at?->format('F j, Y g:i A')" />
-    </dl>
-</section>
+<div @class(['split' => ! $nurse->isArchived()])>
+    <div class="stack">
+        <section class="card">
+            <div class="card-head"><h2>Account</h2></div>
+            <dl class="card-body details">
+                <x-detail label="Email address" :value="$nurse->email" />
+                <x-detail label="Email status"><x-verified :value="$nurse->email_verified_at" /></x-detail>
+                <x-detail label="Registered" :value="$nurse->created_at?->format('F j, Y g:i A')" />
+                <x-detail label="Last updated" :value="$nurse->updated_at?->format('F j, Y g:i A')" />
+                <x-detail label="User number" :value="$nurse->id" />
+            </dl>
+        </section>
 
-<section class="card">
-    <div class="card-head"><h2>Login information</h2></div>
-    <div class="card-body">
-        <dl class="details">
-            <x-detail label="Password"><x-password-state :temporary="$nurse->must_change_password" owner="nurse" /></x-detail>
-        </dl>
-        <form method="POST" action="{{ route('admin.users.temporary-password', $nurse) }}" class="form-actions" data-confirm="Create a new temporary password?" data-confirm-text="The password {{ $nurse->name }} uses now will stop working." data-confirm-button="Create password" data-confirm-safe>
-            @csrf
-            <button type="submit" class="btn btn-secondary">New temporary password</button>
-        </form>
+        @unless($nurse->isArchived())
+        <section class="card">
+            <div class="card-head"><h2>What this nurse can manage</h2></div>
+            <div class="card-body tiles">
+                @foreach(['calendar' => 'Appointments', 'ticket' => 'Queue', 'stethoscope' => 'Consultations', 'record' => 'Clinic records', 'users' => 'Student information', 'clock' => 'Nurse schedule', 'user' => 'Own profile'] as $icon => $label)
+                    <div class="tile"><x-icon :name="$icon" /> {{ $label }}</div>
+                @endforeach
+            </div>
+        </section>
+        @endunless
     </div>
-</section>
 
-<section class="card">
-    <div class="card-head"><h2>What this nurse can manage</h2></div>
-    <div class="card-body tiles">
-        @foreach(['calendar' => 'Appointments', 'ticket' => 'Queue', 'stethoscope' => 'Consultations', 'record' => 'Clinic records', 'users' => 'Student information', 'clock' => 'Nurse schedule', 'user' => 'Own profile'] as $icon => $label)
-            <div class="tile"><x-icon :name="$icon" /> {{ $label }}</div>
-        @endforeach
-    </div>
-</section>
+    @unless($nurse->isArchived())
+        <div class="stack">
+            <x-password-reset :user="$nurse" owner="nurse" />
+            <x-archive-account :user="$nurse" />
+        </div>
+    @endunless
+</div>
 
-<div class="alert"><x-icon name="alert" /> <span>Here you can only create a new temporary password. Nurses manage their own profile, schedule and clinic work.</span></div>
+@unless($nurse->isArchived())
+<div class="alert"><x-icon name="alert" /> <span>Here you can create a new temporary password or archive the account. Nurses manage their own profile, schedule and clinic work.</span></div>
+@endunless
 @endsection

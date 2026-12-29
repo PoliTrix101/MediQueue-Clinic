@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Concerns;
 
 use App\Models\Appointment;
+use App\Models\Student;
 use Closure;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Cache;
@@ -25,6 +26,7 @@ trait ChecksAppointmentSlots
         return DB::table('nurse_schedules')
             ->join('users', 'nurse_schedules.nurse_id', '=', 'users.id')
             ->where('users.role', 'nurse')
+            ->whereNull('users.archived_at')
             ->where('schedule_date', '>=', today()->toDateString())
             ->orderBy('schedule_date')
             ->orderBy('users.name')
@@ -72,6 +74,20 @@ trait ChecksAppointmentSlots
                 },
             ],
         ];
+    }
+
+    // A student has one open booking at a time, so nobody can fill the whole day.
+    // A visit whose time is over does not count, so a student who missed it can book again.
+    private function openVisit(Student $student, ?int $except = null): ?Appointment
+    {
+        return Appointment::where('student_id', $student->id)
+            ->when($except, fn ($query) => $query->whereKeyNot($except))
+            ->booked()
+            ->upcoming()
+            ->orderBy('appointment_date')
+            ->orderBy('appointment_time')
+            ->get()
+            ->first(fn ($visit) => $visit->status === 'in_consultation' || ! $visit->hasEnded());
     }
 
     // Runs $save only when the time is still ahead and nobody has booked it.

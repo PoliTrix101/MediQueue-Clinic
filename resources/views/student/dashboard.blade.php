@@ -42,15 +42,8 @@
         @endif
     </div>
     <div class="ticket-stub">
-        @if($queue)
-            <span>Your queue number</span>
-            <strong>{{ $queue->queue_number }}</strong>
-            <span class="small">{{ $appointment->isOnHold() ? 'On hold, please wait' : ($queue->status === 'in_consultation' ? 'It is your turn' : ($peopleAhead ? $peopleAhead . ' ahead of you' : 'You are next')) }}</span>
-            @if($currentQueue && $currentQueue->isNot($queue))<span class="small">Now serving {{ $currentQueue->queue_number }}</span>@endif
-        @elseif($appointment)
-            <span>Queue number</span>
-            <strong>—</strong>
-            <span class="small">Given once approved</span>
+        @if($appointment)
+            @include('partials.ticket-number')
         @else
             <span>Total visits booked</span>
             <strong>{{ $appointments }}</strong>

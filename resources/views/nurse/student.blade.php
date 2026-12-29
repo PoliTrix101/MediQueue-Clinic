@@ -14,9 +14,25 @@
     <a href="{{ route('nurse.walk-in.create', ['student' => $student->id]) }}" class="btn btn-secondary btn-sm"><x-icon name="plus" /> New walk-in</a>
 </section>
 
+@if($student->user?->isArchived())
+    <div class="alert" role="status"><x-icon name="archive" /> <span><strong>The admin archived this account on {{ $student->user->archived_at->format('F j, Y') }}.</strong> {{ $student->first_name }} is not in your list any more, but the clinic records are kept.</span></div>
+@endif
+
 @unless($student->user_id)
     <div class="alert" role="status"><x-icon name="user" /> <span><strong>{{ $student->first_name }} has no MediQueue account yet.</strong> These visits connect by themselves when they get an account with this ID and this name, so please make sure that both are right.</span></div>
 @endunless
+
+<section class="card">
+    <div class="card-head">
+        <h2>Health information</h2>
+        <x-health-edit :student="$student" />
+    </div>
+    <dl class="card-body details">
+        @foreach(\App\Models\Student::HEALTH as $column => $label)
+            <x-detail :label="$label" :value="$student->$column ?? 'Nobody has asked yet'" @class(['is-risk' => isset($student->healthRisks()[$column])]) />
+        @endforeach
+    </dl>
+</section>
 
 <section class="card">
     <div class="card-head">
