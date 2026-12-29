@@ -692,7 +692,20 @@ li:is(:hover, :focus, :focus-within) > .graph-tip { display: grid; }
 .day:hover { border-color: var(--brand); background: var(--brand-soft); }
 .day time { font-weight: 600; font-variant-numeric: tabular-nums; }
 .day.today time { display: grid; place-items: center; min-width: 26px; height: 26px; margin: -2px 0 -2px -4px; border-radius: 99px; background: var(--brand); color: #fff; }
+.day:disabled { cursor: default; }
+.day:disabled:hover { border-color: var(--line); background: var(--surface); }
 .legend { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 18px; }
+.calendar-hint { margin-top: 14px; }
+.week-choices { grid-template-columns: repeat(auto-fit, minmax(104px, 1fr)); }
+.week-choices .choice { text-align: center; }
+.week-actions { align-items: center; }
+.days-off > li { flex-wrap: nowrap; }
+.more-days-off { border-top: 1px solid var(--line); }
+.more-days-off summary { padding: 12px 20px; color: var(--brand); font-size: 14px; font-weight: 600; cursor: pointer; }
+.more-days-off[open] summary { border-bottom: 1px solid var(--line); }
+.day-off-form { display: grid; gap: 14px; border-top: 1px solid var(--line); }
+.holidays-form { border-top: 1px solid var(--line); }
+.holidays-form .hint { margin-top: 8px; }
 
 /* Student view: the whole day is coloured, and the chosen day is explained below */
 .day.is-in { --tone: var(--ok-soft); border-color: transparent; color: var(--ok); }
@@ -1610,6 +1623,7 @@ body:has(.chatbot) .content { padding-bottom: 116px; } /* the button never cover
 
     .card-body:has(.calendar) { padding: 12px 8px; }
     .weekdays, .calendar { gap: 3px; }
+    .day > span:not(.badge) { font-size: 12px; } /* "Closed" has to fit */
     .day { min-height: 58px; padding: 5px; align-items: center; }
     .day .badge { padding: 1px 6px; font-size: 13px; }
     .day .badge::before { content: none; }

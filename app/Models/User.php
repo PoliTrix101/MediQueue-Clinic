@@ -35,6 +35,7 @@ class User extends Authenticatable
         'must_change_password' => 'boolean',
         'archived_at' => 'datetime',
         'privacy_agreed_at' => 'datetime',
+        'weekly_days' => 'array',
     ];
 
     protected $hidden = [

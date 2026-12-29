@@ -4,10 +4,10 @@ namespace App\Http\Controllers\Concerns;
 
 use App\Models\Appointment;
 use App\Models\Student;
+use App\Services\ClinicSchedule;
 use Closure;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Cache;
-use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 
 /*
@@ -18,21 +18,12 @@ trait ChecksAppointmentSlots
 {
     /*
     | Every scheduled date from today on, with the names of the nurses who are
-    | in. The list of names is empty when every scheduled nurse is out. Dates
-    | that no nurse has set are left out.
+    | in. The list of names is empty when the clinic is closed or every nurse
+    | is out. Dates without a schedule are left out.
     */
     private function nurseAvailability()
     {
-        return DB::table('nurse_schedules')
-            ->join('users', 'nurse_schedules.nurse_id', '=', 'users.id')
-            ->where('users.role', 'nurse')
-            ->whereNull('users.archived_at')
-            ->where('schedule_date', '>=', today()->toDateString())
-            ->orderBy('schedule_date')
-            ->orderBy('users.name')
-            ->get(['schedule_date', 'status', 'users.name'])
-            ->groupBy('schedule_date')
-            ->map(fn ($day) => $day->where('status', 'in')->pluck('name'));
+        return app(ClinicSchedule::class)->availability();
     }
 
     // Each date with its booked times. Only the times are shared, never who booked them.

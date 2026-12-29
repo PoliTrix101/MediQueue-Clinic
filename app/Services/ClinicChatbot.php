@@ -97,7 +97,7 @@ class ClinicChatbot
             'my_queue' => $this->myQueue($student),
             'nurse' => $this->nurses(),
             'free_times' => $this->freeTimes(),
-            'hours' => $this->say('answers.hours', $this->bookingHours()),
+            'hours' => $this->say('answers.hours', ['days' => app(ClinicSchedule::class)->openDaysText($this->language)] + $this->bookingHours()),
             // Staff have no classes, so they have no excuse letters.
             'letter' => $this->say($student->position ? 'answers.letter_staff' : 'answers.letter'),
             default => $this->say("answers.{$topic}"),

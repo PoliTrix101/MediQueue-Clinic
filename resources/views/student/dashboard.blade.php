@@ -94,5 +94,5 @@
     </section>
 </div>
 
-<div class="alert"><x-icon name="clock" /> <span>The clinic is open Monday to Friday. Please arrive on time, and check your appointment status for updates.</span></div>
+<div class="alert"><x-icon name="clock" /> <span>The clinic is open {{ $openDays }}. Please arrive on time, and check your appointment status for updates.</span></div>
 @endsection

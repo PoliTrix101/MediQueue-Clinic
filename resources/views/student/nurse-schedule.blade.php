@@ -6,7 +6,7 @@
 @section('content')
 <div class="split">
     <section class="card">
-        @if($schedules->isEmpty())
+        @if($days->isEmpty())
             <div class="card-head"><h2>Scheduled dates</h2></div>
             <x-empty icon="calendar" title="No schedule yet"><p>The clinic nurse has not posted a schedule.</p></x-empty>
         @else
@@ -25,7 +25,7 @@
                 <div class="calendar" id="calendar"></div>
                 <div class="picker-legend">
                     <span class="is-in">Nurse in</span>
-                    <span class="is-out">Nurse out</span>
+                    <span class="is-out">Nurse out or closed</span>
                     <span>No schedule</span>
                 </div>
             </div>
@@ -56,16 +56,11 @@
 </div>
 @endsection
 
-@if($schedules->isNotEmpty())
+@if($days->isNotEmpty())
 @push('scripts')
-@php
-    $days = $schedules
-        ->groupBy(fn ($item) => substr($item->schedule_date, 0, 10))
-        ->map(fn ($day) => $day->map(fn ($item) => ['name' => $item->nurse_name, 'status' => $item->status]));
-@endphp
 <script>
 (() => {
-    // Each scheduled date with its nurses, like { '2026-03-11': [{ name: 'Ana Cruz', status: 'in' }] }.
+    // Like { '2026-03-11': { closed: null, nurses: [{ name: 'Ana Cruz', status: 'in' }] } }. On a day off, closed is its name.
     const schedule = @json($days);
     const today = @json(today()->toDateString());
 
@@ -83,14 +78,15 @@
     let month;
 
     // The day counts as "in" when at least one nurse is in.
-    const statusOf = (key) => schedule[key] && (schedule[key].some((nurse) => nurse.status === 'in') ? 'in' : 'out');
+    const statusOf = (key) => schedule[key] && (!schedule[key].closed && schedule[key].nurses.some((nurse) => nurse.status === 'in') ? 'in' : 'out');
 
     function select(key) {
         selected = key;
         calendar.querySelectorAll('.day').forEach((day) => day.setAttribute('aria-pressed', String(day.dataset.date === key)));
         document.getElementById('dayTitle').textContent = (key === today ? 'Today, ' : '') + longDate(key);
 
-        const nurses = (schedule[key] ?? []).map(({ name, status }) => {
+        const closed = schedule[key]?.closed;
+        const nurses = (closed ? [] : schedule[key]?.nurses ?? []).map(({ name, status }) => {
             const item = document.createElement('li');
             item.append(name, document.getElementById(`badge-${status}`).content.cloneNode(true));
             return item;
@@ -98,7 +94,7 @@
         if (!nurses.length) {
             const item = document.createElement('li');
             item.className = 'muted';
-            item.textContent = 'No schedule posted for this day.';
+            item.textContent = closed ? `The clinic is closed: ${closed}.` : 'No nurse is scheduled for this day.';
             nurses.push(item);
         }
         document.getElementById('dayNurses').replaceChildren(...nurses);
@@ -120,7 +116,8 @@
             day.type = 'button';
             day.className = 'day';
             day.dataset.date = key;
-            day.setAttribute('aria-label', `${longDate(key)}, ${status ? `nurse ${status}` : 'no schedule'}`);
+            const closed = schedule[key]?.closed;
+            day.setAttribute('aria-label', `${longDate(key)}, ${closed ? `closed: ${closed}` : status ? `nurse ${status}` : 'no schedule'}`);
             day.setAttribute('aria-pressed', String(key === selected));
             if (number === 1) day.style.gridColumnStart = month.getDay() + 1;
             if (key === today) day.classList.add('today');
@@ -133,7 +130,7 @@
             if (status) {
                 day.classList.add(`is-${status}`);
                 const label = document.createElement('span');
-                label.textContent = status === 'in' ? 'In' : 'Out';
+                label.textContent = closed ? 'Closed' : status === 'in' ? 'In' : 'Out';
                 day.append(label);
             }
 

@@ -17,6 +17,7 @@ use App\Models\ClinicRecord;
 use App\Models\QueueTicket;
 use App\Models\StorageItem;
 use App\Models\Student;
+use App\Services\ClinicSchedule;
 use App\Services\SmsSender;
 
 class NurseController extends Controller
@@ -94,6 +95,7 @@ class NurseController extends Controller
                 'expired' => StorageItem::expired()->count(),
                 'expiring' => StorageItem::expiring()->count(),
                 'low' => StorageItem::low()->count(),
+                'schedule' => app(ClinicSchedule::class)->problems(),
             ]
         );
     }
@@ -756,8 +758,7 @@ class NurseController extends Controller
                 return 'The time of this appointment has passed. Reschedule or cancel it instead.';
             }
 
-            // Empty means that every nurse of that day is out.
-            if ($this->nurseAvailability()->get($appointment->appointment_date->toDateString())?->isEmpty()) {
+            if (app(ClinicSchedule::class)->isWithoutNurse($appointment->appointment_date)) {
                 return 'No nurse is in on that day. Reschedule or cancel this appointment instead.';
             }
 
@@ -812,6 +813,7 @@ class NurseController extends Controller
         return view('nurse.reschedule', [
             'appointment' => $appointment,
             'availability' => $this->nurseAvailability(),
+            'closed' => app(ClinicSchedule::class)->closed(),
             'booked' => $this->bookedTimes(),
             'canText' => SmsSender::mobile($appointment->student?->contact_number) !== null,
             'smsTestMode' => $sms->isTestMode(),

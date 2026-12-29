@@ -6,6 +6,7 @@ use App\Http\Controllers\Concerns\ChecksAppointmentSlots;
 use App\Http\Controllers\Concerns\FindsNextVisit;
 use App\Models\Appointment;
 use App\Models\Student;
+use App\Services\ClinicSchedule;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 
@@ -92,6 +93,6 @@ class ClinicTurnController extends Controller
     // Every nurse of today is out. The dashboard then asks students to wait for a new schedule.
     private function nobodyIsIn(): bool
     {
-        return (bool) $this->nurseAvailability()->get(today()->toDateString())?->isEmpty();
+        return app(ClinicSchedule::class)->isWithoutNurse(today());
     }
 }

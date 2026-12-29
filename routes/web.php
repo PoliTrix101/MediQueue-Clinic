@@ -10,6 +10,7 @@ use App\Http\Controllers\NurseClinicRecordController;
 
 use App\Http\Controllers\AuthController;
 use App\Http\Controllers\ClinicTurnController;
+use App\Http\Controllers\DayOffController;
 use App\Http\Controllers\ExcuseLetterController;
 use App\Http\Controllers\GoogleController;
 use App\Http\Controllers\LibraryController;
@@ -631,6 +632,16 @@ Route::middleware(['auth', 'role:nurse', 'password.changed', 'visits.close'])->g
         NurseScheduleController::class,
         'saveSchedule'
     ])->name('nurse.schedule.save');
+
+    Route::post('/nurse/schedule/weekly', [
+        NurseScheduleController::class,
+        'saveWeekly'
+    ])->name('nurse.schedule.weekly');
+
+    // Holidays and other days on which the clinic is closed for everybody
+    Route::post('/nurse/days-off', [DayOffController::class, 'store'])->name('nurse.days-off.store');
+    Route::post('/nurse/days-off/holidays', [DayOffController::class, 'holidays'])->name('nurse.days-off.holidays');
+    Route::delete('/nurse/days-off/{dayOff}', [DayOffController::class, 'destroy'])->name('nurse.days-off.destroy');
 
 
     /*

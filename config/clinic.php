@@ -11,6 +11,23 @@ return [
     // Who answers questions about personal information, at the end of the privacy notice.
     'privacy_contact' => env('CLINIC_PRIVACY_CONTACT', 'Go to the school clinic, or to the admin who manages MediQueue.'),
 
+    // Holidays in the Philippines with the same day every year, for the nurse's "Add holidays" button. Holy Week,
+    // the Muslim holidays, local holidays and days that the President moves are different every year, so the nurse adds those.
+    'holidays' => [
+        "New Year's Day" => 'January 1',
+        'Day of Valor' => 'April 9',
+        'Labor Day' => 'May 1',
+        'Independence Day' => 'June 12',
+        'Ninoy Aquino Day' => 'August 21',
+        'National Heroes Day' => 'last Monday of August',
+        "All Saints' Day" => 'November 1',
+        'Bonifacio Day' => 'November 30',
+        'Immaculate Conception' => 'December 8',
+        'Christmas Day' => 'December 25',
+        'Rizal Day' => 'December 30',
+        'Last day of the year' => 'December 31',
+    ],
+
     // The monthly report counts what the nurse wrote as the complaint under these names. The words are
     // English, Filipino and Cebuano. "cough*" also finds "coughing". A visit can be under more than one name.
     'complaints' => [

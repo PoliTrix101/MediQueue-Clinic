@@ -2,32 +2,44 @@
 
 namespace App\Http\Controllers;
 
-use App\Http\Controllers\Concerns\ChecksAppointmentSlots;
 use App\Models\Appointment;
+use App\Models\DayOff;
+use App\Services\ClinicSchedule;
 use Illuminate\Http\Request;
+use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
 
 class NurseScheduleController extends Controller
 {
-    use ChecksAppointmentSlots;
-
-    public function nurseSchedule()
+    public function nurseSchedule(ClinicSchedule $clinic)
     {
         $nurse = auth()->user();
 
-        $schedules = DB::table('nurse_schedules')
-            ->where('nurse_id', $nurse->id)
-            ->orderBy('schedule_date', 'asc')
-            ->get();
+        return view('nurse.schedule', compact('nurse') + [
+            'dates' => $clinic->setBy($nurse),
+            'daysOff' => DayOff::coming()->get(),
+            'schedule' => $clinic->problems(),
+        ]);
+    }
 
-        return view('nurse.schedule', compact('schedules', 'nurse'));
+    /** The days that this nurse is in every week. */
+    public function saveWeekly(Request $request)
+    {
+        $request->validate(['days' => 'array', 'days.*' => 'integer|between:1,7']);
+
+        $days = collect($request->input('days', []))->map(fn ($day) => (int) $day)->unique()->sort()->values()->all();
+        $request->user()->forceFill(['weekly_days' => $days])->save();
+
+        return redirect()->route('nurse.schedule')->with('success', $days
+            ? 'Your weekly days are saved. Students can book up to ' . ClinicSchedule::DAYS_AHEAD . ' days ahead.'
+            : 'You have no weekly days now. Students can only book on the dates that you set in the calendar.');
     }
 
     public function saveSchedule(Request $request)
     {
         $request->validate([
             'schedule_date' => 'required|date_format:Y-m-d',
-            'status' => 'required|in:in,out',
+            'status' => 'required|in:in,out,weekly',
         ]);
 
         $nurse = auth()->user();
@@ -37,7 +49,10 @@ class NurseScheduleController extends Controller
             ->where('schedule_date', $request->schedule_date)
             ->first();
 
-        if ($existing) {
+        // Back to what the weekly days or the day off say about this date.
+        if ($request->status === 'weekly') {
+            DB::table('nurse_schedules')->where('id', $existing?->id)->delete();
+        } elseif ($existing) {
             DB::table('nurse_schedules')
                 ->where('id', $existing->id)
                 ->update([
@@ -56,7 +71,7 @@ class NurseScheduleController extends Controller
         }
 
         // With no nurse left on that day, the visits already booked need a new schedule.
-        if ($this->nurseAvailability()->get($request->schedule_date)?->isEmpty()) {
+        if (app(ClinicSchedule::class)->isWithoutNurse(Carbon::parse($request->schedule_date))) {
             $visits = Appointment::upcoming()->whereDate('appointment_date', $request->schedule_date)->count();
 
             if ($visits) {
@@ -73,7 +88,7 @@ class NurseScheduleController extends Controller
             ->with('success', 'Nurse schedule updated successfully.');
     }
 
-    public function studentSchedule()
+    public function studentSchedule(ClinicSchedule $clinic)
     {
         $nurses = DB::table('users')
             ->where('role', 'nurse')
@@ -88,26 +103,11 @@ class NurseScheduleController extends Controller
             ->orderBy('name', 'asc')
             ->get();
 
-        $schedules = DB::table('nurse_schedules')
-            ->join(
-                'users',
-                'nurse_schedules.nurse_id',
-                '=',
-                'users.id'
-            )
-            ->select(
-                'nurse_schedules.*',
-                'users.name as nurse_name',
-                'users.nurse_position',
-                'users.nurse_status'
-            )
-            ->whereNull('users.archived_at')
-            ->orderBy('nurse_schedules.schedule_date', 'asc')
-            ->get();
+        $days = $clinic->days();
 
         return view(
             'student.nurse-schedule',
-            compact('nurses', 'schedules')
+            compact('nurses', 'days')
         );
     }
 }

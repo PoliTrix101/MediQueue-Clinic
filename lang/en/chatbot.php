@@ -3,6 +3,10 @@
 // What the student chatbot says in English. Words that start with ":" are filled in by the system.
 return [
 
+    'weekdays' => [1 => 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'],
+    'days_from_to' => ':first to :last',
+    'and' => 'and',
+
     'questions' => [
         'my_appointment' => 'When is my appointment?',
         'my_queue' => 'What is my queue number?',
@@ -32,7 +36,7 @@ return [
         'book' => "1. Open Book Appointment.\n2. Choose a date when a nurse is available, then a time.\n3. Write your reason and press Submit request.\n\nThe nurse will review it. You get a queue number once it is approved.",
         'history' => 'Your past clinic visits are in Medical History. For your privacy, I do not show medical records in this chat.',
         'profile' => 'You can change your photo, contact number and other details in My Profile.',
-        'hours' => 'The clinic is open Monday to Friday. Visits can be booked from :morning and :afternoon, on days when a nurse is available.',
+        'hours' => 'The clinic is open :days. Visits can be booked from :morning and :afternoon, on days when a nurse is available.',
     ],
 
     'appointment' => [

@@ -1,6 +1,7 @@
 {{--
     Date and time fields, shared by booking and rescheduling. Put it inside a .form-grid.
     $availability: each date with the names of the nurses who are in. $booked: each date with its booked times.
+    $closed: each day off with its name.
 --}}
 <div class="field">
     <label for="date-button" id="date-label">Date <span class="required" aria-hidden="true">*</span></label>
@@ -24,7 +25,7 @@
             <div class="picker-days" id="picker-days"></div>
             <div class="picker-legend">
                 <span class="is-in">Nurse available</span>
-                <span class="is-out">Nurse out</span>
+                <span class="is-out">Nurse out or closed</span>
                 <span>No schedule</span>
             </div>
         </div>
@@ -58,6 +59,7 @@
     // Each scheduled date with the names of the nurses who are in. No names means the nurse is out.
     const nurses = @json((object) $availability->all());
     const isOpen = (key) => nurses[key]?.length > 0;
+    const closed = @json((object) $closed->all());
 
     const picker = document.getElementById('picker');
     const value = document.getElementById('appointment_date');
@@ -104,11 +106,11 @@
             if (number === 1) day.style.gridColumnStart = month.getDay() + 1;
             if (key === today) day.setAttribute('aria-current', 'date');
 
-            const status = key < today ? 'past' : isOpen(key) ? 'nurse available' : nurses[key] ? 'nurse out' : 'no schedule';
+            const status = key < today ? 'past' : isOpen(key) ? 'nurse available' : closed[key] ? `closed: ${closed[key]}` : nurses[key] ? 'nurse out' : 'no schedule';
             day.setAttribute('aria-label', `${longDate(key)}, ${status}`);
             day.title = status[0].toUpperCase() + status.slice(1);
             if (status === 'nurse available') day.className = 'is-in';
-            if (status === 'nurse out') day.className = 'is-out';
+            if (status === 'nurse out' || (closed[key] && status !== 'past')) day.className = 'is-out';
             day.setAttribute('aria-pressed', String(key === value.value));
 
             day.addEventListener('click', () => {

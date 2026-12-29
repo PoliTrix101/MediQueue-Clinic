@@ -3,6 +3,10 @@
 // What the student chatbot says in Tagalog. Words that start with ":" are filled in by the system.
 return [
 
+    'weekdays' => [1 => 'Lunes', 'Martes', 'Miyerkules', 'Huwebes', 'Biyernes', 'Sabado', 'Linggo'],
+    'days_from_to' => ':first hanggang :last',
+    'and' => 'at',
+
     'questions' => [
         'my_appointment' => 'Kailan ang appointment ko?',
         'my_queue' => 'Ano ang queue number ko?',
@@ -32,7 +36,7 @@ return [
         'book' => "1. Buksan ang Book Appointment.\n2. Pumili ng petsa na may nurse, tapos pumili ng oras.\n3. Isulat ang dahilan at pindutin ang Submit request.\n\nTitingnan ito ng nurse. Makakakuha ka ng queue number kapag approved na.",
         'history' => 'Nasa Medical History ang mga nakaraang visit mo sa clinic. Para sa privacy mo, hindi ko ipinapakita dito sa chat ang medical records.',
         'profile' => 'Pwede mong palitan ang photo, contact number at iba pang detalye mo sa My Profile.',
-        'hours' => 'Bukas ang clinic Lunes hanggang Biyernes. Pwedeng mag-book mula :morning at :afternoon, sa mga araw na may nurse.',
+        'hours' => 'Bukas ang clinic :days. Pwedeng mag-book mula :morning at :afternoon, sa mga araw na may nurse.',
     ],
 
     'appointment' => [

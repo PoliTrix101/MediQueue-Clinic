@@ -8,6 +8,7 @@ use App\Models\Appointment;
 use App\Models\ClinicRecord;
 use App\Models\QueueTicket;
 use App\Models\Student;
+use App\Services\ClinicSchedule;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
@@ -122,31 +123,7 @@ class StudentDashboardController extends Controller
             ->get();
 
 
-        /*
-        |--------------------------------------------------------------------------
-        | Get Nurse Calendar Schedules
-        |--------------------------------------------------------------------------
-        */
-
-        $schedules = DB::table('nurse_schedules')
-            ->join(
-                'users',
-                'nurse_schedules.nurse_id',
-                '=',
-                'users.id'
-            )
-            ->select(
-                'nurse_schedules.*',
-                'users.name as nurse_name',
-                'users.nurse_position',
-                'users.nurse_status'
-            )
-            ->whereNull('users.archived_at')
-            ->orderBy(
-                'nurse_schedules.schedule_date',
-                'asc'
-            )
-            ->get();
+        $openDays = app(ClinicSchedule::class)->openDaysText();
 
 
         /*
@@ -168,7 +145,7 @@ class StudentDashboardController extends Controller
                 'nurseOut',
                 'cancelledVisit',
                 'nurses',
-                'schedules'
+                'openDays'
             )
         );
     }
@@ -179,7 +156,7 @@ class StudentDashboardController extends Controller
     {
         return $appointment
             && $appointment->status !== 'in_consultation'
-            && $this->nurseAvailability()->get($appointment->appointment_date->toDateString())?->isEmpty();
+            && app(ClinicSchedule::class)->isWithoutNurse($appointment->appointment_date);
     }
 
 
@@ -224,12 +201,13 @@ class StudentDashboardController extends Controller
     {
         $student = $this->getStudent();
         $availability = $this->nurseAvailability();
+        $closed = app(ClinicSchedule::class)->closed();
         $booked = $this->bookedTimes();
         $openVisit = $this->openVisit($student);
 
         return view(
             'student.book-appointment',
-            compact('student', 'availability', 'booked', 'openVisit')
+            compact('student', 'availability', 'closed', 'booked', 'openVisit')
         );
     }
 
