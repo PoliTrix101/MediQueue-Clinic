@@ -135,7 +135,7 @@ button, input, select, textarea { font: inherit; color: inherit; }
 .user-chip strong { font-size: 14px; }
 .user-chip small { font-size: 13px; color: var(--ink-3); }
 
-/* Notification bell (student and staff pages) */
+/* Notification bell (student, staff and nurse pages) */
 .bell { position: relative; }
 .bell-button { position: relative; display: grid; place-items: center; width: 44px; height: 44px; padding: 0; border: 1px solid var(--line); border-radius: 50%; background: var(--surface); color: var(--ink-2); cursor: pointer; }
 .bell-button:hover, .bell-button[aria-expanded="true"] { background: var(--brand-soft); color: var(--brand-dark); }
@@ -254,6 +254,9 @@ button, input, select, textarea { font: inherit; color: inherit; }
 .alert-warn { border-color: #efd48f; background: var(--warn-soft); color: var(--warn); }
 .alert-warn a { color: inherit; font-weight: 600; }
 .alert-bad { border-color: #f5c1bc; background: var(--bad-soft); color: var(--bad); }
+.stock-alert ul { padding: 0; list-style: none; }
+.stock-alert li { margin-top: 4px; color: var(--ink-2); }
+.stock-alert li a { margin-right: 6px; color: inherit; font-weight: 600; }
 
 /* Allergies and health conditions, for the nurse: <x-health-alert> */
 .health-alert { border-width: 2px; border-color: var(--bad-dot); }
@@ -369,6 +372,21 @@ textarea.input-short { min-height: 76px; }
 
 /* A row of tick boxes: <x-checks> */
 .checks { display: flex; flex-wrap: wrap; gap: 4px 22px; }
+
+/* What the nurse takes from storage, in the visit form */
+.given-add { display: flex; gap: 8px; }
+.given-add .input { min-width: 0; }
+.given-add .btn { flex: none; }
+.given-list { list-style: none; }
+.given-list > li { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; padding: 10px 0; border-bottom: 1px solid var(--line); }
+.given-list > li[hidden] { display: none; }
+.given-list > li > :first-child { flex: 1 1 260px; }
+.given-list small { display: block; color: var(--ink-3); font-size: 13px; font-weight: 400; }
+.given-list .input { width: 96px; }
+.given-list .input + span { min-width: 72px; }
+.given-list .btn { margin-left: auto; }
+.given-list .field-error { flex: 1 1 100%; margin-top: 0; }
+.given .hint { margin-top: 8px; }
 .checks .check { display: flex; align-items: center; gap: 9px; min-height: 36px; font-weight: 500; cursor: pointer; }
 
 /* The nurse's visit form shows only what fits the reason for the visit */
@@ -1264,6 +1282,40 @@ body:has(> .is-in) .auth { box-shadow: 0 0 0 16px var(--surface); } /* so that n
 .letter-line { display: flex; align-items: flex-end; justify-content: center; min-height: 34px; margin-bottom: 6px; padding-bottom: 2px; border-bottom: 1px solid var(--ink); font-weight: 600; overflow-wrap: anywhere; }
 .letter-signatures strong, .letter-signatures small { display: block; line-height: 1.5; }
 .letter-signatures small { color: var(--ink-2); font-size: 13px; }
+
+/* The privacy notice */
+.notice h2 { margin-top: 28px; font-size: 19px; }
+.notice ul { margin-top: 10px; padding-left: 22px; }
+.notice li { margin-top: 6px; overflow-wrap: anywhere; }
+.notice h2 + p { margin-top: 8px; }
+.privacy-check { display: flex; align-items: flex-start; gap: 10px; font-size: 14px; font-weight: 500; line-height: 1.5; cursor: pointer; }
+.privacy-check input { flex: none; width: 20px; height: 20px; margin-top: 1px; }
+.privacy-points { margin-top: 20px; list-style: none; }
+.privacy-points li { display: flex; gap: 12px; margin-top: 14px; }
+.privacy-points .icon { margin-top: 2px; color: var(--brand); }
+
+/* The monthly report is a letter with tables */
+.content > .report { margin-top: var(--gap); padding: 48px 56px; line-height: 1.5; }
+.report-title { margin-top: 28px; font-size: 24px; text-align: center; }
+.report .report-period { margin-top: 2px; color: var(--ink-2); text-align: center; }
+.report h3 { margin-top: 28px; font-size: 17px; }
+.report h3 + p { margin-top: 8px; }
+.report-totals { columns: 2; column-gap: 40px; margin-top: 8px; } /* read down, then the next column */
+.report-totals > div { display: flex; justify-content: space-between; gap: 12px; padding: 6px 0; border-bottom: 1px solid var(--line); break-inside: avoid; }
+.report-totals dd { font-weight: 650; font-variant-numeric: tabular-nums; }
+.report table { width: 100%; margin-top: 8px; border-collapse: collapse; }
+.report tr { break-inside: avoid; }
+.report th, .report td { padding: 6px 0 6px 16px; border-bottom: 1px solid var(--line); text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.report th:first-child { width: 100%; padding-left: 0; text-align: left; white-space: normal; overflow-wrap: anywhere; }
+.report thead th { color: var(--ink-2); font-size: 14px; font-weight: 600; }
+.report tbody th { font-weight: 500; }
+.report .report-note { margin-top: 8px; color: var(--ink-2); font-size: 14px; }
+.report .letter-signatures { margin-top: 64px; }
+.report .letter-note { margin-top: 36px; }
+.report-unsorted { max-width: 794px; margin-inline: auto; }
+.report-unsorted summary { padding: 14px 20px; font-weight: 600; cursor: pointer; }
+.toolbar.report-bar, .alert.report-bar { max-width: 794px; margin-inline: auto; }
+
 .letter .letter-note { margin-top: 56px; padding-top: 14px; border-top: 1px solid var(--line); color: var(--ink-2); font-size: 13px; text-align: center; }
 
 /* Chatbot (student pages) ------------------------------------------------ */
@@ -1426,6 +1478,16 @@ body:has(.chatbot) .content { padding-bottom: 116px; } /* the button never cover
     body:has(.letter) { background: none; }
     .letter-bar { display: none; }
     .letter { max-width: none; margin: 0; padding: 0; border: 0; box-shadow: none; }
+    body:has(.report) :is(.sidebar, .topbar, .report-bar, .content > .alert) { display: none; }
+    body:has(.report) .main { margin: 0; }
+    body:has(.report) .content { max-width: none; padding: 0; }
+    .content > .report { margin: 0; padding: 0; font-size: 13px; } /* most months fit on one page */
+    .report :is(th, td), .report-totals > div { padding-block: 3px; }
+    .report h3 { margin-top: 18px; font-size: 15px; }
+    .report .report-title { margin-top: 18px; font-size: 20px; }
+    .report :is(.report-note, thead th) { font-size: 12px; }
+    .report .letter-signatures { margin-top: 48px; }
+    .report .letter-note { margin-top: 24px; }
 }
 
 /* Responsive ------------------------------------------------------------- */
@@ -1557,6 +1619,8 @@ body:has(.chatbot) .content { padding-bottom: 116px; } /* the button never cover
     .lying > li { grid-template-columns: 104px minmax(0, 1fr); padding: 0 4px; }
     .letter { padding: 28px 20px; }
     .letter-signatures { gap: 20px; }
+    .content > .report { padding: 28px 20px; }
+    .report-totals { columns: 1; }
 }
 
 @media (prefers-reduced-motion: reduce) {

@@ -18,6 +18,7 @@ return Application::configure(basePath: dirname(__DIR__))
             'role' => \App\Http\Middleware\RoleMiddleware::class,
             'password.changed' => \App\Http\Middleware\EnsurePasswordChanged::class,
             'student.details' => \App\Http\Middleware\EnsureStudentDetails::class,
+            'privacy.agreed' => \App\Http\Middleware\EnsurePrivacyAgreed::class,
             'visits.close' => \App\Http\Middleware\CloseUnansweredVisits::class,
         ]);
     })

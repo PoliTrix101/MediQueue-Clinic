@@ -4,6 +4,7 @@ namespace App\Models;
 
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Support\Str;
 
 /**
@@ -17,7 +18,10 @@ class StorageItem extends Model
 
     public const MEDICINE_FIELDS = ['strength', 'how_to_take', 'side_effects', 'warnings'];
 
-    public const EXPIRES_SOON_DAYS = 30;
+    public const EXPIRES_SOON_DAYS = 60;
+
+    // What can be given to a patient or used on them.
+    public const GIVEN_TYPES = ['medicine', 'supply'];
 
     protected $fillable = [
         'type',
@@ -63,7 +67,25 @@ class StorageItem extends Model
     // "1 tablet", "20 tablets"
     public function getAmountAttribute(): string
     {
-        return number_format($this->quantity) . ' ' . ($this->quantity === 1 ? Str::singular($this->unit) : $this->unit);
+        return $this->amountOf($this->quantity);
+    }
+
+    private function amountOf(int $quantity): string
+    {
+        return number_format($quantity) . ' ' . ($quantity === 1 ? Str::singular($this->unit) : $this->unit);
+    }
+
+    // Null when $more of this can be given. $had is what the same visit already took before.
+    public function whyNotGiven(int $more, int $had = 0): ?string
+    {
+        return match (true) {
+            ! in_array($this->type, self::GIVEN_TYPES, true) => "{$this->title} is equipment, so it cannot be given.",
+            $this->expiry_status === 'expired' => "{$this->title} expired on {$this->expires_on->format('F j, Y')}. Do not give it.",
+            $more > $this->quantity => $this->quantity + $had === 0
+                ? "{$this->title} is out of stock."
+                : "You can give at most {$this->amountOf($this->quantity + $had)} of {$this->title}.",
+            default => null,
+        };
     }
 
     public function getStockStatusAttribute(): string
@@ -86,7 +108,21 @@ class StorageItem extends Model
         };
     }
 
+    /** The visits that this was used for. */
+    public function given(): HasMany
+    {
+        return $this->hasMany(GivenItem::class);
+    }
+
     // The scopes below must agree with the two statuses above.
+
+    // What the nurse can choose during a visit.
+    public function scopeGivable(Builder $query): void
+    {
+        $query->whereIn('type', self::GIVEN_TYPES)
+            ->where('quantity', '>', 0)
+            ->where(fn ($date) => $date->whereNull('expires_on')->orWhereDate('expires_on', '>=', today()));
+    }
 
     // Includes items that are out of stock.
     public function scopeLow(Builder $query): void

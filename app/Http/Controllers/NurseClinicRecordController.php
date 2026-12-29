@@ -5,7 +5,6 @@ namespace App\Http\Controllers;
 use App\Models\ClinicRecord;
 use Illuminate\Http\Request;
 use Illuminate\Support\Carbon;
-use Illuminate\Support\Collection;
 
 class NurseClinicRecordController extends Controller
 {
@@ -32,7 +31,7 @@ class NurseClinicRecordController extends Controller
         return view('nurse.clinic-records', [
             'type' => $type,
             'counts' => array_map(fn ($records) => $records->count(), $types),
-            'months' => $this->months(),
+            'months' => ClinicRecord::months(),
             'records' => $types[$type]->clone()
                 ->latest('visit_date')
                 ->latest()
@@ -44,7 +43,7 @@ class NurseClinicRecordController extends Controller
 
     public function show($id)
     {
-        $record = ClinicRecord::with(['student', 'appointment', 'nurse', 'corrections.user'])->findOrFail($id);
+        $record = ClinicRecord::with(['student', 'appointment', 'nurse', 'givenItems', 'corrections.user'])->findOrFail($id);
 
         return view('nurse.clinic-record-show', compact('record'));
     }
@@ -61,14 +60,5 @@ class NurseClinicRecordController extends Controller
             ],
             default => null,
         };
-    }
-
-    /** The months that have records, newest first: "2026-12" => "December 2026". */
-    private function months(): Collection
-    {
-        return ClinicRecord::distinct()
-            ->orderByDesc('visit_date')
-            ->pluck('visit_date')
-            ->mapWithKeys(fn (Carbon $date) => [$date->format('Y-m') => $date->format('F Y')]);
     }
 }

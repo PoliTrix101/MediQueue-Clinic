@@ -55,6 +55,16 @@
     </form>
 </section>
 
+<section class="card">
+    <div class="card-head">
+        <div>
+            <h2>Privacy</h2>
+            <p>You agreed to the privacy notice on {{ auth()->user()->privacy_agreed_at->format('F j, Y') }}.</p>
+        </div>
+        <a href="{{ route('privacy') }}" class="btn btn-secondary btn-sm">Read the notice</a>
+    </div>
+</section>
+
 @if(auth()->user()->role === 'staff')
     <section class="card">
         <div class="card-head">

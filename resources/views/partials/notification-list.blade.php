@@ -1,12 +1,12 @@
 {{-- The newest notifications of $user. js/mediqueue.js fetches this again to keep the bell up to date. --}}
 @php
-    $looks = \App\Notifications\VisitUpdated::LOOKS;
+    $looks = \App\Notifications\VisitUpdated::LOOKS + \App\Notifications\StudentAction::LOOKS;
     $notifications = $user->notifications()->limit(20)->get();
 @endphp
 <div data-unread="{{ $user->unreadNotifications()->count() }}">
     @if($notifications->isEmpty())
         <x-empty icon="bell" title="No notifications yet">
-            <p>You will see it here when the nurse approves, moves or cancels your visit.</p>
+            <p>{{ $user->role === 'nurse' ? 'You will see it here when somebody books or cancels a visit.' : 'You will see it here when the nurse approves, moves or cancels your visit.' }}</p>
         </x-empty>
     @else
         <ul class="bell-list">

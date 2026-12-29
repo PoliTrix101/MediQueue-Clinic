@@ -78,7 +78,7 @@
                 <button type="submit" class="btn btn-primary btn-block login-button"><x-icon name="check" /> <span>Log in</span></button>
             </form>
 
-            <p class="auth-help">Are you Admin Staff with no account in LLCC? <button type="button" class="link-btn" data-open="staffHelp">See how to get one</button></p>
+            <p class="auth-help">Are you Admin Staff with no account in LLCC? <button type="button" class="link-btn" data-open="staffHelp">See how to get one</button><br><a href="{{ route('privacy') }}">Privacy notice</a></p>
         </div>
     </main>
 </div>

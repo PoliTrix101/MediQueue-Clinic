@@ -16,6 +16,7 @@ use App\Http\Controllers\LibraryController;
 use App\Http\Controllers\MazeController;
 use App\Http\Controllers\MedicineRoomController;
 use App\Http\Controllers\PasswordController;
+use App\Http\Controllers\PrivacyController;
 
 /*
 |--------------------------------------------------------------------------
@@ -36,6 +37,7 @@ use App\Http\Controllers\StudentDetailsController;
 */
 
 use App\Http\Controllers\NurseController;
+use App\Http\Controllers\NurseReportController;
 use App\Http\Controllers\NurseScheduleController;
 use App\Http\Controllers\NurseStorageController;
 use App\Http\Controllers\NurseWalkInController;
@@ -298,7 +300,9 @@ Route::middleware(['auth', 'role:admin', 'visits.close'])
 | - Clinic Records
 | - Storage (medicines, supplies, equipment)
 | - Nurse Schedule
+| - Monthly report
 | - Own Profile
+| - Read their notifications (the bell)
 |
 |--------------------------------------------------------------------------
 */
@@ -571,6 +575,15 @@ Route::middleware(['auth', 'role:nurse', 'password.changed', 'visits.close'])->g
 
     /*
     |--------------------------------------------------------------------------
+    | MONTHLY REPORT
+    |--------------------------------------------------------------------------
+    */
+
+    Route::get('/nurse/report', NurseReportController::class)->name('nurse.report');
+
+
+    /*
+    |--------------------------------------------------------------------------
     | NURSE PROFILE
     |--------------------------------------------------------------------------
     */
@@ -607,16 +620,33 @@ Route::middleware(['auth', 'role:nurse', 'password.changed', 'visits.close'])->g
         'saveSchedule'
     ])->name('nurse.schedule.save');
 
+
+    /*
+    |--------------------------------------------------------------------------
+    | NOTIFICATION BELL
+    |--------------------------------------------------------------------------
+    */
+
+    Route::get('/nurse/notifications', [
+        NotificationController::class,
+        'index'
+    ])->name('nurse.notifications');
+
+    Route::post('/nurse/notifications/read', [
+        NotificationController::class,
+        'read'
+    ])->name('nurse.notifications.read');
+
 });
 
 
 /*
 |--------------------------------------------------------------------------
-| CHANGE PASSWORD (staff and nurses)
+| CHANGE PASSWORD (staff, nurses and admins)
 |--------------------------------------------------------------------------
 */
 
-Route::middleware(['auth', 'role:staff,nurse'])->group(function () {
+Route::middleware(['auth', 'role:staff,nurse,admin'])->group(function () {
 
     Route::get('/password', [
         PasswordController::class,
@@ -654,6 +684,22 @@ Route::middleware(['auth', 'role:user'])->group(function () {
 
 /*
 |--------------------------------------------------------------------------
+| PRIVACY NOTICE
+|--------------------------------------------------------------------------
+*/
+
+Route::get('/privacy', [PrivacyController::class, 'show'])->name('privacy');
+
+Route::middleware(['auth', 'role:user,staff', 'password.changed', 'student.details'])->group(function () {
+
+    Route::get('/privacy/agree', [PrivacyController::class, 'ask'])->name('privacy.ask');
+    Route::post('/privacy/agree', [PrivacyController::class, 'agree'])->name('privacy.agree');
+
+});
+
+
+/*
+|--------------------------------------------------------------------------
 | STUDENT AND STAFF
 |--------------------------------------------------------------------------
 |
@@ -681,7 +727,7 @@ Route::middleware(['auth', 'role:user'])->group(function () {
 |--------------------------------------------------------------------------
 */
 
-Route::middleware(['auth', 'role:user,staff', 'password.changed', 'student.details', 'visits.close'])->group(function () {
+Route::middleware(['auth', 'role:user,staff', 'password.changed', 'student.details', 'privacy.agreed', 'visits.close'])->group(function () {
 
     /*
     |--------------------------------------------------------------------------

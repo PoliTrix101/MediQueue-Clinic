@@ -9,7 +9,7 @@ use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
 use Tests\TestCase;
 
-/** The bell that tells students and staff what the nurse did with their visit. */
+/** The bell that tells students and staff what the nurse did with their visit, and nurses about new requests. */
 class NotificationBellTest extends TestCase
 {
     use RefreshDatabase;
@@ -149,11 +149,42 @@ class NotificationBellTest extends TestCase
         $this->assertSame([1, 0], [$this->user->unreadNotifications()->count(), $staff->unreadNotifications()->count()]);
     }
 
-    public function test_only_students_and_staff_have_the_bell(): void
+    public function test_nurses_are_told_about_requests_and_cancellations(): void
+    {
+        $gone = User::factory()->create(['role' => 'nurse', 'archived_at' => now()]);
+        $this->actingAs($this->user)->post(route('student.appointments.store'), [
+            'appointment_date' => '2026-03-11', 'appointment_time' => '09:00', 'reason' => 'Private stomach pain',
+        ])->assertSessionHasNoErrors();
+        $this->assertSame(['New visit request'], $this->titles($this->nurse));
+
+        $this->patch(route('student.appointments.cancel', Appointment::sole()->id))->assertSessionHas('success');
+        $this->assertSame(['New visit request', 'Visit cancelled'], $this->titles($this->nurse));
+        $this->assertSame([[], []], [$this->titles(), $this->titles($gone)]);
+
+        $this->actingAs($this->nurse)->get(route('nurse.queue'))->assertOk()->assertSee('aria-label="Notifications, 2 new"', false);
+        $this->post(route('nurse.notifications.read'))->assertOk()
+            ->assertSee('Ana Cruz asked for Wednesday, March 11 at 9:00 AM.')
+            ->assertSee('Ana Cruz cancelled the visit on Wednesday, March 11 at 9:00 AM.')
+            ->assertSee(route('nurse.appointments'))
+            ->assertDontSee('stomach');
+        $this->get(route('nurse.notifications'))->assertSee('data-unread="0"', false);
+    }
+
+    public function test_a_request_that_was_not_saved_tells_nobody(): void
+    {
+        $this->visit();
+        $this->actingAs($this->user)->post(route('student.appointments.store'), ['appointment_date' => '2026-03-11', 'appointment_time' => '09:00'])
+            ->assertSessionHasErrors('appointment_date');
+
+        $this->assertSame([], $this->titles($this->nurse));
+    }
+
+    public function test_each_role_has_its_own_bell_and_admins_have_none(): void
     {
         $this->actingAs($this->user)->get(route('user.dashboard'))->assertSee('class="bell"', false)->assertSee('No notifications yet');
+        $this->get(route('nurse.notifications'))->assertForbidden();
 
-        $this->actingAs($this->nurse)->get(route('nurse.queue'))->assertOk()->assertDontSee('class="bell"', false);
+        $this->actingAs($this->nurse)->get(route('nurse.queue'))->assertOk()->assertSee('class="bell"', false)->assertSee('when somebody books or cancels');
         $this->get(route('student.notifications'))->assertForbidden();
 
         $this->actingAs(User::factory()->create(['role' => 'admin']))->get(route('admin.users.index'))->assertOk()->assertDontSee('class="bell"', false);

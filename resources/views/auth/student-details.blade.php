@@ -20,6 +20,9 @@
             @endunless
             @include('partials.health-fields')
             @include('partials.contact-fields')
+            @unless(auth()->user()->privacy_agreed_at)
+                @include('partials.privacy-check')
+            @endunless
             <button type="submit" class="btn btn-primary btn-block">Save and continue</button>
         </form>
 

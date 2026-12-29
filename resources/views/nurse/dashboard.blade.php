@@ -15,6 +15,20 @@
     <div class="alert alert-warn" role="status"><x-icon name="clock" /> <span><strong>{{ $leftOpen }} {{ $leftOpen === 1 ? 'visit from a past day is' : 'visits from past days are' }} still open.</strong> If the student came, finish the notes. If not, mark it as a no-show. <a href="{{ route('nurse.consultations') }}">Open the list</a></span></div>
 @endif
 
+@if($expired || $expiring || $low)
+    <div @class(['alert stock-alert', $expired ? 'alert-bad' : 'alert-warn']) role="status">
+        <x-icon name="pill" />
+        <div>
+            <strong>Check the storage</strong>
+            <ul>
+                @if($expired)<li><a href="{{ route('nurse.storage', ['status' => 'expired']) }}">{{ $expired }} expired</a> Do not give {{ $expired === 1 ? 'it' : 'these' }} to patients.</li>@endif
+                @if($expiring)<li><a href="{{ route('nurse.storage', ['status' => 'expiring']) }}">{{ $expiring }} expiring soon</a> Within {{ \App\Models\StorageItem::EXPIRES_SOON_DAYS }} days.</li>@endif
+                @if($low)<li><a href="{{ route('nurse.storage', ['status' => 'low']) }}">{{ $low }} low or out of stock</a> Time to ask for more.</li>@endif
+            </ul>
+        </div>
+    </div>
+@endif
+
 <section class="card">
     <div class="card-head">
         <h2>Today's visits</h2>

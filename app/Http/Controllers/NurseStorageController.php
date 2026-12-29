@@ -72,7 +72,10 @@ class NurseStorageController extends Controller
 
     public function show(StorageItem $item)
     {
-        return view('nurse.storage-show', compact('item'));
+        return view('nurse.storage-show', [
+            'item' => $item,
+            'given' => $item->given()->with('record.student')->latest('id')->limit(5)->get(),
+        ]);
     }
 
     public function edit(StorageItem $item)

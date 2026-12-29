@@ -42,7 +42,7 @@ class DesignTest extends TestCase
         }
 
         $this->actingAs($nurse);
-        foreach (['nurse.dashboard', 'nurse.queue', 'nurse.students', 'nurse.appointments', 'nurse.consultations', 'nurse.clinic.records', 'nurse.profile', 'nurse.schedule'] as $name) {
+        foreach (['nurse.dashboard', 'nurse.queue', 'nurse.students', 'nurse.appointments', 'nurse.consultations', 'nurse.clinic.records', 'nurse.profile', 'nurse.schedule', 'nurse.report'] as $name) {
             $check(route($name));
         }
         $check(route('nurse.students.show', $student));

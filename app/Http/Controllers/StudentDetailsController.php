@@ -6,6 +6,7 @@ use App\Models\Student;
 use App\Models\User;
 use App\Notifications\StudentAccountReady;
 use Illuminate\Http\Request;
+use Illuminate\Support\Arr;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
@@ -36,13 +37,17 @@ class StudentDetailsController extends Controller
 
     public function store(Request $request)
     {
+        // Older students may have agreed already.
+        $privacy = $request->user()->privacy_agreed_at ? [] : User::PRIVACY_RULES;
+
         if ($student = $request->user()->student) {
             if (! $student->needsDetails()) {
                 return redirect()->route('user.dashboard');
             }
 
-            $details = $request->validate(Student::CONTACT_RULES + Student::healthRules(true), Student::CONTACT_MESSAGES + Student::HEALTH_MESSAGES);
-            $student->update(Student::changedHealth($details, $request->input('health_shown')));
+            $details = $request->validate(Student::CONTACT_RULES + Student::healthRules(true) + $privacy, Student::CONTACT_MESSAGES + Student::HEALTH_MESSAGES + User::PRIVACY_MESSAGES);
+            $student->update(Student::changedHealth(Arr::except($details, 'privacy'), $request->input('health_shown')));
+            $request->user()->agreeToPrivacy();
 
             return redirect()->route('user.dashboard')->with('success', 'Your details are saved.');
         }
@@ -54,11 +59,12 @@ class StudentDetailsController extends Controller
             'course' => ['nullable', 'string', 'max:100'],
             'year_level' => ['nullable', 'string', 'max:50'],
             'section' => ['nullable', 'string', 'max:50'],
-        ] + Student::CONTACT_RULES + Student::healthRules(true), [
+        ] + Student::CONTACT_RULES + Student::healthRules(true) + $privacy, [
             'student_id.unique' => self::ID_USED,
-        ] + Student::CONTACT_MESSAGES + Student::HEALTH_MESSAGES, [
+        ] + Student::CONTACT_MESSAGES + Student::HEALTH_MESSAGES + User::PRIVACY_MESSAGES, [
             'student_id' => 'student ID',
         ]);
+        unset($validated['privacy']);
 
         // The lock stops a double click from saving two profiles.
         $newStudent = DB::transaction(function () use ($request, $validated) {
@@ -74,6 +80,7 @@ class StudentDetailsController extends Controller
             }
 
             $user->update(['name' => "{$validated['first_name']} {$validated['last_name']}"]);
+            $user->agreeToPrivacy();
 
             return $user;
         });

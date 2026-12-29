@@ -283,7 +283,7 @@ class StudentDashboardController extends Controller
                 'status' =>
                     'pending',
 
-            ]);
+            ])->notifyNurses('requested');
         };
 
         // The lock stops one student booking two different times at the same moment.
@@ -394,7 +394,7 @@ class StudentDashboardController extends Controller
 
 
         // Newest visit first. A record can be written later than the visit, so its own date does not tell the order.
-        $records = ClinicRecord::with('appointment.service')
+        $records = ClinicRecord::with(['appointment.service', 'givenItems'])
             ->where('student_id', $student->id)
             ->latest('id')
             ->get()
@@ -578,6 +578,7 @@ class StudentDashboardController extends Controller
 
             $appointment->update(['status' => 'cancelled', 'cancelled_by' => auth()->id()]);
             $appointment->queueTicket()->update(['status' => 'cancelled']);
+            $appointment->notifyNurses('withdrawn');
 
             return true;
         });

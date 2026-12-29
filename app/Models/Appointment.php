@@ -2,12 +2,14 @@
 
 namespace App\Models;
 
+use App\Notifications\StudentAction;
 use App\Notifications\VisitUpdated;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasOne;
 use Illuminate\Support\Carbon;
+use Illuminate\Support\Facades\Notification;
 
 class Appointment extends Model
 {
@@ -159,6 +161,12 @@ class Appointment extends Model
     public function notifyStudent(string $event): void
     {
         $this->student?->user?->notify(new VisitUpdated($this, $event));
+    }
+
+    // Puts it in the bell of every nurse. $event is one of the kinds in StudentAction::LOOKS.
+    public function notifyNurses(string $event): void
+    {
+        Notification::send(User::active()->where('role', 'nurse')->get(), new StudentAction($this, $event));
     }
 
     public function student(): BelongsTo

@@ -72,13 +72,27 @@ class StorageTest extends TestCase
         $this->get(route('nurse.storage.show', $item))->assertOk()->assertDontSee('How to take');
     }
 
+    public function test_the_dashboard_warns_about_the_stock(): void
+    {
+        $this->item(['quantity' => 50, 'expires_on' => today()->addYear()]);
+        $page = fn () => $this->get(route('nurse.dashboard'))->assertOk();
+        $page()->assertDontSee('Check the storage');
+
+        $this->item(['name' => 'Gauze', 'quantity' => 0]);
+        $page()->assertSee('1 low or out of stock')->assertSee('alert stock-alert alert-warn', false)->assertDontSee('expired');
+
+        $this->item(['name' => 'Syrup', 'quantity' => 50, 'expires_on' => today()->subDay()]);
+        $this->item(['name' => 'Balm', 'quantity' => 50, 'expires_on' => today()->addDays(60)]);
+        $page()->assertSee('1 expired')->assertSee('1 expiring soon')->assertSee('alert stock-alert alert-bad', false);
+    }
+
     public function test_search_and_filters(): void
     {
         $this->item(['used_for' => 'Fever, headache', 'other_names' => 'Biogesic', 'expires_on' => today()->subDay()]);
         $this->item(['name' => 'Ibuprofen', 'used_for' => 'Headache', 'quantity' => 10, 'expires_on' => today()]);
         $this->item(['name' => 'Loperamide', 'quantity' => 0, 'expires_on' => today()->subYear()]);
-        $this->item(['name' => 'Gauze', 'type' => 'supply', 'location' => 'Shelf 9', 'expires_on' => today()->addDays(30)]);
-        $this->item(['name' => 'Thermometer', 'type' => 'equipment', 'expires_on' => today()->addDays(31)]);
+        $this->item(['name' => 'Gauze', 'type' => 'supply', 'location' => 'Shelf 9', 'expires_on' => today()->addDays(60)]);
+        $this->item(['name' => 'Thermometer', 'type' => 'equipment', 'expires_on' => today()->addDays(61)]);
 
         $this->assertSame(['Paracetamol'], $this->names(['search' => 'biogesic']));
         $this->assertSame(['Ibuprofen', 'Paracetamol'], $this->names(['search' => 'headache']));

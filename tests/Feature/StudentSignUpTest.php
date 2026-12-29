@@ -46,6 +46,7 @@ class StudentSignUpTest extends TestCase
             'year_level' => '1st Year',
             'section' => 'A',
             ...self::CONTACTS,
+            'privacy' => '1',
         ]);
     }
 

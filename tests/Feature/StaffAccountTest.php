@@ -68,6 +68,9 @@ class StaffAccountTest extends TestCase
         $this->assertTrue(User::firstWhere('email', 'ben@example.com')->must_change_password);
 
         $this->changePassword($temporary, 'my-own-password')->assertRedirect(route('user.dashboard'));
+        // After that comes the privacy notice, once.
+        $this->get(route('user.dashboard'))->assertRedirect(route('privacy.ask'));
+        $this->post(route('privacy.agree'), ['privacy' => '1'])->assertRedirect(route('user.dashboard'));
         foreach (['user.dashboard', 'student.appointments.create', 'student.appointments', 'student.history', 'student.nurse.schedule', 'password.edit'] as $page) {
             $this->get(route($page))->assertOk();
         }

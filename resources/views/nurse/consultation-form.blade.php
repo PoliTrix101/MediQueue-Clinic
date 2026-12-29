@@ -68,9 +68,14 @@
                     @if($field === 'treatment' && $student && ! $isDone)
                         <x-health-inputs :person="$student" flag />
                     @endif
+                    @if($field === 'treatment')
+                        <x-from-storage :items="$storage" :$given :$taken :$removed />
+                    @endif
                     <div @class(['field', 'for-illness' => $field === 'medicine_given'])>
                         <label for="{{ $field }}">
-                            @if($illnessLabels[$column] === ($injuryLabels[$column] ?? $illnessLabels[$column]))
+                            @if($field === 'medicine_given')
+                                Other medication, not from storage
+                            @elseif($illnessLabels[$column] === ($injuryLabels[$column] ?? $illnessLabels[$column]))
                                 {{ $illnessLabels[$column] }}
                             @else
                                 <span class="for-illness">{{ $illnessLabels[$column] }}</span><span class="for-injury">{{ $injuryLabels[$column] }}</span>

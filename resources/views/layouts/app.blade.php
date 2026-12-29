@@ -10,6 +10,7 @@
     $roleName = ['admin' => 'Administrator', 'nurse' => $user->nurse_position ?: 'Nurse', 'staff' => $user->student?->position ?: 'Staff'][$user->role] ?? 'Student';
     // Students and staff have the bell and the chatbot, but not before they changed a temporary password.
     $isPatient = in_array($user->role, ['user', 'staff'], true) && $user->student && ! $user->must_change_password;
+    $hasBell = $isPatient || ($user->role === 'nurse' && ! $user->must_change_password);
     $profileRoute = ['admin' => 'admin.dashboard', 'nurse' => 'nurse.profile'][$user->role] ?? 'student.profile';
 @endphp
 
@@ -32,7 +33,7 @@
                 @endif
             </div>
 
-            @if($isPatient)
+            @if($hasBell)
                 <x-bell :user="$user" />
             @endif
 

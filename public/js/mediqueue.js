@@ -89,6 +89,35 @@
         update();
     });
 
+    /* <x-from-storage>: every item is on the page already, and Add shows the chosen one.
+       The box of an item that is not shown is disabled, so it is not sent. */
+    document.querySelectorAll('[data-given]').forEach((given) => {
+        const select = given.querySelector('select');
+        const show = (row, visible) => {
+            const box = row.querySelector('input');
+            row.hidden = !visible;
+            box.disabled = !visible;
+            box.value = 1;
+            select.querySelector(`option[value="${row.dataset.item}"]`).disabled = visible;
+            given.dispatchEvent(new Event('input', { bubbles: true })); // the notes save by themselves
+        };
+        given.addEventListener('click', (event) => {
+            const button = event.target.closest('button');
+            const row = button?.closest('[data-item]');
+            if (row) {
+                show(row, false);
+                select.focus();
+            } else if (button && select.value) {
+                const chosen = given.querySelector(`[data-item="${select.value}"]`);
+                show(chosen, true);
+                select.value = '';
+                chosen.querySelector('input').select();
+            } else if (button) {
+                select.focus();
+            }
+        });
+    });
+
     /* The visit form: <form data-login-check="url" data-autosave>
        data-autosave sends the notes to that address while the nurse types, and when the page is left.
        Before the form itself is sent, the same address tells if the login still works. If it ended, the form stays
@@ -241,7 +270,7 @@
         });
     });
 
-    /* Notification bell of students and staff */
+    /* Notification bell of students, staff and nurses */
     const bell = document.querySelector('.bell');
     if (bell) {
         const button = bell.querySelector('.bell-button');

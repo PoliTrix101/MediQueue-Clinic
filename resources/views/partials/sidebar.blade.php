@@ -19,6 +19,7 @@
             ['nurse.consultations', 'Consultations', 'stethoscope', 'nurse.consultation*'],
             ['nurse.clinic.records', 'Clinic Records', 'record', 'nurse.clinic.records*'],
             ['nurse.storage', 'Storage', 'pill', 'nurse.storage*'],
+            ['nurse.report', 'Monthly Report', 'chart', 'nurse.report'],
             ['nurse.students', 'Students and Staff', 'users', 'nurse.students*'],
             ['nurse.schedule', 'My Schedule', 'clock', 'nurse.schedule'],
             ['nurse.profile', 'My Profile', 'user', 'nurse.profile'],
@@ -36,6 +37,7 @@
             ['admin.notifications.index', 'Notifications', 'alert', 'admin.notifications.*'],
             ['admin.settings.index', 'System Settings', 'settings', 'admin.settings.*'],
             ['admin.profile', 'My Profile', 'user', 'admin.profile*'],
+            ['password.edit', 'Change Password', 'lock', 'password.edit'],
         ],
     ];
 @endphp

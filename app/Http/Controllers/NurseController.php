@@ -15,6 +15,7 @@ use App\Http\Controllers\Concerns\ChecksAppointmentSlots;
 use App\Models\Appointment;
 use App\Models\ClinicRecord;
 use App\Models\QueueTicket;
+use App\Models\StorageItem;
 use App\Models\Student;
 use App\Services\SmsSender;
 
@@ -89,7 +90,11 @@ class NurseController extends Controller
                 'inConsultation',
                 'leftOpen',
                 'completed'
-            )
+            ) + [
+                'expired' => StorageItem::expired()->count(),
+                'expiring' => StorageItem::expiring()->count(),
+                'low' => StorageItem::low()->count(),
+            ]
         );
     }
 
@@ -320,7 +325,7 @@ class NurseController extends Controller
     | INDIVIDUAL CONSULTATION
     |--------------------------------------------------------------------------
     */
-    public function consultation($id)
+    public function consultation(Request $request, $id)
     {
         $appointment = DB::table('appointments')
             ->leftJoin(
@@ -393,9 +398,19 @@ class NurseController extends Controller
             $appointment->id
         )->first();
 
+        $givenItems = $clinicRecord?->givenItems ?? collect();
+        $given = $givenItems->whereNotNull('storage_item_id')->pluck('quantity', 'storage_item_id')->all();
+        $taken = $given;
+
         // Notes that were typed before, such as until an emergency. They stay saved until the visit is completed.
         if (! $clinicRecord && $draft = json_decode((string) $appointment->draft, true)) {
-            $clinicRecord = new ClinicRecord($draft);
+            $clinicRecord = new ClinicRecord(Arr::except($draft, 'given'));
+            $given = $draft['given'] ?? [];
+        }
+
+        // The form came back with a mistake to correct.
+        if ($request->session()->hasOldInput()) {
+            $given = (array) old('given', []);
         }
 
 
@@ -450,8 +465,17 @@ class NurseController extends Controller
                 'appointment',
                 'clinicRecord',
                 'timeIn',
-                'isBack'
-            ) + ['student' => Student::find($appointment->actual_student_id)]
+                'isBack',
+                'given', // storage item id => how many are written in the form
+                'taken' // the same, for what a finished visit has already taken out of storage
+            ) + [
+                'student' => Student::find($appointment->actual_student_id),
+                'removed' => $givenItems->whereNull('storage_item_id'),
+                'storage' => StorageItem::givable()
+                    ->orWhereIn('id', array_keys($given + $taken))
+                    ->orderBy('type')->orderBy('name')->orderBy('strength')->orderBy('expires_on')->orderBy('id')
+                    ->get(),
+            ]
         );
     }
 
@@ -521,7 +545,8 @@ class NurseController extends Controller
         $appointment->update($values + [
             'draft' => array_filter($this->typedNotes($request), fn ($value, $field) => isset(ClinicRecord::CHECKS[$field])
                 ? is_array($value)
-                : is_scalar($value), ARRAY_FILTER_USE_BOTH),
+                : is_scalar($value), ARRAY_FILTER_USE_BOTH)
+                + array_filter(['given' => array_filter((array) $request->input('given'), 'is_scalar')]),
         ]);
         $this->saveHealth($request, $appointment->student_id);
     }
@@ -595,6 +620,8 @@ class NurseController extends Controller
             'accompanied_by' => 'nullable|string|max:100',
             'conscious_state' => ['nullable', Rule::in(ClinicRecord::CONSCIOUS_STATES)],
             'parents_notified' => 'nullable|boolean',
+            'given' => 'nullable|array',
+            'given.*' => 'required|integer|between:1,1000',
         ] + Student::healthRules(false);
 
         foreach (ClinicRecord::CHECKS as $field => $options) {
@@ -619,6 +646,7 @@ class NurseController extends Controller
             'treatment.required' => "Fill in \"{$labels['treatment']}\" before you save.",
             'time_out.after_or_equal' => 'Time out cannot be earlier than time in.',
             'blood_pressure.regex' => 'Write the blood pressure like 120/80.',
+            'given.*' => 'Write how many you gave, as a number from 1 to 1,000. If you gave none, take it off the list.',
         ]);
 
         // Save the record and the new status together, or not at all.
@@ -648,10 +676,12 @@ class NurseController extends Controller
                 'chief_complaint' => Str::limit((string) $appointment->reason, 250) ?: null,
             ];
 
+            $given = array_map('intval', $request->input('given') ?? []);
+
             if ($record = ClinicRecord::firstWhere('appointment_id', $appointment->id)) {
-                $record->correct($values, auth()->id());
+                $record->correct($values, $given, auth()->id());
             } else {
-                ClinicRecord::create($values + ['appointment_id' => $appointment->id, 'nurse_id' => auth()->id()]);
+                ClinicRecord::create($values + ['appointment_id' => $appointment->id, 'nurse_id' => auth()->id()])->takeFromStorage($given);
             }
 
             $this->saveHealth($request, $appointment->student_id);

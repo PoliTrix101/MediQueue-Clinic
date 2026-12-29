@@ -8,4 +8,25 @@ return [
     // Printed under the Dean's signature line. When empty, the name is written by hand.
     'dean' => env('CLINIC_DEAN_NAME'),
 
+    // Who answers questions about personal information, at the end of the privacy notice.
+    'privacy_contact' => env('CLINIC_PRIVACY_CONTACT', 'Go to the school clinic, or to the admin who manages MediQueue.'),
+
+    // The monthly report counts what the nurse wrote as the complaint under these names. The words are
+    // English, Filipino and Cebuano. "cough*" also finds "coughing". A visit can be under more than one name.
+    'complaints' => [
+        'Fever' => ['fever*', 'lagnat', 'nilalagnat', 'hilanat', 'gihilantan', 'kalintura', 'gikalintura'],
+        'Headache' => ['headac*', 'head ache', 'head pain', 'migraine*', 'labad', 'gilabdan', 'sakit ulo', 'sakit sa ulo', 'sakit ang ulo', 'masakit ulo', 'masakit ang ulo', 'sakit utok', 'sakit sa utok'],
+        'Dizziness or fainting' => ['dizz*', 'vertigo', 'faint*', 'collapse*', 'hilo', 'nahihilo', 'lipong', 'nalipong', 'gilipong', 'nakuyapan', 'nahimatay'],
+        'Flu, cough or colds' => ['flu', 'influenza', 'cough*', 'cold', 'colds', 'runny nose', 'sore throat', 'sipon', 'sip on', 'gisip on', 'ubo', 'giubo', 'inuubo', 'sakit tutunlan', 'sakit sa tutunlan'],
+        'Stomach pain, vomiting or diarrhea' => ['stomach*', 'tummy', 'abdominal', 'hyperacidity', 'diarrhea', 'lbm', 'vomit*', 'nausea', 'nauseous', 'tiyan', 'suka', 'nagsuka', 'nagsusuka', 'kasukaon', 'kalibanga', 'gikalibanga', 'nagtatae'],
+        'Menstrual pain' => ['dysmenorrhea', 'menstrual', 'menstruation', 'period pain', 'puson', 'regla'],
+        'Toothache' => ['tooth*', 'ngipon', 'ngipin'],
+        'Body, back or muscle pain' => ['back pain', 'backache', 'body pain', 'body ache', 'muscle*', 'likod', 'bukobuko', 'buko buko'],
+        'Asthma or hard to breathe' => ['asthma*', 'breath*', 'hika', 'hubak'],
+        'Allergy or skin rash' => ['allerg*', 'rash*', 'itch*', 'hives', 'katol', 'pantal'],
+        'High blood pressure' => ['high blood', 'highblood', 'hypertension', 'blood pressure', 'bp'],
+        // Every visit that the nurse marked as an injury is here too.
+        'Injury or wound' => ['injur*', 'wound*', 'cut', 'cuts', 'bruise*', 'sprain*', 'burn', 'burns', 'burned', 'bleed*', 'fracture*', 'sugat', 'samad', 'nasamdan', 'pilay', 'piang'],
+    ],
+
 ];

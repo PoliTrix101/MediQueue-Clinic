@@ -7,6 +7,8 @@ use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Support\Carbon;
+use Illuminate\Support\Collection;
+use Illuminate\Validation\ValidationException;
 
 class ClinicRecord extends Model
 {
@@ -28,6 +30,9 @@ class ClinicRecord extends Model
             'notes' => 'Additional notes',
         ],
     ];
+
+    // The form for an injury has no box for medicine, so what came from storage gets its own line there.
+    private const GIVEN_FOR_INJURY = 'Medicine and supplies used';
 
     public const CONSCIOUS_STATES = ['Fully conscious', 'Drowsy', 'Confused', 'Unconscious'];
 
@@ -86,6 +91,15 @@ class ClinicRecord extends Model
         'parents_notified' => 'boolean',
     ];
 
+    /** The months that have records, newest first: "2026-12" => "December 2026". */
+    public static function months(): Collection
+    {
+        return self::distinct()
+            ->orderByDesc('visit_date')
+            ->pluck('visit_date')
+            ->mapWithKeys(fn (Carbon $date) => [$date->format('Y-m') => $date->format('F Y')]);
+    }
+
     // Records from before the visit form keep their old labels.
     private function noteLabels(): array
     {
@@ -100,7 +114,23 @@ class ClinicRecord extends Model
     /** The nurse's notes with their labels. */
     public function noteDetails(): array
     {
-        return collect($this->noteLabels())->mapWithKeys(fn ($label, $column) => [$label => $this->$column])->all();
+        $details = collect($this->noteLabels())->mapWithKeys(fn ($label, $column) => [$label => $this->$column])->all();
+
+        if ($this->givenItems->isNotEmpty()) {
+            $details[$this->visit_type === 'injury' ? self::GIVEN_FOR_INJURY : self::NOTES['illness']['medicine_given']] = $this->givenText();
+        }
+
+        return $details;
+    }
+
+    /** What came from storage, one on each line, and then what the nurse typed: "Paracetamol 500 mg, 2 tablets". */
+    private function givenText(): string
+    {
+        return $this->givenItems
+            ->map(fn (GivenItem $item) => "{$item->name}, {$item->amount}")
+            ->push($this->medicine_given)
+            ->filter()
+            ->implode("\n");
     }
 
     /** The same notes for the patient, in plain words and without the empty ones. The complaint is the title there. */
@@ -113,9 +143,15 @@ class ClinicRecord extends Model
             'notes' => 'Notes from the nurse',
         ];
 
+        $given = $this->givenItems->isNotEmpty();
+
+        if ($given && $this->visit_type === 'injury') {
+            $labels['medicine_given'] = self::GIVEN_FOR_INJURY;
+        }
+
         return collect($labels)
-            ->intersectByKeys($this->noteLabels())
-            ->map(fn ($label, $column) => ['label' => $label, 'text' => $this->$column])
+            ->filter(fn ($label, $column) => isset($this->noteLabels()[$column]) || ($given && $column === 'medicine_given'))
+            ->map(fn ($label, $column) => ['label' => $label, 'text' => $column === 'medicine_given' ? $this->givenText() : $this->$column])
             ->filter(fn ($note) => filled($note['text']))
             ->all();
     }
@@ -175,12 +211,59 @@ class ClinicRecord extends Model
         ]);
     }
 
+    /**
+     * Takes the medicine and supplies of this visit out of storage. $given is storage item id => how many.
+     * When the record is corrected, only the difference is taken out or put back.
+     * Call this inside a transaction: when something is not there, nothing may be saved.
+     */
+    public function takeFromStorage(array $given): void
+    {
+        $before = $this->givenItems()->whereNotNull('storage_item_id')->get()->keyBy('storage_item_id');
+        // Always locked in the same order, so that two nurses never wait for each other.
+        $items = StorageItem::whereKey([...array_keys($given), ...$before->keys()])->orderBy('id')->lockForUpdate()->get()->keyBy('id');
+        $problems = [];
+
+        foreach ($items as $id => $item) {
+            $had = $before[$id]->quantity ?? 0;
+            $more = ($given[$id] ?? 0) - $had;
+
+            if ($more > 0 && $problem = $item->whyNotGiven($more, $had)) {
+                $problems["given.{$id}"] = $problem;
+            }
+        }
+
+        // Somebody removed it from storage while this form was open.
+        foreach (array_diff_key($given, $items->all()) as $id => $quantity) {
+            $problems["given.{$id}"] = 'Something you chose is not in storage any more. Check the list and save again.';
+        }
+
+        if ($problems) {
+            throw ValidationException::withMessages($problems);
+        }
+
+        foreach ($items as $id => $item) {
+            $quantity = $given[$id] ?? 0;
+            $item->update(['quantity' => $item->quantity - $quantity + ($before[$id]->quantity ?? 0)]);
+
+            if ($quantity === 0) {
+                $before[$id]->delete();
+            } elseif (isset($before[$id])) {
+                $before[$id]->update(['quantity' => $quantity]);
+            } else {
+                $this->givenItems()->create(['storage_item_id' => $id, 'name' => $item->title, 'unit' => $item->unit, 'quantity' => $quantity]);
+            }
+        }
+
+        $this->unsetRelation('givenItems');
+    }
+
     /** Changes a saved record, and keeps what it said before and who changed it. */
-    public function correct(array $values, int $userId): void
+    public function correct(array $values, array $given, int $userId): void
     {
         // Both are read from the database, so that "38" and "38.0" count as the same.
         $before = $this->fresh()->answers();
         $this->update($values);
+        $this->takeFromStorage($given);
         $after = $this->fresh()->answers();
 
         $changes = collect(array_keys($before + $after))
@@ -191,6 +274,11 @@ class ClinicRecord extends Model
         if ($changes->isNotEmpty()) {
             $this->corrections()->create(['user_id' => $userId, 'details' => $changes->all()]);
         }
+    }
+
+    public function givenItems(): HasMany
+    {
+        return $this->hasMany(GivenItem::class)->orderBy('id');
     }
 
     public function corrections(): HasMany

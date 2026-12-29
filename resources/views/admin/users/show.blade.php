@@ -52,6 +52,9 @@
                 <x-detail label="Logs in with"><x-login-way :user="$user" /></x-detail>
                 <x-detail label="Email status"><x-verified :value="$user->email_verified_at" /></x-detail>
                 <x-detail label="Registered" :value="$user->created_at?->format('F j, Y g:i A')" />
+                @if(in_array($user->role, ['user', 'staff'], true))
+                    <x-detail label="Privacy notice" :value="$user->privacy_agreed_at ? 'Agreed on ' . $user->privacy_agreed_at->format('F j, Y') : 'Not agreed yet'" />
+                @endif
                 <x-detail label="Last updated" :value="$user->updated_at?->format('F j, Y g:i A')" />
                 <x-detail label="User number" :value="$user->id" />
             </dl>

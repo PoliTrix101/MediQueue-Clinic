@@ -11,6 +11,7 @@
 @endif
 
 <div class="split">
+    <div class="stack">
     <section class="card">
         <div class="card-head">
             <h2>{{ $item->type === 'medicine' ? 'Medicine information' : 'Information' }}</h2>
@@ -26,6 +27,20 @@
             <x-detail label="Notes" :value="$item->notes" />
         </dl>
     </section>
+    @if($given->isNotEmpty())
+        <section class="card">
+            <div class="card-head"><h2>Last given in visits</h2></div>
+            <ul class="list">
+                @foreach($given as $one)
+                    <li>
+                        <div><a href="{{ route('nurse.clinic.records.show', $one->clinic_record_id) }}">{{ $one->record->student?->name ?? 'Unknown student' }}</a><br><span class="small muted">{{ $one->record->visit_date->format('F j, Y') }}</span></div>
+                        <strong class="num">{{ $one->amount }}</strong>
+                    </li>
+                @endforeach
+            </ul>
+        </section>
+    @endif
+    </div>
 
     <div class="stack">
         <section class="card">
@@ -38,11 +53,14 @@
                 <fieldset class="field">
                     <legend>Update stock</legend>
                     <div class="choices">
-                        @foreach(['take' => ['Take out', 'Given or used'], 'add' => ['Add', 'New stock'], 'set' => ['Correct', 'Set exact count']] as $value => [$label, $note])
+                        @foreach(['take' => ['Take out', 'Used outside a visit'], 'add' => ['Add', 'New stock'], 'set' => ['Correct', 'Set exact count']] as $value => [$label, $note])
                             <label @class(['choice', 'span-all' => $loop->last])><input type="radio" name="change" value="{{ $value }}" @checked(old('change', $item->expiry_status === 'expired' ? 'set' : ($item->quantity ? 'take' : 'add')) === $value) @disabled($value === 'take' && $item->expiry_status === 'expired')> <strong>{{ $label }}</strong><small>{{ $note }}</small></label>
                         @endforeach
                     </div>
                 </fieldset>
+                @if(in_array($item->type, \App\Models\StorageItem::GIVEN_TYPES, true))
+                    <p class="hint">What you choose in the notes of a visit is taken out by itself. Do not take it out here again.</p>
+                @endif
                 <div class="form-gap"><x-input name="amount" :label="'Number of ' . $item->unit" type="number" min="0" max="1000000" inputmode="numeric" autocomplete="off" required /></div>
                 <fieldset class="form-gap" id="stockExpiry">
                     <x-input name="expires_on" label="Expiry date" type="date" :value="$item->expires_on?->format('Y-m-d')" hint="New stock with a different date is saved as a separate batch." />

@@ -19,6 +19,10 @@ class User extends Authenticatable
 
     public const ARCHIVED_MESSAGE = 'This account is in the archive, so it cannot be used. If this is a mistake, ask the MediQueue admin.';
 
+    public const PRIVACY_RULES = ['privacy' => 'accepted'];
+
+    public const PRIVACY_MESSAGES = ['privacy.accepted' => 'Tick the box if you agree. MediQueue may not keep your details without your permission.'];
+
     protected $fillable = [
     'name',
     'email',
@@ -30,12 +34,21 @@ class User extends Authenticatable
     protected $casts = [
         'must_change_password' => 'boolean',
         'archived_at' => 'datetime',
+        'privacy_agreed_at' => 'datetime',
     ];
 
     protected $hidden = [
         'password',
         'remember_token',
     ];
+    // The first answer is kept, because it shows since when the clinic had permission.
+    public function agreeToPrivacy(): void
+    {
+        if (! $this->privacy_agreed_at) {
+            $this->forceFill(['privacy_agreed_at' => now()])->save();
+        }
+    }
+
     public function dashboardRoute(): string
     {
         return match ($this->role) {
