@@ -26,9 +26,13 @@ for (const [name, mode] of Object.entries({ ...MODES, library: LIBRARY })) test(
             const [x, z] = maze.push(one.x, one.z, 0.2);
             assert.ok(x === one.x && z === one.z, 'a block is inside of something');
         }
-        assert.equal(maze.loot.filter(({ kind }) => kind === 'book').length, mode.books, 'the book in the chest is one of the others');
+        assert.equal(maze.loot.filter(({ kind }) => kind === 'book').length, mode.books, 'a book in the chest is one of the others');
         assert.ok(maze.loot.includes(chest.holds));
-        if (mode.books) assert.equal(chest.holds.kind, 'book'); else assert.notEqual(chest.holds.kind, 'book');
+        assert.equal(chest.holds.kind, mode.bullets ? 'gun' : mode.books ? 'book' : 'key'); // the tranq gun is only where the nurse is
+        assert.equal(maze.loot.filter(({ kind }) => kind === 'gun').length, mode.bullets ? 1 : 0);
+        const bullets = maze.loot.filter(({ kind }) => kind === 'bullet');
+        assert.equal(bullets.length, mode.bullets ?? 0);
+        assert.equal(new Set(bullets.map(({ cell }) => cell)).size, bullets.length, 'two bullets are in one place');
         assert.ok(!maze.lies().includes(chest.holds), 'you can take it out of a shut chest');
         const front = maze.push(chest.x + Math.sin(chest.turn), chest.z + Math.cos(chest.turn), 0.3);
         assert.ok(maze.sees(...front, chest.x, chest.z) && Math.hypot(front[0] - chest.x, front[1] - chest.z) < 1.6, 'nobody can stand in front of it');
@@ -66,7 +70,7 @@ test('in Educational Horror Mode it also wants the other books', () => {
     assert.equal(asks(maze, 0), '');
 });
 
-test('the lid lifts once, and then the book is there', () => {
+test('the lid lifts once, and then the gun is there', () => {
     const { chest, ...maze } = makeMaze(MODES.easy.size, 5, MODES.easy);
     assert.equal(lift(chest, 1), false);
     assert.equal(chest.open, 0);

@@ -8,9 +8,9 @@ const WIDE = 1.62; // how far, in radians
 const RIM = [0.42, -0.17]; // where the lid turns: how high, and how far back
 const SHOWS = 0.28; // from here you can see into it
 
-/* Puts the chest at a wall and one thing that is there already into it, and lays the blocks down. Nothing of it needs a key.
+/* Puts the chest at a wall with the tranq gun in it, and lays the blocks down. Nothing of it needs a key. Without a gun, one thing that is there already goes in.
    crowded: how much stands in a cell. furnish, push: from maze.js. */
-export function hideChest({ maze, roll, crowded, furnish, push }) {
+export function hideChest({ maze, roll, crowded, furnish, push, gun = false }) {
     const { size, cells, loot, start, exit, trap, room, at, middle, spread } = maze;
     const far = spread(start);
     const long = Math.max(...far);
@@ -24,7 +24,7 @@ export function hideChest({ maze, roll, crowded, furnish, push }) {
 
     // The nearest one goes in, but not out of a locked room: that would be locked for nothing
     const away = (one) => Math.hypot(one.x - chest.x, one.z - chest.z) + (far[one.cell] < 0 ? 1000 : 0);
-    const one = holds.reduce((best, other) => (away(other) < away(best) ? other : best));
+    const one = gun ? { kind: 'gun' } : holds.reduce((best, other) => (away(other) < away(best) ? other : best));
     Object.assign(one, { cell: chest.cell, x: chest.x + Math.sin(chest.turn) * 0.09, z: chest.z + Math.cos(chest.turn) * 0.09, y: 0.246, turn: chest.turn + roll.from(-0.25, 0.25), kept: true });
 
     const mine = [];
@@ -46,6 +46,7 @@ export function hideChest({ maze, roll, crowded, furnish, push }) {
     }
     if (mine.length < CODE.length) return null;
     mine.forEach((block, slot) => loot.push({ kind: 'block', look: `block${CODE[slot]}`, slot, ...block, y: 0.004, turn: roll.from(0, Math.PI * 2) }));
+    if (gun) loot.push(one);
     return { ...chest, holds: one, open: 0, want: false, jolt: 0, known: false, hint: false }; // known: it is on your map. hint: and the blocks are too.
 }
 
@@ -59,7 +60,7 @@ export function tells(maze) {
     const left = missing(maze);
     const sign = signs(maze).map((one) => one || '_').join(' ');
     if (!left) return `${sign}. That is the whole code. Now open the chest.`;
-    return left === CODE.length - 1 ? `${sign}. A toy block. Five of them are the code of a locked chest.` : `${sign}. ${count(left, 'block')} left.`;
+    return left === CODE.length - 1 ? `${sign}. A toy block. Five of them are the code of a locked chest.${maze.chest?.holds.kind === 'gun' ? ' There is a tranq gun in it.' : ''}` : `${sign}. ${count(left, 'block')} left.`;
 }
 /* And at the chest. first: how many books you must have before it opens. */
 export function asks(maze, first = 0) {

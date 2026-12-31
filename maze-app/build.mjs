@@ -5,9 +5,8 @@ import { execFileSync } from 'node:child_process';
 import { randomBytes } from 'node:crypto';
 import { copyFileSync, cpSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { back, front } from './icon.mjs';
 
-const VERSION = { code: 1, name: '1.0' };
+const VERSION = { code: 2, name: '1.1' };
 const here = import.meta.dirname;
 const clinic = join(here, '..');
 const build = join(here, 'build');
@@ -41,7 +40,12 @@ const PATCHES = {
         ["'3|Put in new batteries'", "'Batteries|Tap to put them in'"],
         ['`E|${prompt}`', '`Take|${prompt}`'],
     ],
-    gun: [['Press R.', 'Press Load.']],
+    gun: [
+        ['Press R.', 'Press Load.'],
+        ['It is loaded. Click to shoot.', 'It is loaded. Press Shoot.'],
+        ['You have no other bullets. Click to shoot.', 'You have no other bullets. Press Shoot.'],
+        ['Loaded. Click to shoot.', 'Loaded. Press Shoot.'],
+    ],
     main: [
         ['Hold M to see all of it.', 'Hold Map to see all of it.'],
         ['Press R to load it.', 'Press Load.'],
@@ -67,7 +71,7 @@ copyFileSync(join(clinic, 'public/css/maze.css'), join(web, 'maze.css'));
 for (const file of ['app.css', 'app.js']) copyFileSync(join(here, 'web', file), join(web, file));
 
 /* 2. The page */
-const KEYS = { 'Left stick': 'Walk', 'Drag anywhere': 'Look around', Run: 'Press once to run, once more to walk. She hears it.', Low: 'Crouch. She hears almost nothing.', Take: 'Take things, open and close doors, or hide in a locker. A locked door needs a key.', Flashlight: 'Tap it at the bottom to switch it on or off. It does not charge itself.', 'Your things': 'They are at the bottom. Tap a health pack, pills, batteries or an inhaler to use it.', Map: 'Hold to look at the map. You must find it first.', 'Load, Shoot': 'The tranq gun. It is there after the last book. A dart stops her or a child for 3 seconds.', Pause: 'Or the Back button of your phone' };
+const KEYS = { 'Left stick': 'Walk', 'Drag anywhere': 'Look around', Run: 'Press once to run, once more to walk. She hears it while your flashlight is on.', Low: 'Crouch. She hears almost nothing.', Take: 'Take things, open and close doors, or hide in a locker. A locked door needs a key.', 'Light off': 'Switches your flashlight off, and on again. She only sees you when you shine it on her. Switch it off, and she loses you.', 'Your things': 'They are at the bottom. Tap a health pack, pills, batteries or an inhaler to use it.', Map: 'Hold to look at the map. You must find it first.', 'Load, Shoot': 'The tranq gun. It is in the locked chest, and more bullets lie in the maze. A bullet stops her or a child for 3 seconds, and one in her head stops her for 10.', Pause: 'Or the Back button of your phone' };
 const page = change(run('php', join(here, 'page.php')).replaceAll('\r\n', '\n'), [
     [/<link rel="icon"[^>]*>\s*/, ''],
     [/<link rel="stylesheet"[^>]*>/, '<link rel="stylesheet" href="maze.css">\n    <link rel="stylesheet" href="app.css">'],
@@ -95,9 +99,6 @@ if (process.argv.includes('--web')) process.exit();
 
 /* 3. The app */
 cpSync(join(here, 'android/res'), join(build, 'res'), { recursive: true });
-mkdirSync(join(build, 'res/drawable'));
-writeFileSync(join(build, 'res/drawable/icon_back.xml'), back);
-writeFileSync(join(build, 'res/drawable/icon_front.xml'), front);
 run(join(tools, 'aapt2.exe'), 'compile', '--dir', 'res', '-o', 'res.zip');
 run(join(tools, 'aapt2.exe'), 'link', '-I', jar, '--manifest', join(here, 'android/AndroidManifest.xml'), '-A', 'assets', '-0', 'pack', '--java', 'gen', '--min-sdk-version', '26', '--target-sdk-version', '36', '--version-code', `${VERSION.code}`, '--version-name', VERSION.name, '-o', 'plain.apk', 'res.zip');
 const java = 'com/mediqueue/nursemaze';

@@ -1,6 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app">The Nurse in the Maze</string>
+    <color name="night">#020607</color>
     <string name="weak">This phone does not have enough memory for the maze. Close other apps and open it again.</string>
     <style name="Dark" parent="android:Theme.Material.NoActionBar">
         <item name="android:windowBackground">@android:color/black</item>

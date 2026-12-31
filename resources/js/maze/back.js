@@ -1,4 +1,5 @@
-/* After every jumpscare you wake up where you began, in the maze and in the library. How you get there depends on who got you:
+/* You wake up where you began: in the maze every second time that you are caught, in the library after every mistake. How you get there depends on who got you.
+   The maze does not use drop and left any more.
    nurse: she drags you away over the floor, and leaves you there.
    drop:  she pulls you up into the hole, and you fall out of the ceiling at the start.
    left:  everything turns around you, faster and faster. When it stops, you are there.

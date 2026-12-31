@@ -132,8 +132,8 @@ const next = {};
 const LULLABY = [0, 3, 7, 6, 3, 0, -1, 2, 5, 3, 2, -4]; // nearly a song for children
 let line = 0;
 
-/* Every frame. all from 0 to 1. her: { at, behind, near } or null. lamp: { at, power } or null. */
-export function mood({ fear, hunt, tired, her, lamp, final, still, at, calm }) {
+/* Every frame. all from 0 to 1. her: { at, behind, near } or null. lamp: { at, power } or null. pound: you hear your heart louder than anything else. */
+export function mood({ fear, hunt, tired, her, lamp, final, still, at, calm, pound = 0 }) {
     if (!ready() || !loops.drone) return;
     const t = now();
     glide(loops.drone.volume, still ? 0.12 : 0.3 + 0.25 * fear + 0.2 * final, 0.8);
@@ -156,11 +156,14 @@ export function mood({ fear, hunt, tired, her, lamp, final, still, at, calm }) {
     } else glide(loops.her.volume, 0, 0.2);
 
     // Your heart: slow and far away, then faster and closer
-    const beat = Math.max(hunt, her ? her.near : 0, fear * 0.75);
+    const beat = Math.max(hunt, her ? her.near : 0, fear * 0.75, pound);
     let heart = 0;
     if (beat > 0.2 && t > (next.heart ?? 0)) {
         next.heart = t + 1.05 - 0.62 * beat;
-        for (const [wait, k] of [[0, 1], [0.15, 0.7]]) tone(out.effects, t + 0.01 + wait, 0.17, 72, 36, 0.75 * beat * k);
+        for (const [wait, k] of [[0, 1], [0.15, 0.7]]) {
+            tone(out.effects, t + 0.01 + wait, 0.17, 72, 36, 0.75 * beat * k * (1 + pound));
+            if (pound) { tone(out.effects, t + 0.01 + wait, 0.1, 128, 58, 0.7 * pound * k); puff(out.effects, t + 0.01 + wait, 0.09, 'lowpass', 260, 1, 1.1 * pound * k); } // small speakers cannot play the low one
+        }
         heart = 1;
     }
     if (hunt > 0.3 && t > next.drum) {
@@ -326,6 +329,22 @@ export function stab() {
     puff(to, t + 0.05, 0.13, 'lowpass', 1300, 1, 1.3);
     puff(to, t + 0.07, 0.24, 'bandpass', 480, 3.5, 1.2, 1500); // wet
     for (let i = 0; i < 4; i++) puff(to, t + 0.24 + i * between(0.02, 0.05), 0.07, 'bandpass', between(500, 1500), 5, 0.6, between(300, 700));
+}
+/* Something is thrown (throws.js). what: it rattles, it flies past, or how it breaks: wood, glass, metal, soft, and a knife that sticks in the wall */
+export function thrown(what, at, gain = 1) {
+    if (!ready()) return;
+    const t = now();
+    const s = spot(at, { near: what === 'flies' ? 1.2 : 3.2, fade: 1, gain: 1.5 * gain, wet: 0.8 });
+    if (what === 'rattle') { for (let i = 0; i < 9; i++) { const w = i * between(0.045, 0.06); puff(s.in, t + w, 0.03, 'bandpass', between(500, 1400), 3, 0.5 + 0.07 * i); tone(s.in, t + w, 0.04, between(140, 220), 90, 0.35); } return s.end(3); }
+    if (what === 'flies') { puff(s.in, t, 0.42, 'bandpass', 420, 1.4, 1.5, 2100); puff(s.in, t + 0.16, 0.3, 'lowpass', 900, 0.8, 0.8, 260); return s.end(3); }
+    if (what === 'sticks') { tone(s.in, t, 0.09, 260, 90, 1.4); puff(s.in, t, 0.05, 'bandpass', 2600, 2, 1.6); for (const f of [410, 1130, 2240]) { const one = tone(s.in, t + 0.01, 0.9, f, f * 0.99, 0.26, 'triangle', 0.002); const shake = node('Oscillator', { frequency: 31 }, node('Gain', { gain: f * 0.05 }, one.frequency)); shake.start(t); shake.stop(t + 1); } return s.end(4); }
+    tone(s.in, t, what === 'soft' ? 0.3 : 0.2, 150, 38, 1.7); // how heavy it is
+    puff(s.in, t, 0.12, 'lowpass', what === 'soft' ? 700 : 1900, 0.8, 1.5);
+    if (what === 'wood') for (let i = 0; i < 11; i++) { const w = i ? between(0.005, 0.3) : 0; puff(s.in, t + w, between(0.02, 0.06), 'bandpass', between(500, 2200), 3, between(0.6, 1.6)); tone(s.in, t + w, 0.07, between(190, 420), 120, 0.5); }
+    if (what === 'glass') for (let i = 0; i < 26; i++) { const w = between(0, 0.55) ** 1.6; puff(s.in, t + w, 0.03, 'bandpass', between(3000, 8000), 9, between(0.6, 1.7)); tone(s.in, t + w, between(0.06, 0.22), between(2600, 6900), between(2500, 5200), 0.1); }
+    if (what === 'metal') { for (const [f, g] of [[523, 0.5], [1187, 0.4], [1979, 0.3], [3310, 0.2]]) tone(s.in, t, 1.1, f * between(0.96, 1.04), f * 0.985, g, 'triangle', 0.002); for (let i = 1; i < 5; i++) puff(s.in, t + i * between(0.06, 0.1), 0.03, 'bandpass', between(1800, 4200), 5, 1 / i); }
+    if (what === 'soft') for (let i = 0; i < 8; i++) puff(s.in, t + i * between(0.015, 0.05), 0.06, 'bandpass', between(1500, 4200), 1.2, 0.5);
+    s.end(4);
 }
 export function thud() { // you, on the floor
     if (!ready()) return;

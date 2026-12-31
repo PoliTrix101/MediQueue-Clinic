@@ -8,6 +8,7 @@ export const CELL = 3;
 export const HIGH = 2.75;
 export const THIN = 0.07; // half as thick as a wall
 export const GAP = 0.6; // half as wide as a doorway
+const BULLET = 1.5; // how much larger the bullets are that lie around, or nobody would see them
 const [OPEN, WALL, DOOR] = [0, 1, 2];
 export const WAYS = [[1, 0], [0, 1], [-1, 0], [0, -1]];
 
@@ -295,8 +296,10 @@ export function makeMaze(size, seed, wants) {
     scatter('spare', wants.spares ?? 0, 6, free.filter((c) => c !== spot)); // batteries. They and the inhalers come last, or old runs would get another maze.
     scatter('inhaler', wants.inhalers ?? 0, 6, free.filter((c) => c !== spot));
 
-    // The chest with its blocks, at the very end for the same reason. It takes a book, or a key when there are no books.
-    const chest = hideChest({ maze: { size, cells, loot, start, exit, trap, room, at, middle, spread }, roll: dice(seed + 4711), crowded, furnish, push });
+    // The chest with its blocks, at the very end for the same reason. The tranq gun is in it. Without bullets it takes a book, or a key when there are no books.
+    const chest = hideChest({ maze: { size, cells, loot, start, exit, trap, room, at, middle, spread }, roll: dice(seed + 4711), crowded, furnish, push, gun: wants.bullets > 0 });
+    scatter('bullet', wants.bullets ?? 0, 6, free.filter((c) => c !== spot));
+    for (const one of loot) if (one.kind === 'bullet') Object.assign(one, { y: one.y + 0.015 * BULLET, size: BULLET }); // they lie on their side
 
     const [ex, ez] = middle(exit);
     const [dx, dz] = WAYS[exitWay];

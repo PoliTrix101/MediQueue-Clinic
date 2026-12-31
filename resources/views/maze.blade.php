@@ -94,7 +94,7 @@
         <b class="card-stamp" aria-hidden="true">Verified</b>
     </aside>
 
-    <div class="hud" aria-hidden="true">
+    <div class="hud with-bars" aria-hidden="true">
         <div class="hud-top"><p class="hud-books"><span>Books collected</span> <b>0 / 0</b></p><p class="hud-mode"></p></div>
         <div class="hud-left"><p class="hud-goal"></p><p class="hud-code" hidden></p></div>
         <div class="hud-task" hidden><span></span><i><b></b></i></div>
@@ -110,7 +110,7 @@
             <button type="button" data-use="spare" tabindex="-1"><kbd>3</kbd> Batteries <b>0</b></button>
             <button type="button" data-use="inhaler" tabindex="-1"><kbd>4</kbd> Inhaler <b>0</b></button>
             <button type="button" data-use="key" tabindex="-1"><kbd>E</kbd> Key <b>0</b></button>
-            <button type="button" data-use="gun" tabindex="-1" hidden><kbd>R</kbd> Tranq gun <b>0 / 2</b></button>
+            <button type="button" data-use="gun" tabindex="-1" hidden><kbd>R</kbd> <span>Tranq gun</span> <b>0 / 3</b></button>
             <button type="button" data-use="map" tabindex="-1"><kbd>M</kbd> Map <b>0</b></button>
             <button type="button" data-use="torch" tabindex="-1"><kbd>F</kbd> Flashlight <b class="cell" data-level="3"><i></i><i></i><i></i></b></button>
         </div>
@@ -122,9 +122,9 @@
     <p class="whisper" aria-hidden="true"></p>
     <canvas class="map" width="560" height="560" aria-hidden="true"></canvas>
     <div class="slats" aria-hidden="true"></div>
-    <div class="touch" aria-hidden="true">
+    <div class="touch with-bars" aria-hidden="true">
         <div class="touch-stick"><i></i></div>
-        <div class="touch-acts"><button type="button" class="touch-gun" data-key="Gun" hidden>Load</button><button type="button" data-key="KeyM">Map</button><button type="button" data-key="KeyC">Low</button><button type="button" data-key="ShiftLeft">Run</button><button type="button" data-key="KeyE">Take</button></div>
+        <div class="touch-acts"><button type="button" class="touch-gun" data-key="Gun" hidden>Load</button><button type="button" class="touch-light" data-key="KeyF">Light off</button><button type="button" data-key="KeyM">Map</button><button type="button" data-key="KeyC">Low</button><button type="button" data-key="ShiftLeft">Run</button><button type="button" data-key="KeyE">Take</button></div>
         <button type="button" class="touch-pause" data-key="Escape">Pause</button>
     </div>
 
@@ -166,7 +166,7 @@
     <section class="page" data-page="controls" aria-labelledby="controlsTitle" hidden>
         <h2 class="torn" id="controlsTitle">Controls</h2>
         <dl class="keys">
-            @foreach(['W A S D' => 'Walk', 'Mouse' => 'Look around', 'Shift' => 'Run. She hears it.', 'C' => 'Crouch. She hears almost nothing.', 'E' => 'Take things, open and close doors, or hide in a locker. A locked door needs a key.', 'F' => 'Flashlight. It does not charge itself.', '1' => 'Use a health pack', '2' => 'Take insanity pills', '3' => 'Put new batteries in the flashlight. Find them first.', '4' => 'Use an inhaler. It gives you breath to run.', 'M' => 'Hold to look at the map. You must find it first.', 'R' => 'Load the tranq gun. It is there after the last book.', 'Click' => 'Shoot. Space works too. A dart stops her or a child for 3 seconds.', 'Esc' => 'Pause'] as $key => $what)
+            @foreach(['W A S D' => 'Walk', 'Mouse' => 'Look around', 'Shift' => 'Run. She hears it while your flashlight is on.', 'C' => 'Crouch. She hears almost nothing.', 'E' => 'Take things, open and close doors, or hide in a locker. A locked door needs a key.', 'F' => 'Flashlight. She only sees you when you shine it on her. Switch it off, and she loses you, even when she is next to you.', '1' => 'Use a health pack', '2' => 'Take insanity pills', '3' => 'Put new batteries in the flashlight. Find them first.', '4' => 'Use an inhaler. It gives you breath to run.', 'M' => 'Hold to look at the map. You must find it first.', 'R' => 'Load the tranq gun. It is in the locked chest, and more bullets lie in the maze.', 'Click' => 'Shoot. Space works too. A bullet stops her or a child for 3 seconds, and one in her head stops her for 10.', 'Esc' => 'Pause'] as $key => $what)
                 <div><dt><kbd>{{ $key }}</kbd></dt><dd>{{ $what }}</dd></div>
             @endforeach
         </dl>

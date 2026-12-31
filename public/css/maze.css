@@ -205,19 +205,22 @@ kbd { display: inline-block; min-width: 26px; padding: 1px 7px; border: 1px soli
 /* Phones and tablets: a stick for one thumb, and the other one looks around */
 .touch { inset: 0; pointer-events: none; }
 .is-playing.is-touch .touch { opacity: 1; visibility: visible; }
+.is-playing.is-taped .touch.with-bars { opacity: 0; } /* nothing lies over a jumpscare */
 .touch button, .is-touch .hud-items button { pointer-events: auto; }
 .touch button { min-width: 62px; min-height: 48px; border: 1px solid rgb(221 211 194 / 35%); border-radius: 99px; background: rgb(8 5 4 / 55%); touch-action: none; user-select: none; -webkit-user-select: none; }
 .touch-stick { position: absolute; bottom: 118px; left: 24px; width: 124px; height: 124px; border: 1px solid rgb(221 211 194 / 30%); border-radius: 50%; background: rgb(8 5 4 / 40%); pointer-events: auto; touch-action: none; }
 .touch-stick i { position: absolute; inset: 36px; border-radius: 50%; background: rgb(221 211 194 / 55%); }
 .touch-acts { position: absolute; right: 24px; bottom: 202px; display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
 .touch-gun { grid-column: 1 / -1; border-color: rgb(120 178 214 / 70%); }
+.touch-light { grid-column: 1 / -1; }
+.touch-light.is-lit { border-color: rgb(244 214 140 / 75%); color: #f4d68c; }
 .touch-pause { position: absolute; top: 88px; right: 24px; }
 .has-map .touch-pause { top: 90px; right: 214px; }
 .is-touch .hud-items { gap: 0; }
 .is-touch .hud-items [data-use="map"] { display: none; } /* there is a button for it */
 .is-touch .hud-items button { min-height: 28px; }
 .is-touch .hud-items kbd { display: none; }
-.is-touch .hud-items .is-none { display: none; } /* a small screen shows only what you have */
+.is-touch .hud-items .is-none:not([data-use="torch"]) { display: none; } /* a small screen shows only what you have */
 .is-touch .note { top: 33%; bottom: auto; } /* the buttons are at the bottom */
 @media (max-width: 760px) {
     .hud-task { width: 200px; }
@@ -254,11 +257,27 @@ kbd { display: inline-block; min-width: 26px; padding: 1px 7px; border: 1px soli
     .near { top: 12px; right: 20px; width: 104px; height: 104px; }
     .has-map .hud-top { top: 24px; right: 142px; }
     .is-touch .hud-items [data-use="gun"] b { min-width: 0; }
+    .is-touch .hud-items [data-use="torch"] { font-size: 0; } /* only the battery: the word is on the button next to Run */
     .touch-stick { bottom: 116px; }
     .touch-acts { bottom: 66px; }
-    .touch-pause { top: 90px; }
-    .has-map .touch-pause { top: 84px; right: 142px; }
+    .touch .touch-light { position: absolute; right: calc(100% + 10px); bottom: 0; width: 66px; height: 48px; padding: 0 8px; line-height: 1.15; } /* next to Run: there is no room for another row */
+    .touch-pause { top: 78px; }
+    .has-map .touch-pause { top: 78px; right: 142px; }
 }
+@media (orientation: landscape) { /* the bars are at the top, and the stick is at the bottom, where your thumb is. Only in the maze: the library has no bars. */
+    .is-touch .with-bars .hud-bars { top: 24px; bottom: auto; }
+    .is-touch .with-bars .hud-left { top: 118px; }
+    .with-bars .touch-stick { bottom: 28px; }
+    .with-bars .touch-acts { bottom: 232px; } /* above a full bag */
+}
+@media (orientation: landscape) and (max-height: 480px) {
+    .is-touch .with-bars .hud-bars { top: 12px; gap: 3px; }
+    .is-touch .with-bars .hud-left { top: 88px; }
+    .is-touch .with-bars .hud-goal { max-width: min(38ch, 50vw - 162px); } /* what a child wants from you stands in the middle */
+    .with-bars .touch-stick { bottom: 20px; }
+    .with-bars .touch-acts { bottom: 66px; }
+}
+@media (orientation: landscape) and (max-height: 480px) and (max-width: 760px) { .is-touch .with-bars .hud-goal { max-width: calc(50vw - 134px); } }
 @media (prefers-reduced-motion: reduce) {
     .hall, .hall b, .page-end, .glitch::before, .glitch::after, .card::after { animation: none; }
     .page-end > * { animation-name: page-in !important; }

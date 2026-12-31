@@ -90,20 +90,26 @@ export function hud({ you, books, need, mode, goal, prompt, explored, task }) {
     const loads = free && gun?.darts && !gun.loaded && !you.hidden;
     const empty = free && !you.battery && you.spare && !you.hidden;
     put('prompt', loads ? 'R|Load the tranq gun' : empty ? '3|Put in new batteries' : prompt ? `E|${prompt}` : '', (text) => { const [key, words] = text.split('|'); find('.hud-prompt').innerHTML = ''; if (words) find('.hud-prompt').append(Object.assign(document.createElement('kbd'), { textContent: key }), ` ${words}`); });
-    put('gun', gun ? `${gun.loaded} / ${gun.darts}` : '', (text) => { // loaded, and still to load
+    put('gun', gun ? `${gun.loaded} / ${gun.darts}` : you.bullets ? `${you.bullets}` : '', (text) => { // loaded, and still to load. Without a gun: the bullets that you found
         const box = find('[data-use="gun"]');
         box.hidden = !text;
         box.lastElementChild.textContent = text;
-        box.classList.toggle('is-none', text === '0 / 0');
+        box.querySelector('span').textContent = gun ? 'Tranq gun' : 'Tranq bullets';
+        box.classList.toggle('is-none', !gun || text === '0 / 0');
         const button = find('[data-key="Gun"]');
-        button.hidden = !text || text === '0 / 0';
+        button.hidden = !gun || text === '0 / 0';
         button.textContent = gun?.loaded ? 'Shoot' : 'Load';
     });
     for (const name of ['medkit', 'pills', 'spare', 'inhaler', 'key']) put(name, you[name], (many) => { const box = find(`[data-use="${name}"]`); box.lastElementChild.textContent = many; box.classList.toggle('is-none', !many); });
     put('map', you.map, (has) => { const box = find('[data-use="map"]'); box.lastElementChild.textContent = has ? 1 : 0; box.classList.toggle('is-none', !has); body.classList.toggle('has-map', has); });
     put('torch', Math.ceil(you.battery / 34), (level) => { find('.cell').dataset.level = level; }); // 3 is full, 0 is empty
     put('weak', you.torch && you.battery < 14, (weak) => find('.cell').classList.toggle('is-weak', weak));
-    put('lit', you.torch, (lit) => find('[data-use="torch"]').classList.toggle('is-none', !lit));
+    put('lit', you.torch, (lit) => {
+        find('[data-use="torch"]').classList.toggle('is-none', !lit);
+        const button = find('.touch-light'); // it says what a press does
+        button.textContent = lit ? 'Light off' : 'Light on';
+        button.classList.toggle('is-lit', lit);
+    });
 }
 /* The five places of the code of the chest (chest.js), in their order. null: nobody needs it any more. */
 export function code(signs) {
@@ -206,8 +212,6 @@ export function drawNear(maze, been, you, exitSeen) {
     const { chest } = maze;
     if (chest?.hint) for (const one of maze.lies()) if (one.kind === 'block') mark(one.x, one.z, '#d08a1e');
     if (chest?.known && !chest.holds.took) mark(chest.x, chest.z, '#6b4312');
-    const gun = maze.loot.find((one) => one.kind === 'gun' && !one.took);
-    if (gun) mark(gun.x, gun.z, '#123f63');
     pen.fillStyle = '#8f120c';
     pen.beginPath(); pen.moveTo(middle, middle - 12); pen.lineTo(middle + 8, middle + 9); pen.lineTo(middle, middle + 4); pen.lineTo(middle - 8, middle + 9); pen.fill();
     pen.strokeStyle = '#1a0f0a';
@@ -293,23 +297,11 @@ export function drawMap(maze, been, you, exitSeen) {
         drawChest(pen, a, b);
         pen.fillStyle = '#4a2c0c';
         pen.font = '700 14px Georgia';
-        pen.fillText('CHEST', Math.min(Math.max(a, 16), 484), b > 470 ? b - 17 : b + 18);
+        const words = chest.holds.kind === 'gun' ? 'TRANQ GUN' : 'CHEST';
+        const half = pen.measureText(words).width / 2;
+        pen.fillText(words, Math.min(Math.max(a, half - 14), 514 - half), b > 470 ? b - 17 : b + 18);
         pen.fillStyle = '#8f120c';
         pen.font = `700 ${Math.max(13, each * 0.62)}px Georgia`;
-    }
-    const gun = maze.loot.find((one) => one.kind === 'gun' && !one.took);
-    if (gun) { // a ring around it that somebody drew with a pen
-        const [a, b] = [gun.x / 3 * each, gun.z / 3 * each];
-        const wide = 13 + 2 * Math.sin(performance.now() / 260);
-        pen.fillStyle = pen.strokeStyle = '#123f63';
-        pen.lineWidth = 3;
-        pen.beginPath(); pen.ellipse(a, b, wide, wide * 0.86, 0.4, 0, 7); pen.stroke();
-        pen.beginPath(); pen.rect(a - 7, b - 4, 14, 4); pen.rect(a - 6, b - 1, 4, 7); pen.fill();
-        pen.font = '700 15px Georgia';
-        const words = 'TRANQ GUN';
-        const half = pen.measureText(words).width / 2;
-        pen.fillText(words, Math.min(Math.max(a, half - 14), 514 - half), b > 470 ? b - 24 : b + 25);
-        pen.fillStyle = pen.strokeStyle = '#8f120c';
     }
     const [x, y] = [you.x / 3 * each, you.z / 3 * each];
     pen.lineWidth = 3;

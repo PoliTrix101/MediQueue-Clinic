@@ -298,6 +298,7 @@ const POST = { vertex: `#version 300 es
     void main() { here = at; mid = min(min(far_(vec2(.5)), far_(vec2(.44, .52))), min(far_(vec2(.56, .52)), far_(vec2(.5, .4)))); gl_Position = vec4(at, 0, 1); }`, fragment: `#version 300 es
     precision highp float; in vec2 here; flat in float mid; out vec4 colour;
     uniform sampler2D scene, deep, noise; uniform vec3 eye, ahead, right, up; uniform float time, fear, hurt, dark, light, calm, beat, tear, gore, tape, snow; uniform int steps; ${TORCH}
+    uniform sampler2D last; uniform float haze, trail; // haze: everything smears, and trail: how much of the picture before this one is still there
     uniform sampler2D air; uniform vec2 turned, pixel; uniform float real, hands; uniform int blur, rims; // air: worked out before, with half as many lines (AIR)
     float dice(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
     float far_(vec2 at) { float z = textureLod(deep, at, 0.).r * 2. - 1.; return 2. * ${NEAR} * ${FAR}. / (${FAR}. + ${NEAR} - z * (${FAR}. - ${NEAR})); }
@@ -326,6 +327,7 @@ const POST = { vertex: `#version 300 es
             float mine = hands * smoothstep(.62, .5, here_), wide = away_ * .017 * real * (1. - .9 * mine), fast = min(length(turned), .05) * real * (1. - mine); vec2 way = turned / max(length(turned), 1e-5) * fast;
             if (wide > .0012 || fast > .003) { vec3 sum = seen; float all = 1.; for (int i = 0; i < blur; i++) { float a = float(i) * 2.39996 + jitter * 6.2832, r = sqrt((float(i) + .5) / float(blur)); vec2 to_ = at + vec2(cos(a), sin(a) * pixel.x / pixel.y) * r * wide + way * ((float(i) + jitter) / float(blur) - .5); float ok = wide > .0012 && far_(to_) < here_ - .25 && here_ > mid + .1 ? .15 : 1.; sum += min(textureLod(scene, to_, 0.).rgb, 4.) * ok; all += ok; } seen = sum / all; }
         }
+        if (haze > 0.) { vec3 sum = seen; vec2 way = turned * 3. + (.5 - at) * (.06 + .05 * beat); for (int i = 0; i < 9; i++) sum += min(textureLod(scene, at + way * haze * ((float(i) + jitter) / 9. - .35), 0.).rgb, 4.); seen = mix(seen, sum / 10., min(haze * 1.5, 1.)); }
         vec4 thick = vec4(0, 0, 0, 1);
         if (real > 0.) { vec2 part = 1. / vec2(textureSize(air, 0)); thick = textureLod(air, at - .5 * part, 0.); seen *= mix(1., thick.a, real); }
         if (real < 1.) { vec3 soft = vec3(0); for (int i = 0; i < 6; i++) { float a = float(i) * 1.047; soft += max(textureLod(scene, at + vec2(cos(a), sin(a) * 1.7) * .012, 0.).rgb - .5, 0.); } seen += soft * .11 * (1. - real); }
@@ -364,6 +366,7 @@ const POST = { vertex: `#version 300 es
             seen = mix(seen, vec3(.86), tape * step(.9965 - .012 * band, long_) * (.5 + .5 * n)); // lines where the tape has lost its skin
             seen = mix(seen, vec3(.72, .75, .8) * (n * .75 + .35 * long_) * (.75 + .25 * sin(here.y * 5. - time * 31.)), snow);
         }
+        if (trail > 0.) seen = mix(seen, textureLod(last, gl_FragCoord.xy / pixel, 0.).rgb, trail);
         colour = vec4(seen, 1);
     }` };
 
@@ -562,6 +565,13 @@ export function makeEngine(canvas) {
         target = { w, h, level, tape, colour, depth, frame, many, buffers, air };
     }
     shadows();
+    let last = null; // the picture before this one. Only while everything smears.
+    function remember(on) {
+        if (last && (!on || last.w !== target.w || last.h !== target.h)) { gl.deleteTexture(last.map); last = null; }
+        if (!on || last) return;
+        last = { w: target.w, h: target.h, map: texture(gl.TEXTURE_2D, gl.LINEAR, gl.CLAMP_TO_EDGE), full: false };
+        gl.texStorage2D(gl.TEXTURE_2D, 1, gl.RGB8, last.w, last.h);
+    }
 
     return {
         gl, upload, drop,
@@ -588,7 +598,7 @@ export function makeEngine(canvas) {
         lens: () => { const shape = canvas.clientWidth / canvas.clientHeight; const high = shape > 1 ? 0.72 : 0.95; return [high * shape, high]; },
 
         /* world: eye, ahead, torch { at, way, power }, flash [where, power], bounce [way, power], lamps, hue, things [{ shape, home, light, gone, near, glow, high, loose, held }], nurses [{ shape, bones, jaw, split, hair, hairHome, light, gone }],
-           fear, hurt, dark, light, calm, beat, tear, gore, tape, snow, base, zoom, roll */
+           fear, hurt, dark, light, calm, beat, tear, gore, tape, snow, haze, base, zoom, roll */
         draw(world, time) {
             inside = world.film > 0 ? 1 : 0;
             resize(world.tape > 0 || world.snow > 0);
@@ -875,6 +885,14 @@ export function makeEngine(canvas) {
             gl.uniform1i(post.rims, target.many ? 0 : 1);
             // How far the picture went since the last one
             const went = before && time > before.time && time - before.time < 0.2 ? [dot(before.ahead, right) / lens[0] / Math.max(dot(before.ahead, ahead), 0.3), dot(before.ahead, up) / lens[1] / Math.max(dot(before.ahead, ahead), 0.3)].map((v) => v * 0.5 * Math.min(0.012 / (time - before.time), 1)) : [0, 0];
+            const { haze = 0 } = world;
+            const since = before ? Math.min(Math.max(time - before.time, 0), 0.1) : 0.1;
+            gl.activeTexture(gl.TEXTURE10);
+            remember(haze > 0.01);
+            if (last) gl.bindTexture(gl.TEXTURE_2D, last.map);
+            gl.uniform1i(post.last, 10);
+            gl.uniform1f(post.haze, haze);
+            gl.uniform1f(post.trail, last?.full ? Math.min(haze, 1) * Math.exp(-since / 0.13) : 0);
             before = { ahead: [...ahead], time };
             gl.uniform2f(post.turned, ...went);
             gl.uniform3fv(post.ahead, ahead);
@@ -883,7 +901,8 @@ export function makeEngine(canvas) {
             for (const name of ['fear', 'hurt', 'dark', 'light', 'calm', 'beat', 'tear', 'gore', 'tape', 'snow']) gl.uniform1f(post[name], world[name] ?? 0);
             gl.bindVertexArray(screen);
             gl.drawArrays(gl.TRIANGLES, 0, 3);
-            for (const unit of [gl.TEXTURE3, gl.TEXTURE4, gl.TEXTURE9]) { gl.activeTexture(unit); gl.bindTexture(gl.TEXTURE_2D, null); }
+            if (last) { gl.activeTexture(gl.TEXTURE10); gl.copyTexSubImage2D(gl.TEXTURE_2D, 0, 0, 0, 0, 0, last.w, last.h); last.full = true; }
+            for (const unit of [gl.TEXTURE3, gl.TEXTURE4, gl.TEXTURE9, gl.TEXTURE10]) { gl.activeTexture(unit); gl.bindTexture(gl.TEXTURE_2D, null); }
             gl.activeTexture(gl.TEXTURE0);
             gl.bindVertexArray(null);
         },

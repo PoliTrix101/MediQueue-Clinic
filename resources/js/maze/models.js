@@ -477,6 +477,7 @@ export const ITEMS = {
         return s;
     },
     dart: () => dart(new Shape()),
+    bullet: () => dart(new Shape()), // one that lies in the maze
     book() {
         const s = new Shape();
         s.look(M.book, 0x5e0f0c).box(-0.115, 0, -0.16, 0.115, 0.012, 0.16).box(-0.115, 0.055, -0.16, 0.115, 0.067, 0.16).box(-0.122, 0, -0.16, -0.108, 0.067, 0.16);

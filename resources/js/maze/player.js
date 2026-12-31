@@ -71,13 +71,13 @@ export function startOf(maze) {
 export function makePlayer(maze, saved = {}) {
     const { x, z, turn } = startOf(maze);
     return {
-        x, z, turn, height: 0, hp: 100, stamina: 100, sanity: 100, battery: 100, torch: true, medkit: 0, pills: 0, spare: 0, inhaler: 0, key: 0, map: false, gun: null,
+        x, z, turn, height: 0, hp: 100, stamina: 100, sanity: 100, battery: 100, torch: true, medkit: 0, pills: 0, spare: 0, inhaler: 0, key: 0, map: false, gun: null, bullets: 0, // bullets: that you found before the gun
         ...saved, speed: [0, 0], tall: 0.5, gait: 0, side: 1, low: false, running: false, spent: false, hidden: null, caught: false, eye: [x, TALL, z], ahead: [0, 0, 1], bob: 0, roll: 0, shake: 0, forced: null,
     };
 }
 
-/* Every frame. noise(loud) tells the nurse. Returns how the head moves. */
-export function movePlayer(you, maze, s, { mouse, calm }, noise) {
+/* Every frame. rests: how fast your stamina comes back, 1 is normal. noise(loud) tells the nurse. Returns how the head moves. */
+export function movePlayer(you, maze, s, { mouse, calm, rests = 1 }, noise) {
     const each = 0.0021 * mouse;
     you.turn -= look[0] * each;
     you.height = clamp(you.height - look[1] * each, -1.35, 1.35);
@@ -108,7 +108,7 @@ export function movePlayer(you, maze, s, { mouse, calm }, noise) {
     if (you.stamina <= 0) you.spent = true;
     if (you.stamina > 28) you.spent = false;
     you.running = goes && ahead > -0.2 && held('ShiftLeft', 'ShiftRight') > 0 && !you.low && !you.spent;
-    you.stamina = clamp(you.stamina + s * (you.running ? -15 : goes ? 9 : 15), 0, 100);
+    you.stamina = clamp(you.stamina + s * (you.running ? -15 : (goes ? 9 : 15) * rests), 0, 100);
     const how = you.running ? 'run' : you.low ? 'low' : 'walk';
     const [sn, cs] = [Math.sin(you.turn), Math.cos(you.turn)];
     const pace = goes ? PACE[how] * (you.hp < 30 ? 0.88 : 1) : 0;

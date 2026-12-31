@@ -4,7 +4,7 @@
    falls out of it with her head down when you walk under it. First everything goes black and quiet for a moment. That makes the rest worse.
    left: your mind does this one, and it does not hurt. When it is weak, your head turns to the left by itself, and her face is there.
    kid: one of the children got you. First you see its face, very close, like on an old video tape. Then that flies open like a flower, and a worse one is in it.
-   Each of them has its own way to your face (COMES). After all of it but your death you wake up at the start (back.js). */
+   Each of them has its own way to your face (COMES). In the maze every second time that she or a child gets you ends at the start, in the library every mistake does (back.js). */
 
 import * as sound from './audio.js';
 import { splitAt } from './maw.js';
