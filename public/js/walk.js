@@ -2,12 +2,14 @@
    Blender made the shapes and calculated their light (design/login-scene/walk.py), and WebGL draws them live.
    The medicines in the storage room come from store.js. Metres: x goes right, y goes into the clinic and z goes up. */
 
+let [HAZE, ENV, SHADE, SKIN, LIGHT] = ['', '', '', '', '']; // pieces of shaders from shine.js and town.js
+
 const CHAIR = '5.05, 2.12'; // where the chair of the nurse stands at first, as in things.js
 const SEEN = 118; // the picture of the sky goes from the top to this many degrees below it
 const RAD = Math.PI / 180;
 
 /* What all shaders share: the picture of the sky, what shiny things reflect, noise, and the colours of the renders */
-const HEAD = `#version 300 es
+const HEAD = () => `#version 300 es
     precision highp float; precision highp sampler3D;
     uniform sampler2D far, map, mirrors, grain; uniform sampler3D tones;
     uniform vec3 eye, inner; uniform float time, top;
@@ -17,7 +19,7 @@ const HEAD = `#version 300 es
     vec3 sky(vec3 way) { vec2 at = around(way); return textureLod(far, vec2(at.x, min(at.y * 180. / ${SEEN}., .998)), 0.).rgb; }
     vec3 tone(vec3 light) {
         vec3 at = clamp((log2(max(light, 1e-4)) + 10.) / 16., 0., 1.);
-        return texture(tones, at * (31. / 32.) + .5 / 32.).rgb + (texelFetch(grain, ivec2(gl_FragCoord.xy) & 255, 0).a - .5) / 255.;
+        return textureLod(tones, at * (31. / 32.) + .5 / 32., 0.).rgb + (texelFetch(grain, ivec2(gl_FragCoord.xy) & 255, 0).a - .5) / 255.;
     }
     bool within(vec3 at) { return at.x > -.1 && at.x < 12.6 && at.y > -.2 && at.y < 3.1; }
     vec3 stored(vec3 at, vec3 way, float rough) { // the storage room is small and simple: two lamps, the ceiling, the shelves and the floor
@@ -45,7 +47,7 @@ const HEAD = `#version 300 es
         float flat_ = shine.x * .6375, edge = pow(1. + dot(way, normal), 5.);
         float part = flat_ + (max(1. - shine.y, flat_) - flat_) * edge * step(.001, shine.x);
         return light + mirror(at, reflect(way, normal), shine.y) * part * clamp(open, 0., 1.);
-    }`;
+    }${HAZE}`;
 const TOOLS = `
     vec3 facing(vec2 way) {
         way = way * 2.0078431 - 1.0039216;
@@ -68,7 +70,7 @@ const SOLID = `#version 300 es
         uniform mat4 clip, home, bones[11]; uniform vec3 low, size, now[6], then[6]; uniform float people, moves, time;
         uniform vec3 extra; // how much more light comes to something that you moved
         uniform vec4 sway; uniform vec3 hub; uniform ivec2 leaf; uniform float flowers; // the plant: how far it bends at its top, how tall it is, and its kind (0 hedge, 1 tree, 2 palm). leaf: how many points a leaf has, and all leaves. The first ones can be flowers.
-        out vec3 light, at, normal, iris; out vec2 shine, weave; out vec4 card; // where on a leaf: across, along, a number of its own, and 0 twig, 1 flower, 2 palm
+        out vec3 light, at, normal, iris; out vec2 shine, weave, pane; out vec4 card; flat out ivec2 made; // made: what it is made of, and which window it is. pane: where on its glass. // where on a leaf: across, along, a number of its own, and 0 twig, 1 flower, 2 palm
         const int PARENT[11] = int[11](0, 0, 1, 1, 0, 0, 5, 6, 0, 8, 9);
         ${TOOLS}
         ${GUST}
@@ -114,7 +116,9 @@ const SOLID = `#version 300 es
         void main() {
             vec3 p = low + size * point, n = facing(way);
             card = vec4(0);
-            iris = vec3(0); light = bright(lit) * extra; shine = gloss; weave = vec2(cloth.x, (cloth.y * 2. - 1.) / .019);
+            iris = vec3(0); light = bright(lit) * extra; shine = gloss; weave = vec2(cloth.x, (cloth.y * 2. - 1.) / .019); pane = cloth; made = people == 0. ? ivec2(bone) : ivec2(0);
+            if (made.x == 10) { card = vec4(p - vec3(-1.62, 1.15, -.08), 1); made = ivec2(0); } // the palm at the clinic (clinic.py) gets its bark too
+            if (people == 0. && (made.x & 31) > 6 && (made.x & 31) < 9) weave = vec2(0);
             if (people > 0.) {
                 int one = int(bone.x); float share = float(bone.y) / 255.;
                 if (one == 2 || one == 3) iris = n;
@@ -152,61 +156,157 @@ const CLOUDS = [[-104, 13, 30, 1, 1], [-133, 24, 38, 0, -1], [-171, 13, 30, 1, -
     [-40, 11, 20, 1, -1], [-14, 13, 22, 0, 1], [14, 10, 18, 1, 1], [49, 12, 24, 0, -1], [-150, 45, 40, 1, 1], [110, 46, 44, 1, -1], [-62, 17, 7, 2, 1]];
 const SHAPES = [291 / 560, 250 / 480, 118 / 256]; // how high each picture is when it is 1 wide
 
-/* The roads, the field and the track of the college. The numbers come from campus.py. They are drawn on the lawn, so their edges stay sharp and round. */
-const campusGround = ({ roads, paved, field, oval: [cx, cy, long, outer, lanes, lane] }) => {
+/* The ground of the college, drawn on its lawn: roads of asphalt with their lines, concrete, the field, the track, and where grass, earth and
+   gravel meet. The numbers come from campus.py and street.py. */
+const TARRED = [0, 2, 3, 4, 5]; // which roads are asphalt. The others are concrete.
+const campusGround = ({ roads, paved, field, manholes = [], puddles = [], crossing = [-60, 3.2], oval: [cx, cy, long, outer, lanes, lane] }) => {
     const f = (value) => Number(value).toFixed(3);
     const list = (rows, from, to) => rows.map((row) => `vec${to - from}(${row.slice(from, to).map(f)})`);
     return `
         const vec4 ROADS[${roads.length}] = vec4[](${list(roads, 0, 4)});
-        const float HALVES[${roads.length}] = float[](${roads.map((row) => f(row[4]))});
+        const vec2 KINDS[${roads.length}] = vec2[](${roads.map((row, i) => `vec2(${f(row[4])}, ${TARRED.includes(i) ? '1.' : '0.'})`)}); // half as wide as it is, and whether it is asphalt
         const vec4 PAVED = vec4(${paved.map(f)}), FIELD = vec4(${field.map(f)});
+        const vec2 HOLES[${Math.max(manholes.length, 1)}] = vec2[](${manholes.length ? list(manholes, 0, 2) : 'vec2(999)'});
+        const vec3 POOLS[${Math.max(puddles.length, 1)}] = vec3[](${puddles.length ? list(puddles, 0, 3) : 'vec3(999)'});
+        uniform sampler2D splat; uniform vec4 spread; // how much earth, gravel and trodden grass lies there, from above
         float block(vec2 p, vec4 b, float r) { vec2 d = abs(p - (b.xy + b.zw) * .5) - (b.zw - b.xy) * .5 + r; return length(max(d, 0.)) + min(max(d.x, d.y), 0.) - r; }
-        vec3 campus(vec2 p, vec3 grass, float stain, float fine, inout float lawn, inout vec2 gloss) {
-            float d = 1e3, soft = fwidth(p.x) + fwidth(p.y) + .004; // d: how far it is to the next road
-            for (int i = 0; i < ${roads.length}; i++) {
-                vec2 a = p - ROADS[i].xy, b = ROADS[i].zw - ROADS[i].xy;
-                float one = length(a - b * clamp(dot(a, b) / dot(b, b), 0., 1.)) - HALVES[i], h = max(2.4 - abs(d - one), 0.);
-                d = min(d, one) - h * h / 9.6; // corners are round
+        /* One material seen from above: its colour (1 is unchanged) with the light on its bumps, and how high it is. Near you there is a second look at it, larger, so that it does not repeat. */
+        vec2 gx, gy;
+        vec4 layer(vec2 p, float many, float which, float deep, float close_, inout float rough) {
+            vec4 look = textureGrad(skins, vec3(p * many, which), gx * many, gy * many); vec3 paint = look.rgb * 2.; rough = .75;
+            if (close_ > .01) {
+                vec4 relief = textureGrad(reliefs, vec3(p * many, which), gx * many, gy * many); vec2 lean = (relief.rg - .5) * 2. * deep;
+                vec3 key = normalize(toSun * .8 + vec3(-.25, -.35, .9)), bent = normalize(vec3(-lean, 1)); rough = mix(rough, relief.b, close_);
+                paint *= mix(vec3(1), mix(vec3(1), textureLod(skins, vec3(p.yx * many * .23 + .37, which), log2(foot * many * 118.)).rgb * 2., .4) * clamp(1. + 1.2 * (dot(bent, key) - key.z), .45, 1.7) * mix(1., relief.a, .7), close_);
             }
-            d = min(d, block(p, PAVED, .3));
-            float rough = texture(grain, p * .31).r, slow = texture(grain, p * .013 + .2).g;
-
-            // The field: dry earth, with grass that comes back
-            float open = smoothstep(.5, -1.3, block(p, FIELD, 3.) + (rough - .5) * 2.4) * smoothstep(.62, .40, slow * .62 + rough * .38);
-            vec3 earth = mix(hex(0xa8946a), hex(0xd3c39b), .2 + .5 * fine + .4 * (stain - .5)), paint = mix(grass, earth, open);
-            lawn = 1. - open;
-
-            // Concrete in large slabs, with a lighter kerb
-            vec2 slab = abs(fract(p / 4.5) - .5) * 4.5;
-            float joint = smoothstep(2.225 - soft, 2.235, max(slab.x, slab.y)) * min(1., .05 / soft), on = smoothstep(soft, -soft, d) ;
-            vec3 stone = mix(hex(0xa9a598), hex(0xc9c5b8), .5 + .9 * (stain - .5) + .5 * (fine - .5)) * mix(1., .72, joint);
-            stone = mix(stone, hex(0xdedbd0), smoothstep(-.2 - soft, -.2 + soft, d) * step(.5, on));
-            paint = mix(paint, stone, on);
-            lawn *= 1. - smoothstep(.12, .0, d);
-            gloss = mix(gloss, vec2(.03, .7), on);
-
-            // The track with its lanes, and the bare ground inside
-            vec2 q = p - vec2(${f(cx)}, ${f(cy)});
+            return vec4(paint, look.a);
+        }
+        vec3 campus(vec2 p, vec3 grass, float stain, float fine, inout float lawn, inout vec2 gloss, inout float wet) {
+            gx = dFdx(p); gy = dFdy(p);
+            float soft = abs(gx.x) + abs(gy.x) + abs(gx.y) + abs(gy.y) + .004, tar = 1e3, stone_ = block(p, PAVED, .3), first = 1e3, second = 1e3; vec3 on_ = vec3(0); // tar, stone_: how far it is to asphalt and to concrete
+            for (int i = 0; i < ${roads.length}; i++) {
+                vec2 a = p - ROADS[i].xy, b = ROADS[i].zw - ROADS[i].xy; float long_ = length(b), t = clamp(dot(a, b) / (long_ * long_), 0., 1.);
+                float one = length(a - b * t) - KINDS[i].x;
+                if (KINDS[i].y > .5) {
+                    float h = max(2.4 - abs(tar - one), 0.); tar = min(tar, one) - h * h / 9.6; // corners are round
+                    if (one < first) { second = first; first = one; on_ = vec3(t * long_, (a.x * b.y - a.y * b.x) / long_, KINDS[i].x); } else second = min(second, one);
+                } else { float h = max(1.6 - abs(stone_ - one), 0.); stone_ = min(stone_, one) - h * h / 6.4; }
+            }
+            vec2 q = p - vec2(${f(cx)}, ${f(cy)}); // the track
             float r = length(vec2(q.x, max(abs(q.y) - ${f(long)}, 0.))), in_ = ${f(outer - lanes * lane)}, t = r - in_;
-            if (r < ${f(outer)} + 1.) {
-                vec3 red = mix(hex(0xa84434), hex(0xc05a45), fine * .7 + stain * .3);
+            float rough = cloud(p, .31).r, slow = cloud(p + 15.4, .013).g, r_, close_ = smoothstep(.075, .03, foot);
+            float on = smoothstep(soft, -soft, stone_), gutter_ = smoothstep(soft, -soft, tar - .26), black = smoothstep(soft, -soft, tar);
+            bool track = r < ${f(outer)} + soft, soil = track ? t < -.2 : max(on, gutter_) < .999, solid_ = !track && black < .999 && max(on, gutter_) > 0.;
+            vec3 paint = grass, earth = vec3(0); vec4 dust = vec4(1, 1, 1, .5); lawn = 1.;
+
+            // Grass, earth and gravel: the picture says how much of each, and whoever is higher there wins, so their borders are never straight
+            if (soil) {
+                dust = layer(p, .42, 6., 1.1, close_, r_);
+                earth = mix(hex(0x9a8560), hex(0xc9b78c), .25 + .4 * fine + .5 * (stain - .5)) * dust.rgb;
+                if (!track) {
+                    vec4 how = textureLod(splat, (p - spread.xy) / spread.zw, max(log2(foot * 6.8), 0.));
+                    float open = smoothstep(.5, -1.3, block(p, FIELD, 3.) + (rough - .5) * 2.4) * smoothstep(.62, .40, slow * .62 + rough * .38);
+                    float bare_ = smoothstep(.30, .72, max(how.r, open * .92) + (dust.a - .5) * .40 + (rough - .5) * .30 + (fine - .5) * .25);
+                    paint = mix(grass * mix(vec3(1), vec3(1.16, 1.02, .68), how.b), earth, bare_); lawn = 1. - bare_;
+                    if (how.g > .15) {
+                        vec4 pebbles = layer(p, .62, 5., 1.6, close_, r_); float rocky = smoothstep(.40, .62, how.g + (pebbles.a - .5) * .55);
+                        paint = mix(paint, hex(0xb0aa9c) * pebbles.rgb, rocky); lawn *= 1. - rocky;
+                    }
+                }
+            }
+
+            // Concrete in large slabs, with a lighter kerb, and the gutters of the roads
+            if (solid_) {
+                vec2 slab = abs(fract(p / 4.5) - .5) * 4.5; float joint = smoothstep(2.225 - soft, 2.235, max(slab.x, slab.y)) * min(1., .05 / soft), r1;
+                vec4 cast_ = layer(p, .30, 0., .9, close_, r1);
+                vec3 stone = mix(hex(0xa9a598), hex(0xc9c5b8), .5 + .9 * (stain - .5)) * cast_.rgb * mix(.88, 1.08, texelFetch(grain, ivec2(floor(p / 4.5)) & 255, 0).a) * mix(1., .6, joint);
+                stone = mix(stone, hex(0xdedbd0) * mix(vec3(1), cast_.rgb, .5), smoothstep(-.2 - soft, -.2 + soft, stone_) * step(.5, on));
+                paint = mix(paint, stone, on); gloss = mix(gloss, vec2(.03, .75), on);
+                paint = mix(paint, hex(0xbdb9ac) * cast_.rgb * mix(1., .6, smoothstep(.03, .0, abs(fract(on_.x / 1.5) - .5) * 1.5)), gutter_);
+            }
+            lawn *= 1. - smoothstep(.12, .0, min(stone_, tar - .28));
+
+            if (black > 0. && !track) { // asphalt
+                float r2; vec4 tarry = layer(p, .55, 4., .9, close_, r2); float worn = smoothstep(.40, .62, cloud(p, .37).g * .6 + tarry.a * .5), side = abs(on_.y);
+                vec3 road = mix(hex(0x7d7c7b), hex(0x98948c), smoothstep(.35, .7, slow * .6 + rough * .4)) * mix(vec3(.85), tarry.rgb, .8);
+                road *= mix(1., .90, smoothstep(.55, .2, abs(side - on_.z * .5) - .42)); // where the wheels run
+                vec2 cell = floor(p / 7.), d = abs(fract(p / 7.) - .5) * 7.; float chance_ = texelFetch(grain, ivec2(cell) & 255, 0).a; vec2 half_ = vec2(.7 + 1.6 * fract(chance_ * 7.), .5 + 1.3 * fract(chance_ * 13.)); // somebody repaired it there
+                road *= mix(1., .80, step(.84, chance_) * smoothstep(.03, -.03, max(d.x - half_.x, d.y - half_.y)));
+                if (close_ > .01) { float crack = smoothstep(.0065, .002, abs(cloud(p, .047).r - .5)) + smoothstep(.005, .001, abs(cloud(p.yx + 3.6, .083).g - .47)); road *= 1. - .45 * min(crack, 1.) * close_ * smoothstep(.45, .6, slow + rough * .2); }
+                road *= 1. - .26 * smoothstep(.62, .78, cloud(p + 2.9, .21).r) * smoothstep(1.4, .4, abs(side - on_.z * .5)); // oil
+
+                float free = smoothstep(.5, .9, second), line = 0., thin = min(1., .10 / soft), z = p.y - ${f(crossing[0])}; bool main_ = abs(p.x - 5.5) < 3.4 && p.y < -14. && p.y > -148.; // no lines where roads meet
+                bool walks = main_ && abs(z) < 4.6;
+                if (!walks) line = max(smoothstep(.06 + soft, .06, side) * step(fract(on_.x / 5.), .46), smoothstep(.05 + soft, .05, abs(side - on_.z + .38))) * thin * free;
+                else if (abs(z) < ${f(crossing[1] / 2)}) line = smoothstep(.25 + soft, .25, abs(fract(p.x - 5.5 + .25) - .5)) * step(abs(p.x - 5.5), 3.25);
+                else line = smoothstep(.17 + soft, .17, abs(z - (p.x < 5.5 ? 2.75 : -2.75))) * step(.12, abs(p.x - 5.5)) * step(abs(p.x - 5.5), 3.2);
+                road = mix(road, hex(0xe9e6da) * mix(.75, 1.05, tarry.a), line * mix(.95, .30, worn));
+                gloss = mix(gloss, vec2(.035, .45 + .5 * r2), black);
+                paint = mix(paint, road, black);
+            }
+            if (${manholes.length ? 'black > .5' : 'false'}) {
+                vec2 hole = vec2(9); for (int i = 0; i < ${Math.max(manholes.length, 1)}; i++) { vec2 one = p - HOLES[i]; if (dot(one, one) < dot(hole, hole)) hole = one; }
+                float far_ = length(hole);
+                if (far_ < .6) {
+                    float bars = smoothstep(.25, .35, abs(fract(hole.x * 7.) - .5)) * smoothstep(.25, .35, abs(fract(hole.y * 7.) - .5));
+                    vec3 iron = mix(hex(0x3b3a38), hex(0x6b655c), bars) * mix(1., .35, smoothstep(.014, .0, abs(far_ - .31)));
+                    paint = mix(mix(paint, hex(0x8b887f), smoothstep(.46 + soft, .46, far_)), iron, smoothstep(.36 + soft, .36, far_)); gloss = mix(gloss, vec2(.25, .5), smoothstep(.36, .35, far_));
+                }
+            }
+
+            if (track) { // the track with its lanes, and the bare ground inside
+                float r3; vec3 crumbs = layer(p, 1.3, 4., .7, close_, r3).rgb;
+                vec3 red = mix(hex(0xa84434), hex(0xc05a45), fine * .5 + stain * .5) * mix(vec3(1), crumbs, .6);
                 float each = abs(fract(t / ${f(lane)} + .5) - .5) * ${f(lane)}, line = smoothstep(.035 + soft, .035, each) * min(1., .1 / soft);
                 float start = smoothstep(.05 + soft, .05, abs(abs(q.y) - ${f(long)})) * step(0., q.x); // where the runners start
-                red = mix(red, hex(0xf3efe6), max(line, start * min(1., .1 / soft)));
-                paint = mix(paint, red, smoothstep(${f(outer)} + soft, ${f(outer)}, r));
-                float inner = smoothstep(soft, 0., t + .03);
+                red = mix(red, hex(0xf3efe6), max(line, start * min(1., .1 / soft)) * .9);
+                paint = red; lawn = 0.; gloss = vec2(.02, .85);
                 vec3 gutter = hex(0x8f9290) * mix(1., .45, step(.5, fract((abs(q.y) < ${f(long)} ? q.y : atan(q.x, abs(q.y) - ${f(long)}) * in_) * 5.)) * smoothstep(.12, .04, soft));
-                paint = mix(paint, gutter, inner);
-                float bare = smoothstep(.33, .52, slow * .45 + rough * .55), ground_ = smoothstep(-.34, -.34 - soft, t);
+                paint = mix(paint, gutter, smoothstep(soft, 0., t + .03));
+                float bare = smoothstep(.33, .52, slow * .45 + rough * .55 + (dust.a - .5) * .15), ground_ = smoothstep(-.34, -.34 - soft, t);
                 paint = mix(paint, mix(grass, earth * 1.06, bare), ground_);
-                lawn = max(lawn, ground_ * (1. - bare));
-                gloss = mix(gloss, vec2(0, 1), ground_);
+                lawn = ground_ * (1. - bare); gloss = mix(gloss, vec2(0, 1), ground_);
+            }
+
+            // Water that stays where the road is a little lower. Around it the ground is still dark.
+            if (${puddles.length ? '!track' : 'false'}) {
+                vec3 pool = vec3(9, 9, 0); for (int i = 0; i < ${Math.max(puddles.length, 1)}; i++) { vec2 one = p - POOLS[i].xy; if (dot(one, one) < dot(pool.xy, pool.xy)) pool = vec3(one, POOLS[i].z); }
+                if (abs(pool.x) < 3.4 && abs(pool.y) < 3.8) {
+                    float deep = pool.z - length(pool.xy * vec2(1.25, .8)) + (cloud(p, .16).r - .5) * 1.9 + (rough - .5) * .5;
+                    paint *= mix(1., .55, smoothstep(-.45, .05, deep)); gloss = mix(gloss, vec2(.06, .30), smoothstep(-.4, .0, deep));
+                    wet = smoothstep(.02, .14, deep);
+                }
             }
             return paint;
         }`;
 };
 
-const SHADERS = {
+/* Where earth and gravel show through the grass: along roads and walls, under trees, and where people take a short way. Drawn once, from above. */
+const splatOf = ({ roads, paved, buildings = [] }, trees) => {
+    const f = (value) => Number(value).toFixed(3);
+    const vec = (rows, wide) => (rows.length ? rows.map((row) => `vec${wide}(${row.slice(0, wide).map(f)})`) : [`vec${wide}(999)`]);
+    return [`#version 300 es
+        layout(location = 0) in vec2 corner; out vec2 here;
+        void main() { here = corner * .5 + .5; gl_Position = vec4(corner, 0, 1); }`, `#version 300 es
+        precision highp float; in vec2 here; out vec4 colour; uniform sampler2D grain; uniform vec4 spread;
+        const vec4 ROADS[${roads.length}] = vec4[](${vec(roads, 4)}); const float HALVES[${roads.length}] = float[](${roads.map((row) => f(row[4]))});
+        const vec4 WALLS[${Math.max(buildings.length, 1)}] = vec4[](${vec(buildings, 4)}); const vec3 TREES[${Math.max(trees.length, 1)}] = vec3[](${vec(trees, 3)});
+        const vec4 SHORT[5] = vec4[](vec4(-1., -46.5, -14., -20.), vec4(11., -57.5, 20., -76.), vec4(-59., -80., -75., -96.), vec4(-1., -70., -9., -77.), vec4(-62., -47., -71., -25.)); // short ways over the grass
+        float block(vec2 p, vec4 b) { vec2 d = abs(p - (b.xy + b.zw) * .5) - (b.zw - b.xy) * .5; return length(max(d, 0.)) + min(max(d.x, d.y), 0.); }
+        void main() {
+            vec2 p = spread.xy + here * spread.zw; float road = block(p, vec4(${paved.map(f)})), wall = 1e3, path = 1e3, shade = 0.;
+            for (int i = 0; i < ${roads.length}; i++) { vec2 a = p - ROADS[i].xy, b = ROADS[i].zw - ROADS[i].xy; road = min(road, length(a - b * clamp(dot(a, b) / dot(b, b), 0., 1.)) - HALVES[i]); }
+            for (int i = 0; i < ${Math.max(buildings.length, 1)}; i++) wall = min(wall, block(p, WALLS[i]));
+            for (int i = 0; i < 5; i++) { vec2 a = p - SHORT[i].xy, b = SHORT[i].zw - SHORT[i].xy; float t = clamp(dot(a, b) / dot(b, b), 0., 1.); path = min(path, length(a - b * t + vec2(sin(t * 9.), cos(t * 7.)) * .5)); }
+            for (int i = 0; i < ${Math.max(trees.length, 1)}; i++) shade = max(shade, smoothstep(2.1, .3, length(p - TREES[i].xy) / TREES[i].z));
+            vec4 a = texture(grain, p * .045), b = texture(grain, p * .17); float n = a.r * .6 + b.g * .4, m = a.g * .55 + b.r * .45;
+            float earth = max(max(smoothstep(1.5, .0, road) * .62, smoothstep(.75, .15, path) * .95), shade * .80) + (n - .5) * .9 + smoothstep(.62, .78, m) * .5;
+            float gravel = smoothstep(1.25, .55, wall) * step(0., wall) * .85 + smoothstep(.75, .25, road) * smoothstep(.45, .62, m) * .8 + (m - .5) * .35;
+            colour = vec4(clamp(earth, 0., 1.), clamp(gravel, 0., 1.), clamp(max(smoothstep(3.2, .2, road), smoothstep(2.4, .3, path)) * .8 + (n - .5) * 1.2, 0., 1.), 1);
+        }`];
+};
+
+const shaders = (HEAD) => ({
     /* The picture of the sky has clouds that stand still. This takes them out, once for every sky, and puts the sky there that is behind them.
        alpha is 0 where the land is, because the clouds that move go behind it. */
     clean: [`#version 300 es
@@ -268,8 +368,9 @@ const SHADERS = {
 
     /* Everything that has its light in its points. People have bones, and plants stand in many places. */
     solid: [SOLID, `${HEAD}
-        in vec3 light, at, normal, iris; in vec2 shine, weave; in vec4 card;
-        precision highp sampler2DArray; uniform sampler2DArray bark; // to which side it leans in red and green, how high it is, and how light
+        in vec3 light, at, normal, iris; in vec2 shine, weave, pane; in vec4 card; flat in ivec2 made;
+        ${ENV} ${SKIN}
+        uniform sampler2DArray bark; // to which side it leans in red and green, how high it is, and how light
         const vec3 KEY = vec3(-.55, -.4, .73); // most light comes from here
         const vec3 TONES[4] = vec3[4](vec3(0.060, 0.391, 0.156), vec3(0.981, 0.651, 0.029), vec3(0.861, 0.285, 0.093), vec3(0.237, 0.190, 0.821)); // divided by the cream of the cloth, which is in the light already
         /* Real bark on the smooth wood from Blender: its light stays, and its brown goes. p: where on the plant. */
@@ -293,7 +394,10 @@ const SHADERS = {
             return light / (palm ? vec3(.296, .165, .078) : vec3(.147, .082, .051)) * paint * clamp(1. + 1.25 * turned, .3, 2.);
         }
         void main() {
-            vec3 seen = light, n = normalize(normal); vec2 gloss = shine;
+            vec3 seen = light, n = normalize(normal); vec2 gloss = shine; bool outside = at.y < -7.;
+            feet(at);
+            if ((made.x & 31) == 7 || (made.x & 31) == 8) { colour = vec4(hazed(window(at, n, pane, made.y, (made.x & 31) == 8)), 1); return; }
+            if (made.x > 0) seen *= skin(made.x, at, n, gloss, vec2(9, 99));
             if (abs(card.w) > .001) { seen = mix(seen, wood(light, n, card.xyz, card.w > 0.), abs(card.w)); gloss = vec2(0, 1); }
             float over = weave.x - abs(fract(weave.y) * 2. - 1.) * .55 - .03, soft = fwidth(weave.x) + fwidth(weave.y) * .55 + 1e-4;
             if (weave.x > .001) seen *= mix(vec3(1), TONES[int(floor(weave.y)) & 3], smoothstep(-soft, soft, over) * smoothstep(1.2, .5, fwidth(weave.y))); // the trim of the uniform
@@ -305,15 +409,70 @@ const SHADERS = {
                 seen += smoothstep(.19, .15, acos(clamp(dot(normalize(iris), normalize(vec3(.24, -.9, .36))), -1., 1.))) * .9;
                 gloss = vec2(.13, .08);
             }
-            colour = vec4(tone(shiny(seen, at, n, gloss, dot(light, vec3(1.2)) + .4)), 1);
+            if (outside && made.x > 0) { // out there it mirrors what is around it now
+                vec3 way = normalize(at - eye), over = reflect(way, dot(way, n) > 0. ? -n : n); float edge = pow(1. - abs(dot(way, n)), 5.), part = gloss.x * .6375 + (1. - gloss.y) * edge * .6;
+                colour = vec4(hazed(mix(tone(seen), env(at, over, gloss.y), clamp(part, 0., .8))), 1); return;
+            }
+            colour = vec4(hazed(tone(shiny(seen, at, n, gloss, dot(light, vec3(1.2)) + .4))), 1);
         }`],
+
+    /* The buildings and streets of the college: only what they need, because there are so many of them */
+    solidWall: [`#version 300 es
+        layout(location = 0) in vec3 point; layout(location = 1) in vec2 way; layout(location = 2) in vec2 gloss; layout(location = 3) in uvec2 bone; layout(location = 4) in vec4 lit; layout(location = 5) in vec2 cloth;
+        uniform mat4 clip; uniform vec3 low, size; out vec3 light, at, normal; out vec2 shine, pane; flat out ivec2 made;
+        ${TOOLS}
+        void main() { light = bright(lit); at = low + size * point; normal = facing(way); shine = gloss; pane = cloth; made = ivec2(bone); gl_Position = clip * vec4(at, 1); }`, `${HEAD}
+        in vec3 light, at, normal; in vec2 shine, pane; flat in ivec2 made;
+        ${ENV} ${SKIN}
+        void main() {
+            vec3 seen = light, n = normalize(normal), way = normalize(at - eye); vec2 gloss = shine; feet(at);
+            int one = made.x & 31;
+            if (one == 7 || one == 8) { colour = vec4(hazed(window(at, n, pane, made.y, one == 8)), 1); return; }
+            if (made.x > 0) seen *= skin(made.x, at, n, gloss, vec2(9, 99));
+            float edge = pow(1. - abs(dot(way, n)), 5.), part = gloss.x * .6375 + (1. - gloss.y) * edge * .6; // out there it mirrors what is around it now
+            vec3 done = tone(seen); if (part > .02) done = mix(done, env(at, reflect(way, dot(way, n) > 0. ? -n : n), gloss.y), clamp(part, 0., .8));
+            colour = vec4(hazed(done), 1);
+        }`],
+
+    /* The same things as mirrors and puddles show them: only their colour. under: nothing below this is there. */
+    solidPlain: [`#version 300 es
+        layout(location = 0) in vec3 point; layout(location = 3) in uvec2 bone; layout(location = 4) in vec4 lit;
+        uniform mat4 clip, home; uniform vec3 low, size; uniform float people; out vec3 light, at; flat out ivec2 made;
+        void main() {
+            light = lit.rgb * exp2(floor(lit.a * 255. + .5) - 128.) * (people < 0. ? 1.35 : 1.); made = people == 0. ? ivec2(bone) : ivec2(0);
+            at = (home * vec4(low + size * point, 1)).xyz; gl_Position = clip * vec4(at, 1);
+        }`, `${HEAD}
+        in vec3 light, at; flat in ivec2 made; uniform vec3 above; uniform float under;
+        void main() {
+            if (at.z < under) discard;
+            vec3 seen = light; int one = made.x & 31;
+            if (one == 7 || one == 8) seen = above * .22 + vec3(1.1, .75, .4) * step(fract(sin(float(made.y) * 127.1 + 3.7) * 43758.547), one == 8 ? .94 : .30) * step(1., thick.w);
+            colour = vec4(hazed(tone(seen)), 1);
+        }`],
+    flatPlain: [`#version 300 es
+        layout(location = 0) in vec3 point; layout(location = 3) in vec2 spot; layout(location = 4) in vec4 paint;
+        uniform mat4 clip; uniform vec3 low, size; uniform vec2 sheet; out vec3 at, tint; out vec2 on; flat out int kind;
+        void main() { at = low + size * point; on = spot * 65535. / 16. / sheet; tint = pow(paint.rgb, vec3(2.2)); kind = int(paint.a * 255. + .5); gl_Position = clip * vec4(at, 1); }`, `${HEAD}
+        in vec3 at, tint; in vec2 on; flat in int kind; uniform sampler2D field; uniform vec4 spread; uniform float under;
+        const vec3 PLAIN[5] = vec3[5](vec3(1), vec3(.58, .69, .90), vec3(.36, .45, .72), vec3(.05, .20, .05), vec3(.70, .52, .29));
+        void main() {
+            if (at.z < under) discard;
+            vec3 seen = (exp2((kind == 3 ? textureLod(field, (at.xy - spread.xy) / spread.zw, 1.) : textureLod(map, on, 1.)).rgb * log2(1. + top * 32.)) - 1.) / 32.;
+            colour = vec4(hazed(tone(kind == 3 ? seen : seen * (kind < 5 ? PLAIN[kind] : tint))), 1);
+        }`],
+    /* Only how far the flat faces are. It is drawn first, so that nothing behind a wall gets painted. */
+    flatDeep: [`#version 300 es
+        layout(location = 0) in vec3 point; uniform mat4 clip, home; uniform vec3 low, size; invariant gl_Position;
+        void main() { vec3 at = (home * vec4(low + size * point, 1)).xyz; gl_Position = clip * vec4(at, 1); }`, `#version 300 es
+        precision mediump float; out vec4 colour; void main() { colour = vec4(0); }`],
 
     /* Leaves. A tree does not have a face for each leaf, but for each twig: the picture of it (twigs) says where its leaves are. */
     leaves: [SOLID, `${HEAD}
-        uniform sampler2D twigs; uniform float smooth_; // smooth_: whether the browser smooths edges
+        uniform sampler2D twigs; uniform float smooth_, under; // smooth_: whether the browser smooths edges
         in vec3 light, at, normal; in vec2 shine; in vec4 card;
         void main() {
             vec3 seen = light, n = normalize(normal); float cover = 1., own = fract(card.z * 7.31);
+            if (at.z < under) discard;
             vec2 spot = vec2((card.x + step(.5, card.w)) * .5, card.y), wide = fwidth(spot) * vec2(512, 256);
             vec4 look = texture(twigs, spot);
             float whole = look.a * (1. + max(log2(max(wide.x, wide.y)), 0.) * .3), soft = max(fwidth(whole), .001); // or far trees would lose their leaves
@@ -327,8 +486,11 @@ const SHADERS = {
                 float rib = abs(card.x - .5) * 2.;
                 seen *= mix(1.5, .78, smoothstep(.0, .5, rib)) * mix(.72, 1.18, card.y) * mix(vec3(.9, .97, 1.05), vec3(1.15, 1.03, .7), own * .7 + card.y * .3);
             }
+            // A leaf is thin. When the sun is behind it, its light comes through, and turns yellow and green.
+            vec3 to = normalize(at - eye); float behind = pow(max(dot(to, toSun), 0.), 3.) * (.35 + .65 * abs(dot(n, toSun)));
+            seen *= 1. + vec3(1.5, 1.7, .35) * behind * min(thick.z * 2.5, 1.);
             if (distance(at, eye) < 6.) seen = shiny(seen, at, n, shine, (dot(light, vec3(1.2)) + .1) * smoothstep(.1, .45, abs(dot(normalize(at - eye), n)))); // from the side a leaf would be a white line
-            colour = vec4(tone(seen), clamp(cover, 0., 1.));
+            colour = vec4(hazed(tone(seen)), clamp(cover, 0., 1.));
         }`],
 
     /* Draws the bark once, when the clinic loads: 0 is a tree with deep cracks, and 1 a palm with the rings of its old leaves. It goes on at every side. */
@@ -389,7 +551,7 @@ const SHADERS = {
     grass: [`#version 300 es
         layout(location = 0) in vec3 blade; // across, up, and which one of the tuft
         uniform mat4 clip; uniform vec3 eye; uniform vec2 corner; uniform vec4 area; uniform float time, top, dense, near, far_; uniform sampler2D field;
-        out vec3 light;
+        out vec3 light, at;
         ${GUST}
         vec4 chance(vec2 p) { vec4 q = fract(vec4(p.xyx, p.x + p.y) * vec4(.1031, .1030, .0973, .1099)); q += dot(q, q.wzxy + 33.33); return fract((q.xxyz + q.yzzw) * q.zywx); }
         void main() {
@@ -400,7 +562,7 @@ const SHADERS = {
             vec2 root = tuft + (r.xy - .5) * .17 * max(1., far / near);
             vec4 ground = textureLod(field, (root - area.xy) / area.zw, 0.);
             float grow = clamp((keep - id) / (.25 * keep), 0., 1.) * smoothstep(far_, far_ * .7, far) * smoothstep(.55, .95, ground.a);
-            light = vec3(0);
+            light = at = vec3(0);
             gl_Position = vec4(2, 2, 2, 1); // nothing to see
             if (grow < .03) return;
             float clump = .5 + .5 * sin(root.x * 1.3 + 2. * sin(root.y * .9)) * sin(root.y * 1.7 + 1.5 * sin(root.x * .7));
@@ -409,27 +571,30 @@ const SHADERS = {
             float shake = sin(time * (5. + 3. * r.x) + r.y * 6.28 + root.x * 1.5) * (.04 * blows + .22 * force);
             vec2 lean = vec2(cos(turn * 3. + 1.), sin(turn * 3. + 1.)) * (.2 + .5 * r.x) + wind.xy * (force * 1.15 + shake);
             float up = blade.y, whole = 1. / sqrt(1. + dot(lean, lean) * up); // a blade that bends does not get longer
-            vec3 at = vec3(root, root.y > -.05 ? -.05 : -.122) + vec3(lean * up * up, up) * high * whole;
+            at = vec3(root, root.y > -.05 ? -.05 : -.122) + vec3(lean * up * up, up) * high * whole;
             at.xy += side * blade.x * mix(.0034, .0052, r.y) * max(1., far / near * 1.25);
             vec3 seen = (exp2(ground.rgb * log2(1. + top * 32.)) - 1.) / 32.;
             light = seen * mix(.5, 1.75, up) * mix(vec3(.82, .95, .9), vec3(1.32, 1.12, .72), r.z * .7 + .3 * clump) * (.88 + .5 * force * up);
             gl_Position = clip * vec4(at, 1);
         }`, `${HEAD}
-        in vec3 light;
-        void main() { colour = vec4(tone(light), 1); }`],
+        in vec3 light, at; ${SHADE}
+        uniform vec3 above;
+        void main() { float behind = pow(max(dot(normalize(at - eye), toSun), 0.), 4.); colour = vec4(hazed(tone(light * (1. - .62 * shadow(at, vec3(0, 0, 1)) * min(thick.z * 3., 1.)) * (1. + vec3(.7, .8, .1) * behind * min(thick.z * 2., 1.)))), 1); }`],
 
     /* Flat faces: their light is on the light map. Floors, grass and sand get their pattern here. */
     flat: [`#version 300 es
-        layout(location = 0) in vec3 point; layout(location = 1) in vec2 way; layout(location = 2) in vec2 gloss; layout(location = 3) in vec2 spot; layout(location = 4) in vec4 paint;
+        layout(location = 0) in vec3 point; layout(location = 1) in vec2 way; layout(location = 2) in vec2 gloss; layout(location = 3) in vec2 spot; layout(location = 4) in vec4 paint; layout(location = 5) in vec4 border;
         uniform mat4 clip, home; uniform vec3 low, size; uniform vec2 sheet;
-        out vec3 at, normal, tint; out vec2 shine, on; flat out int kind;
+        out vec3 at, normal, tint; out vec2 shine, on; out vec4 edges; flat out int kind; invariant gl_Position;
         ${TOOLS}
         void main() {
-            at = (home * vec4(low + size * point, 1)).xyz; normal = mat3(home) * facing(way); shine = gloss; on = spot * 65535. / 16. / sheet;
+            at = (home * vec4(low + size * point, 1)).xyz; normal = mat3(home) * facing(way); shine = gloss; on = spot * 65535. / 16. / sheet; edges = border * 65535. / 200.;
             tint = pow(paint.rgb, vec3(2.2)); kind = int(paint.a * 255. + .5);
             gl_Position = clip * vec4(at, 1);
         }`, `${HEAD}
-        in vec3 at, normal, tint; in vec2 shine, on; flat in int kind; uniform float plan; // plan: it is drawn from above, for the grass
+        in vec3 at, normal, tint; in vec2 shine, on; in vec4 edges; flat in int kind; uniform float plan, mirrored; // plan: it is drawn from above: 1 for the grass, and 2 only the light that lies there
+        ${ENV} ${SKIN} ${SHADE}
+        uniform sampler2D puddle; uniform vec3 sunlight; uniform vec2 window_;
         uniform vec3 extra; uniform vec4 chair, root; // chair: where it is, and how far it has turned. root: where in the picture of the light it stood at first, and how much of the picture is a metre.
         const vec2 STOOD = vec2(${CHAIR});
         vec3 lamp(vec2 spot) { return textureLod(map, root.xy + spot * root.zw, 0.).rgb; } // spot: from where the chair stood
@@ -448,8 +613,9 @@ const SHADERS = {
         }
         /*CAMPUS*/
         void main() {
-            vec3 light = power(texture(map, on).rgb) * extra, paint = tint; vec2 gloss = shine; float lawn = 0.;
-            float stain = texture(grain, at.xy * .043).r, fine = texture(grain, at.xy * .9).g;
+            vec3 light = power(texture(map, on).rgb) * extra, paint = tint, n = normalize(normal); vec2 gloss = shine; float lawn = 0., wet = 0.;
+            feet(at);
+            float stain = cloud(at.xy, .043).r, fine = cloud(at.xy, .9).g;
             if (kind == 1) {
                 vec2 from = at.xy - STOOD, d = at.xy - chair.xy; float far_ = length(from), near = length(d);
                 if (far_ < .85) light = mix(light, power(healed(from)), smoothstep(.85, .6, far_)); // the shadow goes where the chair goes
@@ -457,12 +623,11 @@ const SHADERS = {
                 paint = tiles(at.xy, .6, .007, hex(0xcddaf6), hex(0xc0cff0), hex(0x93a7d6), stain); gloss = vec2(.063, mix(.10, .22, smoothstep(.38, .62, stain))); }
             else if (kind == 2) { paint = tiles(at.xy, .92, .0085, hex(0xa9b9de), hex(0x9aabd5), hex(0x6d7fb0), stain); gloss = vec2(.063, mix(.16, .42, smoothstep(.38, .62, stain))); }
             else if (kind == 3) {
-                float patch_ = smoothstep(.3, .7, texture(grain, at.xy * .021).r), dry = smoothstep(.56, .8, texture(grain, at.yx * .037 + .4).g);
+                float patch_ = smoothstep(.3, .7, cloud(at.xy, .021).r), dry = smoothstep(.56, .8, cloud(at.yx + 10.8, .037).g);
                 paint = mix(mix(hex(0x2f7a3c), hex(0x5a9a45), patch_), hex(0x8f9a4e), dry * .45);
-                float blades = texture(grain, at.xy * vec2(2.3, 1.1)).r * .6 + texture(grain, at.yx * vec2(5.1, 2.7)).g * .4;
                 lawn = 1.; gloss = vec2(0, 1);
-                if (at.y < -7.) paint = campus(at.xy, paint, stain, fine, lawn, gloss);
-                if (plan < .5) paint *= mix(1., .45 + 1.1 * smoothstep(.25, .75, blades), .8 * lawn) * mix(1., mix(.5, 1., smoothstep(5., 17., distance(at, eye))), lawn); // between the blades near you it is darker
+                if (at.y < -7.) paint = campus(at.xy, paint, stain, fine, lawn, gloss, wet);
+                if (plan < .5 && lawn > .01) { float blades = textureLod(grain, at.xy * vec2(2.3, 1.1), log2(foot * 410.)).r * .6 + textureLod(grain, at.yx * vec2(5.1, 2.7), log2(foot * 950.)).g * .4; paint *= mix(1., .45 + 1.1 * smoothstep(.25, .75, blades), .8 * lawn) * mix(1., mix(.5, 1., smoothstep(5., 17., distance(at, eye))), lawn); } // between the blades near you it is darker
             }
             else if (kind == 4) {
                 float sandy = smoothstep(3., 3.5, at.y + (texture(grain, at.xy * .034).r - .5) * 2.6);
@@ -470,8 +635,20 @@ const SHADERS = {
                 paint *= mix(1., .55, smoothstep(-.70, -.84, at.z)); // wet sand
                 gloss = vec2(0, 1); lawn = 1. - smoothstep(.1, .5, sandy);
             }
-            if (plan > .5) { colour = vec4(log2(1. + paint * light * 32.) / log2(1. + top * 32.), lawn); return; }
-            colour = vec4(tone(shiny(paint * light, at, normalize(normal), gloss, dot(light, vec3(.8)) + .1)), 1);
+            if (plan > .5) { colour = vec4(log2(1. + (plan > 1.5 ? light : paint * light) * 32.) / log2(1. + top * 32.), lawn); return; }
+            if (kind > 9) paint *= skin(kind - 10, at, n, gloss, vec2(min(min(edges.x, edges.y), min(edges.z, edges.w)), edges.w));
+            float dark = at.y < 0. ? shadow(at, normal) : 0.; // what moves takes the light of the sun away, but not the light of the sky
+            if (dark > 0.) light = max(light - sunlight * max(dot(normalize(normal), toSun), 0.) * dark, min(light, above * .62));
+            vec3 seen = paint * light;
+            if (at.y > -7.) { colour = vec4(hazed(tone(shiny(seen, at, normalize(normal), gloss, dot(light, vec3(.8)) + .1))), 1); return; }
+            vec3 way = normalize(at - eye), over = reflect(way, dot(way, n) > 0. ? -n : n); float edge = pow(1. - abs(dot(way, n)), 5.), part = gloss.x * .6375 + (1. - gloss.y) * edge * .6;
+            vec3 done = tone(seen); if (part > .004) done = mix(done, env(at, over, gloss.y), clamp(part, 0., .8));
+            if (wet > 0.) { // flat water shows the world upside down
+                vec2 wave = (textureLod(grain, at.xy * .9 + time * .021, log2(foot * 230.)).rg + textureLod(grain, at.yx * 1.7 - time * .027, log2(foot * 435.)).gr - 1.) * .5;
+                vec3 up_ = normalize(vec3(wave * .035, 1)); vec3 glass_ = mirrored > .5 ? textureLod(puddle, gl_FragCoord.xy / window_ + wave * .012, 0.).rgb : env(at, reflect(way, up_), .03);
+                done = mix(done * mix(1., .8, wet), glass_, wet * clamp(.10 + .95 * pow(1. - abs(way.z), 3.5), 0., .92));
+            }
+            colour = vec4(hazed(done), 1);
         }`],
 
     /* The screen of the monitor at the desk: white, with an opening for the login page that lies behind the canvas (pov.js) */
@@ -504,15 +681,24 @@ const SHADERS = {
     sea: [`#version 300 es
         layout(location = 0) in vec2 point; uniform mat4 clip; out vec3 at;
         void main() { at = vec3(point.x * 160., 77. + point.y * 69., -.85); gl_Position = clip * vec4(at, 1); }`, `${HEAD}
-        in vec3 at;
+        in vec3 at; uniform sampler2D flows;
         void main() {
             float shore = 10.1 + .55 * sin(at.x * .31 + .6) + .28 * sin(at.x * .83) + .1 * sin(at.x * 2.1);
             float lap = .28 * sin(time * .7 + at.x * .21) + .12 * sin(time * 1.1 - at.x * .5), out_ = at.y - shore + lap;
-            vec2 wave = texture(grain, at.xy * vec2(.05, .11) + time * vec2(.006, .011)).rg + texture(grain, at.xy * vec2(.13, .31) - time * vec2(.012, .017)).gr - 1.;
-            vec3 seen = sky(normalize(at - vec3(3, .5, 1.5) + vec3(wave * clamp(out_, 0., 9.) * .55, 0)));
-            vec3 way = normalize(at - eye), over = reflect(way, normalize(vec3(wave * .22, 1)));
-            seen = mix(seen, sky(over), (.08 + .5 * pow(1. - abs(way.z), 5.)) * smoothstep(50., 8., distance(at.xy, eye.xy)));
-            float foam = smoothstep(.9, .0, abs(out_ - .35)) * smoothstep(.42, .62, texture(grain, at.xy * vec2(.16, .3) + time * .01).r + .12 * wave.x);
+            // The flow map says where the water runs. Two copies of the waves take turns, so that they never stretch too far.
+            vec3 runs = texture(flows, (at.xy - vec2(-60, 7)) / vec2(100, 26)).rgb; vec2 run = runs.rg * 2. - 1.;
+            float beat = time * .17, turns = abs(fract(beat) * 2. - 1.), away = distance(at.xy, eye.xy);
+            vec2 lie = at.xy + 1.6 * vec2(sin(at.y * .23 + at.x * .07), sin(at.x * .17 - at.y * .05)), a = lie - run * fract(beat) * 2.4, b = lie - run * fract(beat + .5) * 2.4 + 3.7; // bent a little, so that you don't see the picture repeat
+            vec2 wave = mix(texture(grain, a * vec2(.05, .11)).rg + texture(grain, a * vec2(.13, .31)).gr, texture(grain, b * vec2(.05, .11)).rg + texture(grain, b * vec2(.13, .31)).gr, turns) - 1.; wave *= mix(1., .12, smoothstep(22., 75., away)); // far away the waves are too small to see
+            float ripple = mix(texture(grain, a * vec2(.7, 1.1)).r, texture(grain, b * vec2(.7, 1.1)).r, turns) - .5;
+            vec3 seen = sky(normalize(at - eye + vec3(wave * clamp(out_, 0., 9.) * .55, 0))); // from where you are, so that the light of the sun comes straight to you, and the bridge and the city are right over their own light
+            vec3 way = normalize(at - eye), up_ = normalize(vec3(wave * .22 + ripple * .10 * smoothstep(40., 6., away), 1)), over = reflect(way, up_); over.z = abs(over.z);
+            seen = mix(seen, sky(over), (.10 + .6 * pow(1. - abs(way.z), 5.)) * smoothstep(70., 8., away));
+            seen = mix(seen, seen * vec3(.62, 1.06, 1.02) + vec3(0, .05, .05) * dot(seen, vec3(.33)), smoothstep(5., .5, out_) * .6); // near the beach it is shallow and green
+            seen += pow(max(dot(over, toSun), 0.), 180.) * thick.z * vec3(1.1, .85, .6) * smoothstep(.45, .7, ripple + .5) * smoothstep(70., 25., away); // the sun glitters on it
+            float bubbles = texture(grain, a * vec2(.33, .6)).r * (1. - turns) + texture(grain, b * vec2(.33, .6)).r * turns, roll = sin(out_ * 1.15 + time * .75 + 1.4 * wave.x + .6 * sin(at.x * .23));
+            float foam = smoothstep(.9, .0, abs(out_ - .35)) * smoothstep(.38, .60, bubbles + .12 * wave.x) + smoothstep(.80, 1., roll) * smoothstep(7., 1.2, out_) * smoothstep(.2, 1., out_) * smoothstep(.44, .62, bubbles) * .85;
+            foam = min(foam, 1.);
             colour = vec4(mix(seen, mix(seen, vec3(1), .75), foam), smoothstep(0., 1.5, out_) * .92 + foam * .5) * vec4(1, 1, 1, smoothstep(140., 90., at.y));
         }`],
 
@@ -538,7 +724,7 @@ const SHADERS = {
         }`, `#version 300 es
         precision highp float; in vec2 here; out vec4 colour; uniform float power;
         void main() { float far = 1. - min(length(here), 1.); colour = vec4(vec3(1, .86, .62) * far * far * far * power, 1); }`],
-};
+});
 
 
 /* What hangs on the walls: a photo in its frame, and a round sign with the logo. They are pictures already, so they do not get the colours of the renders.
@@ -549,7 +735,7 @@ const hanging = (framed) => [`#version 300 es
     layout(location = 0) in vec3 point; layout(location = 1) in vec2 spot; layout(location = 2) in vec2 look; uniform mat4 clip; out vec2 p; out float bright; flat out int kind;
     void main() { p = spot; kind = int(look.x + .5); bright = look.y; gl_Position = clip * vec4(point, 1); }`, `#version 300 es
     precision highp float; in vec2 p; in float bright; flat in int kind; out vec4 colour;
-    uniform sampler2D photo, logo, crest; uniform vec3 shades[3]; uniform float halo;
+    uniform sampler2D photo, logo, crest; uniform vec3 tints[3]; uniform float halo;
     ${framed}
     void main() {
         vec2 wide = fwidth(p); float size = max(wide.x, wide.y) * .75 + 1e-5, r = length(p), R = float(${ROUND_SIGN});
@@ -558,15 +744,15 @@ const hanging = (framed) => [`#version 300 es
             float dark = .4 * (1. - smoothstep(R - .03, R + .1, length(p + vec2(0, .04)))), far = max(r - R, 0.);
             colour = vec4(vec3(.45, .68, 1.) * halo * exp(-far * 9.) * (1. - smoothstep(.2, .32, far)), dark * (1. - halo));
         }
-        else if (kind == 2) colour = vec4(vec3(.42, .235, .12) * bright * shades[0], 1);
-        else if (kind == 3) colour = vec4(vec3(.05, .11, .27) * bright * shades[1], 1);
-        else if (kind == 4) colour = framed(photo, p, size, shades[0]);
-        else if (kind == 6) { vec4 seen = texture(crest, vec2(p.x, -p.y) * .5 + .5); colour = vec4(seen.rgb * shades[2], 1) * seen.a; }
+        else if (kind == 2) colour = vec4(vec3(.42, .235, .12) * bright * tints[0], 1);
+        else if (kind == 3) colour = vec4(vec3(.05, .11, .27) * bright * tints[1], 1);
+        else if (kind == 4) colour = framed(photo, p, size, tints[0]);
+        else if (kind == 6) { vec4 seen = texture(crest, vec2(p.x, -p.y) * .5 + .5); colour = vec4(seen.rgb * tints[2], 1) * seen.a; }
         else if (kind == 7) colour = vec4(0, 0, 0, .5 * (1. - halo) * textureLod(crest, vec2(p.x, -p.y) * .5 + .5, 3.).a);
         else {
             vec4 seen = texture(logo, vec2(p.x, -p.y) / R * .494 + .5);
             float cover = 1. - smoothstep(R - size, R + size, r), edge = smoothstep(.955, .985, r / R);
-            colour = vec4(mix(vec3(.02, .05, .13), seen.rgb, seen.a) * (1. + edge * .9 * p.y / R) * shades[1] * cover, cover);
+            colour = vec4(mix(vec3(.02, .05, .13), seen.rgb, seen.a) * (1. + edge * .9 * p.y / R) * tints[1] * cover, cover);
         }
     }`];
 
@@ -728,9 +914,11 @@ function cards(points, box, leaves) {
 }
 
 /* wall: what hangs on the walls, framed: how the photo looks, and wind: all three from pov.js. The last ones come from things.js and sign.js. */
-export async function load(gl, get, small, wall, framed, wind, paper, { cut, free, furnish, block, raise }) {
+export async function load(gl, get, small, wall, framed, wind, paper, { cut, free, furnish, block, raise, polish, settle, LEVELS, SUNS, ...codes }) {
+    ({ HAZE, ENV, SHADE, SKIN, LIGHT } = codes);
+    const head = HEAD();
     const shapes = await get('walk.bin').then(unpack);
-    const { lists, parts, flats, plants, grid, lamps } = shapes;
+    const { lists, parts, flats, plants, grid, lamps, campus } = shapes;
     const loose = cut(shapes); // the things that you can use (things.js)
     free(lists.walls, grid);
     block(lists.walls, grid);
@@ -753,7 +941,9 @@ export async function load(gl, get, small, wall, framed, wind, paper, { cut, fre
             if (!gl.getProgramParameter(program, gl.LINK_STATUS)) throw new Error(`${name}: ${gl.getProgramInfoLog(program)} ${gl.getAttachedShaders(program).map((shader) => gl.getShaderInfoLog(shader)).join(' ')}`);
         }
     }
-    compile({ ...SHADERS, flat: SHADERS.flat.map((code) => code.replace('/*CAMPUS*/', () => campusGround(shapes.campus))), wall: hanging(framed) });
+    const all = shaders(head);
+    const rooted = plants.flatMap(({ moves, box: [, , , , , h] }) => (h > 3 ? moves.map((move) => [move[12], move[13], Math.hypot(move[0], move[1], move[2])]) : [])).filter(([, y]) => y < -7);
+    compile({ ...all, flat: all.flat.map((code) => code.replace('/*CAMPUS*/', () => campusGround(campus))), splat: splatOf(campus, rooted), wall: hanging(framed) });
 
     function buffer(values, kind = gl.ARRAY_BUFFER) {
         const made = gl.createBuffer();
@@ -782,7 +972,7 @@ export async function load(gl, get, small, wall, framed, wind, paper, { cut, fre
     /* Three numbers of two bytes each need padding to be fast */
     const padded = (values) => { const out = new Uint16Array(values.length / 3 * 4); for (let i = 0; i < values.length / 3; i++) out.set(values.subarray(i * 3, i * 3 + 3), i * 4); return out; };
     const solids = bundle([[padded(lists.points), 4], [lists.normals, 2], [lists.shine, 2], [lists.bones, 2, true], [new Uint8Array(1), 0], [lists.cloth, 2]], lists.faces);
-    const flat = bundle([[padded(lists['flat.points']), 4], [lists['flat.normals'], 2], [lists['flat.shine'], 2], [lists['flat.uv'], 2], [lists['flat.tint'], 4]], lists['flat.faces']);
+    const flat = bundle([[padded(lists['flat.points']), 4], [lists['flat.normals'], 2], [lists['flat.shine'], 2], [lists['flat.uv'], 2], [lists['flat.tint'], 4], [lists['flat.border'], 4]], lists['flat.faces']);
     /* Where the floor is in the picture of its light, and how many dots of it are a metre. The storage room has a piece of its own. */
     const charts = [];
     for (let i = 0; i < flats[0].count; i += 6) {
@@ -800,7 +990,9 @@ export async function load(gl, get, small, wall, framed, wind, paper, { cut, fre
         plant.frame = leafy ? [0, 0, 0, 1, 1, 1] : plant.box; // the box that its points count from
         plant.flowers = plant.leaves.length === 2 ? plant.leaves[0][0] : 0;
         plant.points = list('points').length / 3;
-        plant.corners = list('faces').length;
+        const [near, far] = plant.far;
+        plant.corners = list('faces').length - near - far; // all of its wood and its leaves
+        plant.wooden = [[0, plant.woodCorners], [plant.corners, near], [plant.corners + near, far]]; // its wood for near, less near and far away: where it begins, and how many
         const [x, y, z, w, d, h] = plant.box;
         plant.reach = Math.hypot(w, d, h) / 2;
         plant.middle = [x + w / 2, y + d / 2, z + h / 2, 1];
@@ -1035,7 +1227,7 @@ export async function load(gl, get, small, wall, framed, wind, paper, { cut, fre
             light = made;
             old?.textures.forEach((one) => gl.deleteTexture(one));
             if (old) gl.deleteTexture(old.puffs);
-            if (old?.field) gl.deleteTexture(old.field.picture);
+            if (old?.field) [old.field.picture, old.field.lying].forEach((one) => gl.deleteTexture(one));
             [old?.solid, ...(old?.plants ?? [])].forEach((one) => one && gl.deleteBuffer(one));
         };
     }
@@ -1114,7 +1306,8 @@ export async function load(gl, get, small, wall, framed, wind, paper, { cut, fre
 
     /* Whether somebody walks on the concrete or the track of the college, and not on its lawn */
     function paved(x, y) {
-        const { roads, paved: [x0, y0, x1, y1] } = shapes.campus;
+        const { roads, paved: [x0, y0, x1, y1], walks = [] } = campus;
+        if (walks.some(([a, b, c, d]) => x > a && x < c && y > b && y < d)) return true;
         if (x > x0 && x < x1 && y > y0 && y < y1) return true;
         return roads.some(([ax, ay, bx, by, half]) => {
             const part = Math.min(Math.max(((x - ax) * (bx - ax) + (y - ay) * (by - ay)) / ((bx - ax) ** 2 + (by - ay) ** 2), 0), 1);
@@ -1125,6 +1318,7 @@ export async function load(gl, get, small, wall, framed, wind, paper, { cut, fre
     /* How high the ground is */
     function ground(x, y) {
         if (x > -0.07 && x < 12.55 && y > -0.05 && y < 3.12) return 0;
+        if (y < -7 && (campus.walks ?? []).some(([x0, y0, x1, y1]) => x > x0 && x < x1 && y > y0 && y < y1)) return -0.122 + campus.kerb; // a sidewalk
         return y < 0 ? -0.105 : -0.045 - (Math.min(Math.max((y - 3.4) / 5.5, 0), 1) ** 1.4) * 0.75;
     }
 
@@ -1293,7 +1487,8 @@ export async function load(gl, get, small, wall, framed, wind, paper, { cut, fre
 
     const LOOKS = { nurse: [2.9, 0.92, 1.6], student: [3.98, 1.5, 1.7] }; // at whom they look when you are far away
 
-    function live(ms, time, eye, calm) {
+    let heard = null; // what town.js says about the next car
+    function live(ms, time, eye, calm, honk) {
         bend(ms, (time / 1000) % 10000, calm);
         if (!calm) round(ms, eye);
         swing(calm ? 2000 : ms);
@@ -1328,6 +1523,7 @@ export async function load(gl, get, small, wall, framed, wind, paper, { cut, fre
             const breath = calm ? 0 : 0.0025 * Math.sin(time / 900 + x);
             person.home.set([c, s, 0, 0, -s, c, 0, 0, 0, 0, 1, 0, x, y, z + person.low * scale + breath, 1]);
         }
+        heard = town.live(ms, eye, { wind, trees: woods, sky: light?.sky ?? 'day', calm, honk });
     }
 
     /* The wind bends every tree. It swings back like a spring, too far at first, and comes to rest slowly. */
@@ -1371,9 +1567,55 @@ export async function load(gl, get, small, wall, framed, wind, paper, { cut, fre
         return [Math.min(loud * 0.5, 1.2), (side / (loud || 1)) * 0.7];
     }
 
-    const things = furnish(gl, loose, { compile, bundle, HEAD, GUST, fixed, stores, people, box: (at, [x, y, z, a, b, c]) => { gl.uniform3f(at.low, x, y, z); gl.uniform3f(at.size, a, b, c); } });
+    const things = furnish(gl, loose, { compile, bundle, HEAD: head, GUST, fixed, stores, people, box: (at, [x, y, z, a, b, c]) => { gl.uniform3f(at.low, x, y, z); gl.uniform3f(at.size, a, b, c); } });
 
-    const sign = raise(gl, { compile, bundle, HEAD, small }); // the carnival sign on the way to the school
+    const sign = raise(gl, { compile, bundle, HEAD: head, small }); // the carnival sign on the way to the school
+    const shine = polish(gl, { compile, screen, grain, programs });
+    const town = settle(gl, { compile, bundle, HEAD: head, ENV, small, room: fixed, campus });
+    let level = LEVELS.medium;
+    const since = () => (SUNS[light.sky].lamps ? town.evening() : -1); // for how long the evening is there
+
+    /* Where earth and gravel lie, and where the water of the sea runs: two pictures that are made once */
+    const splat = texture(gl.TEXTURE_2D, gl.CLAMP_TO_EDGE, 1);
+    {
+        const [wide, high] = [1024, 1228];
+        gl.texStorage2D(gl.TEXTURE_2D, 10, gl.RGBA8, wide, high);
+        const [frame, before, { program, at }] = [gl.createFramebuffer(), gl.getParameter(gl.FRAMEBUFFER_BINDING), programs.splat];
+        gl.bindFramebuffer(gl.FRAMEBUFFER, frame);
+        gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, splat, 0);
+        gl.viewport(0, 0, wide, high);
+        gl.disable(gl.BLEND);
+        gl.useProgram(program);
+        gl.activeTexture(gl.TEXTURE6);
+        gl.bindTexture(gl.TEXTURE_2D, grain);
+        gl.uniform1i(at.grain, 6);
+        gl.uniform4f(at.spread, -108, -165, 150, 180);
+        gl.bindVertexArray(screen);
+        gl.drawArrays(gl.TRIANGLES, 0, 3);
+        gl.bindVertexArray(null);
+        gl.bindFramebuffer(gl.FRAMEBUFFER, before);
+        gl.deleteFramebuffer(frame);
+        gl.viewport(0, 0, gl.drawingBufferWidth, gl.drawingBufferHeight);
+        gl.activeTexture(gl.TEXTURE24);
+        gl.bindTexture(gl.TEXTURE_2D, splat);
+        gl.generateMipmap(gl.TEXTURE_2D);
+    }
+    const flows = texture(gl.TEXTURE_2D, gl.CLAMP_TO_EDGE);
+    {
+        const [wide, high] = [256, 64];
+        const values = new Uint8Array(wide * high * 4);
+        const shore = (x) => 10.1 + 0.55 * Math.sin(x * 0.31 + 0.6) + 0.28 * Math.sin(x * 0.83) + 0.1 * Math.sin(x * 2.1); // like in inside.py
+        for (let j = 0; j < high; j++) for (let i = 0; i < wide; i++) {
+            const [x, y] = [-60 + ((i + 0.5) / wide) * 100, 7 + ((j + 0.5) / high) * 26];
+            const [out, slope] = [Math.max(y - shore(x), 0), (shore(x + 0.2) - shore(x - 0.2)) / 0.4];
+            const calm = Math.exp(-out / 5); // near the beach the water runs along it, and far away to the land
+            const along = [1, slope].map((value) => value / Math.hypot(1, slope));
+            const swirl = 0.45 * Math.sin(x * 0.17 + y * 0.31) * (1 - calm);
+            const way = [along[0] * (0.25 + 0.55 * calm) + swirl, along[1] * 0.8 * calm - 0.75 * (1 - calm * 0.7)];
+            values.set([128 + way[0] * 120, 128 + way[1] * 120, 255 * calm, 255], (j * wide + i) * 4);
+        }
+        gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA8, wide, high, 0, gl.RGBA, gl.UNSIGNED_BYTE, values);
+    }
 
     /* The light in the air at a place, from six sides */
     function air([x, y]) {
@@ -1407,8 +1649,12 @@ export async function load(gl, get, small, wall, framed, wind, paper, { cut, fre
 
     /* Draws the ground from above, once for every sky: the grass takes its colour and its light from there, and grows only where the lawn is open. */
     function survey(use, box) {
+        const { picture, squares } = above(use, box, 1, ...LAWN.size);
+        return { picture, squares, lying: above(use, box, 2, LAWN.size[0] >> 1, LAWN.size[1] >> 1).picture };
+    }
+    /* plan: 1 for the colour of the ground, and 2 for only the light on it (town.js) */
+    function above(use, box, plan, wide, high) {
         const [x, y, w, d] = LAWN.area;
-        const [wide, high] = LAWN.size;
         gl.activeTexture(gl.TEXTURE11);
         const picture = texture(gl.TEXTURE_2D, gl.CLAMP_TO_EDGE);
         gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA8, wide, high, 0, gl.RGBA, gl.UNSIGNED_BYTE, null);
@@ -1446,7 +1692,7 @@ export async function load(gl, get, small, wall, framed, wind, paper, { cut, fre
         gl.colorMask(true, true, true, true);
         at = use('flat');
         gl.uniformMatrix4fv(at.clip, false, down);
-        gl.uniform1f(at.plan, 1);
+        gl.uniform1f(at.plan, plan);
         gl.bindVertexArray(flat);
         gl.uniform2fv(at.sheet, shapes.map);
         for (const part of flats) {
@@ -1455,14 +1701,17 @@ export async function load(gl, get, small, wall, framed, wind, paper, { cut, fre
         }
         gl.uniform1f(at.plan, 0);
 
-        const seen = new Uint8Array(wide * high * 4);
-        gl.readPixels(0, 0, wide, high, gl.RGBA, gl.UNSIGNED_BYTE, seen);
         const squares = [];
+        const seen = plan === 1 && new Uint8Array(wide * high * 4);
+        if (seen) {
+        gl.readPixels(0, 0, wide, high, gl.RGBA, gl.UNSIGNED_BYTE, seen);
         for (let i = 0; i < w / LAWN.square; i++) for (let j = 0; j < d / LAWN.square; j++) {
             const spot = (k, from, long, many) => Math.min(many - 1, Math.floor(((k * LAWN.square) / long) * many));
             let open = false;
             for (let a = 0; a <= 8 && !open; a++) for (let b = 0; b <= 8; b++) open ||= seen[(spot(j + b / 8, y, d, high) * wide + spot(i + a / 8, x, w, wide)) * 4 + 3] > 140;
             if (open) squares.push([x + i * LAWN.square, y + j * LAWN.square]);
+        }
+        town.grow((a, b) => a > x + 1 && b > y + 1 && b < -8 && seen[(Math.floor(((b - y) / d) * high) * wide + Math.floor(((a - x) / w) * wide)) * 4 + 3] > 190 && fixed(a, b) > 0.45);
         }
         gl.bindFramebuffer(gl.FRAMEBUFFER, before);
         gl.deleteFramebuffer(frame);
@@ -1473,11 +1722,10 @@ export async function load(gl, get, small, wall, framed, wind, paper, { cut, fre
     const IDENTITY = new Float32Array([1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1]);
     let shelves; // the medicines, from store.js
 
-    /* hidden: who you are, because you do not see yourself. monitor: its place, and how much it shows of the login page. */
-    function draw(view, time, hidden, monitor, pictures) {
+    /* What a camera sees, and the numbers that its programs need. how: simple for reflections, and under: below that height nothing is drawn. */
+    function camera(view, time, { simple = 0, under = -99 } = {}) {
         const { eye, ahead, right, up, wide, high } = view;
-        gl.activeTexture(gl.TEXTURE12);
-        gl.bindTexture(gl.TEXTURE_2D_ARRAY, bark);
+        const SUN = SUNS[light.sky];
         const dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
         const [z, w] = [(FAR + NEAR) / (FAR - NEAR), (-2 * FAR * NEAR) / (FAR - NEAR)];
         const clip = new Float32Array(16);
@@ -1490,16 +1738,13 @@ export async function load(gl, get, small, wall, framed, wind, paper, { cut, fre
         };
         const boxSeen = ([x, y, z_, a, b, c]) => seen([x + a / 2, y + b / 2, z_ + c / 2], Math.hypot(a, b, c) / 2);
 
-        [[gl.TEXTURE_2D, light.textures[0]], [gl.TEXTURE_2D, light.textures[1]], [gl.TEXTURE_2D, light.textures[2]], [gl.TEXTURE_3D, light.textures[3]], [gl.TEXTURE_2D, grain]].forEach(([kind, one], i) => {
-            gl.activeTexture(gl.TEXTURE2 + i);
-            gl.bindTexture(kind, one);
-        });
         const use = (name) => {
             const { program, at } = programs[name];
             gl.useProgram(program);
             ['far', 'map', 'mirrors', 'tones', 'grain'].forEach((one, i) => gl.uniform1i(at[one], i + 2));
-            if (name === 'solid') gl.uniform1i(at.bark, 12);
-            if (name === 'solid' || name === 'leaves' || name === 'flat') {
+            Object.entries(UNITS).forEach(([one, unit]) => { if (at[one]) gl.uniform1i(at[one], unit); });
+            if (name === 'flatPlain') { gl.uniform1i(at.field, 11); gl.uniform4f(at.spread, ...LAWN.area); }
+            if (/^solid|^flat|^leaves/.test(name)) {
                 gl.uniform3f(at.extra, 1, 1, 1);
                 gl.uniformMatrix4fv(at.home, false, IDENTITY);
             }
@@ -1513,33 +1758,190 @@ export async function load(gl, get, small, wall, framed, wind, paper, { cut, fre
             gl.uniform3fv(at.inner, light.inner);
             gl.uniform1f(at.time, (time / 1000) % 10000);
             gl.uniform1f(at.top, light.top);
+            gl.uniform4f(at.thick, SUN.thick, SUN.low, SUN.glows, since());
+            gl.uniform3fv(at.toSun, SUN.way);
+            gl.uniform3fv(at.above, SUN.above);
+            gl.uniform3fv(at.sunlight, SUN.light);
+            gl.uniform3fv(at.stood, shine.stood);
+            gl.uniform1f(at.under, under);
+            if (name === 'flat') {
+                gl.uniform4f(at.spread, ...LAWN.area);
+                gl.uniform1f(at.mirrored, Number(shine.mirrored && !simple));
+                gl.uniform2f(at.window_, gl.drawingBufferWidth, gl.drawingBufferHeight);
+            }
+            gl.uniform1f(at.shaded, Number(shine.shaded && !simple));
+            gl.uniformMatrix4fv(at.toShade, false, shine.toShade);
             gl.uniformMatrix4fv(at.clip, false, clip);
             return at;
         };
+        const lights = (at) => { // the same light as LIGHT in town.js
+            gl.uniform3fv(at.sun, SUN.way);
+            gl.uniform3fv(at.sunlight, SUN.light);
+            gl.uniform3fv(at.above, SUN.above);
+            gl.uniform3fv(at.side_, SUN.side);
+            gl.uniform3fv(at.below, SUN.below);
+            gl.uniform4f(at.area, ...LAWN.area);
+            gl.uniform1f(at.topped, light.top);
+        };
         const box = (at, [x, y, z_, a, b, c]) => { gl.uniform3f(at.low, x, y, z_); gl.uniform3f(at.size, a, b, c); };
 
-        light.field ??= survey(use, box);
         const windy = (at) => {
             gl.uniform1f(at.blows, blows);
             gl.uniform3fv(at.waves, wind.waves.flat());
             gl.uniform3f(at.wind, ...wind.way, 1 / wind.pace);
         };
+        return { clip, seen, boxSeen, use, lights, windy, box };
+    }
+    const UNITS = { bark: 12, skins: 17, reliefs: 18, surround: 19, puddle: 20, shades: 21, splat: 24, ground: 25, flows: 26 };
 
+    /* The pictures that all programs share, each at its own place */
+    function hang() {
+        [[2, gl.TEXTURE_2D, light.textures[0]], [3, gl.TEXTURE_2D, light.textures[1]], [4, gl.TEXTURE_2D, light.textures[2]], [5, gl.TEXTURE_3D, light.textures[3]], [6, gl.TEXTURE_2D, grain],
+            [12, gl.TEXTURE_2D_ARRAY, bark], [24, gl.TEXTURE_2D, splat], [25, gl.TEXTURE_2D, light.field?.lying ?? null], [26, gl.TEXTURE_2D, flows]].forEach(([unit, kind, one]) => { gl.activeTexture(gl.TEXTURE0 + unit); gl.bindTexture(kind, one); });
+        shine.bind();
+    }
+
+    const drawSky = (use, { ahead, right, up, wide, high }) => {
+        const at = use('sky');
+        gl.bindVertexArray(screen);
+        gl.uniform3fv(at.ahead, ahead);
+        gl.uniform3fv(at.right, right.map((value) => value * wide));
+        gl.uniform3fv(at.up, up.map((value) => value * high));
+        gl.drawArrays(gl.TRIANGLES, 0, 3);
+    };
+
+    /* Which plants a camera sees, the near ones first */
+    const growing = (eye, seen) => plants.map((plant) => plant.moves.map((move, one) => {
+        const middle = [0, 1, 2].map((r) => plant.middle.reduce((sum, value, c) => sum + value * move[c * 4 + r], 0));
+        const reach = plant.reach * Math.hypot(move[0], move[1], move[2]);
+        return seen(middle, reach + 0.5) && { move, one, away: Math.hypot(middle[0] - eye[0], middle[1] - eye[1]) - reach }; // and what the wind adds
+    }).filter(Boolean).sort((a, b) => a.away - b.away)); // the near ones hide the others
+
+    /* few: how many of the leaves are drawn */
+    function drawPlants({ use, windy, box }, standing, few) {
+        for (const leaves of [false, true]) {
+            const at = use(leaves ? 'leaves' : few === undefined ? 'solid' : 'solidPlain');
+            gl.uniform1f(at.people, -1);
+            windy(at);
+            if (leaves) {
+                gl.activeTexture(gl.TEXTURE10);
+                gl.bindTexture(gl.TEXTURE_2D, twigs);
+                gl.uniform1i(at.twigs, 10);
+                gl.uniform1f(at.smooth_, Number(samples && few === undefined));
+                gl.colorMask(true, true, true, false);
+                if (samples && few === undefined) gl.enable(gl.SAMPLE_ALPHA_TO_COVERAGE); // soft edges without sorting them
+            }
+            plants.forEach((plant, i) => {
+                const each = plant.leaf[0] === 4 ? 6 : 9; // corners of the faces of one leaf
+                gl.uniform2i(at.leaf, ...plant.leaf);
+                gl.uniform1f(at.flowers, plant.flowers);
+                gl.bindVertexArray(plant.vao);
+                gl.vertexAttribI4ui(3, 0, 0, 0, 0);
+                gl.bindBuffer(gl.ARRAY_BUFFER, light.plants[i]);
+                gl.enableVertexAttribArray(4);
+                box(at, plant.frame);
+                for (const { move, one, away } of standing[i]) {
+                    const share = few ?? MANY[plant.kind][away < 7 ? 0 : away < 16 ? 1 : away < 30 ? 2 : 3] * level.leaves;
+                    const [first, count] = leaves ? [plant.woodCorners, Math.floor(((plant.corners - plant.woodCorners) * share) / each) * each] : plant.wooden[few || away > 38 ? 2 : away > 13 ? 1 : 0];
+                    gl.vertexAttribPointer(4, 4, gl.UNSIGNED_BYTE, true, 0, one * plant.points * 4);
+                    gl.uniformMatrix4fv(at.home, false, move);
+                    const { lean, tall, hub } = plant.trees[one];
+                    gl.uniform4f(at.sway, ...(lean ?? [0, 0]), tall, plant.kind);
+                    gl.uniform3fv(at.hub, hub);
+                    gl.drawElements(gl.TRIANGLES, count, gl.UNSIGNED_INT, first * 4);
+                }
+            });
+        }
+        gl.disable(gl.SAMPLE_ALPHA_TO_COVERAGE);
+    }
+
+    const begin = () => {
         gl.disable(gl.BLEND);
         gl.enable(gl.DEPTH_TEST);
         gl.depthFunc(gl.LEQUAL);
         gl.depthMask(true);
+        gl.colorMask(true, true, true, true);
         gl.clearColor(0, 0, 0, 1);
         gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
-        gl.colorMask(true, true, true, false); // only the monitor makes an opening
+    };
 
-        const inStore = door.share > 0 || stores(...eye); // with the door shut nobody sees what is in there
-        let at = use('solid');
+    const farFrom = (eye, [x, y, z, a, b, c]) => Math.hypot(Math.max(x - eye[0], 0, eye[0] - x - a), Math.max(y - eye[1], 0, eye[1] - y - b), Math.max(z - eye[2], 0, eye[2] - z - c)); // how far it is to a box
+
+    /* The world once more and simpler, for what mirrors it. above: only what is higher than that. */
+    function glimpse(view, time, { above: over } = {}) {
+        const look = camera(view, time, { simple: 1, under: over === undefined ? -99 : over + 0.02 });
+        const { use, lights, seen, boxSeen, box } = look;
+        begin();
+        gl.activeTexture(gl.TEXTURE11);
+        gl.bindTexture(gl.TEXTURE_2D, light.field.picture);
+        let at = use('flatPlain');
+        gl.bindVertexArray(flat);
+        gl.uniform2fv(at.sheet, shapes.map);
+        for (const part of flats) if (boxSeen(part.box)) { box(at, part.box); gl.drawElements(gl.TRIANGLES, part.count, gl.UNSIGNED_INT, part.first * 4); }
+        at = use('solidPlain');
         gl.bindVertexArray(solids);
         gl.bindBuffer(gl.ARRAY_BUFFER, light.solid);
         gl.enableVertexAttribArray(4);
         gl.vertexAttribPointer(4, 4, gl.UNSIGNED_BYTE, true, 0, 0);
-        for (const part of parts) {
+        gl.uniform1f(at.people, 0);
+        for (const part of parts) if (!part.person && !part.small && part.name !== 'door 0' && farFrom(view.eye, part.box) < 110 && boxSeen(part.box)) {
+            box(at, part.box);
+            gl.drawElements(gl.TRIANGLES, part.counts[0], gl.UNSIGNED_INT, part.first * 4);
+        }
+        const [ex, ey] = view.eye;
+        drawPlants(look, growing(view.eye, seen).map((ones) => ones.filter(({ away }) => away < 55)), 0.3);
+        if (over !== undefined) town.draw({ use, lights, seen: (middle, reach) => Math.hypot(middle[0] - ex, middle[1] - ey) < 45 && seen(middle, reach), eye: view.eye, wind, plain: true });
+        drawSky(use, view);
+    }
+    const dark = (clip, time) => (name) => { // for the shadows
+        const { program, at } = programs[name];
+        gl.useProgram(program);
+        gl.uniformMatrix4fv(at.clip, false, clip);
+        gl.uniform1f(at.time, (time / 1000) % 10000);
+        return at;
+    };
+
+    /* hidden: who you are, because you do not see yourself. monitor: its place, and how much it shows of the login page. */
+    function draw(view, time, hidden, monitor, pictures) {
+        const { eye, ahead, right, up, wide, high } = view;
+        hang();
+        const look = camera(view, time);
+        const { seen, boxSeen, use, lights, windy, box } = look;
+        if (!light.field) { light.field = survey(use, box); hang(); }
+        const indoors = eye[0] > -0.1 && eye[0] < 12.6 && eye[1] > -0.2 && eye[1] < 3.1 && !seen([4, -30, 2], 60); // you stand in the clinic and do not look out
+        shine.level = level;
+        if (!indoors) {
+            shine.surround(eye, light.sky, time, (side, how) => glimpse(side, time, how));
+            shine.shadows(eye, SUNS[light.sky].way, ({ clip, near }) => town.cast({ use: dark(clip, time), near, wind }));
+            const pool = eye[1] < 4 && (campus.puddles ?? []).some(([x, y, r]) => Math.hypot(x - eye[0], y - eye[1]) < 48 && seen([x, y, -0.12], r));
+            shine.mirror(view, pool ? -0.122 : null, (over, how) => glimpse(over, time, how));
+            hang();
+        }
+
+        begin();
+        gl.colorMask(true, true, true, false); // only the monitor makes an opening
+
+        const inStore = door.share > 0 || stores(...eye); // with the door shut nobody sees what is in there
+        gl.colorMask(false, false, false, false);
+        let at = use('flatDeep');
+        gl.bindVertexArray(flat);
+        for (const part of flats) if (boxSeen(part.box)) { box(at, part.box); gl.drawElements(gl.TRIANGLES, part.count, gl.UNSIGNED_INT, part.first * 4); }
+        gl.colorMask(true, true, true, false);
+        at = use('solid');
+        gl.bindVertexArray(solids);
+        gl.bindBuffer(gl.ARRAY_BUFFER, light.solid);
+        gl.enableVertexAttribArray(4);
+        gl.vertexAttribPointer(4, 4, gl.UNSIGNED_BYTE, true, 0, 0);
+        for (const part of parts) part.away = farFrom(eye, part.box);
+        const sorted = parts.slice().sort((a, b) => a.away - b.away); // the near ones hide the others
+        at = use('solidWall');
+        for (const part of sorted) if (part.small !== undefined && !(part.small && part.away > level.small) && boxSeen(part.box)) { // the small ones are thinner than a pixel from there
+            box(at, part.box);
+            gl.drawElements(gl.TRIANGLES, part.counts[0], gl.UNSIGNED_INT, part.first * 4);
+        }
+        at = use('solid');
+        for (const part of sorted) {
+            if (part.small !== undefined || (part.person && part.away > 45)) continue;
             const person = people[part.person];
             if (person ? part.person === hidden || !seen([person.place[0], person.place[1], person.place[2] + 0.9], 1.2) : part.name === 'door 0' ? !seen([END, DOOR, 1], 1.9) : !boxSeen(part.box)) continue;
             box(at, part.box);
@@ -1565,44 +1967,9 @@ export async function load(gl, get, small, wall, framed, wind, paper, { cut, fre
         things.drawPieces(at, false, light, seen);
 
         // Plants: first the wood of all of them, then their leaves
-        const standing = plants.map((plant) => plant.moves.map((move, one) => {
-            const middle = [0, 1, 2].map((r) => plant.middle.reduce((sum, value, c) => sum + value * move[c * 4 + r], 0));
-            const reach = plant.reach * Math.hypot(move[0], move[1], move[2]);
-            return seen(middle, reach + 0.5) && { move, one, away: Math.hypot(middle[0] - eye[0], middle[1] - eye[1]) - reach }; // and what the wind adds
-        }).filter(Boolean).sort((a, b) => a.away - b.away)); // the near ones hide the others
-        for (const leaves of [false, true]) {
-            at = use(leaves ? 'leaves' : 'solid');
-            gl.uniform1f(at.people, -1);
-            windy(at);
-            if (leaves) {
-                gl.activeTexture(gl.TEXTURE10);
-                gl.bindTexture(gl.TEXTURE_2D, twigs);
-                gl.uniform1i(at.twigs, 10);
-                gl.uniform1f(at.smooth_, Number(samples));
-                gl.colorMask(true, true, true, false);
-                if (samples) gl.enable(gl.SAMPLE_ALPHA_TO_COVERAGE); // soft edges without sorting them
-            }
-            plants.forEach((plant, i) => {
-                const each = plant.leaf[0] === 4 ? 6 : 9; // corners of the faces of one leaf
-                gl.uniform2i(at.leaf, ...plant.leaf);
-                gl.uniform1f(at.flowers, plant.flowers);
-                gl.bindVertexArray(plant.vao);
-                gl.vertexAttribI4ui(3, 0, 0, 0, 0);
-                gl.bindBuffer(gl.ARRAY_BUFFER, light.plants[i]);
-                gl.enableVertexAttribArray(4);
-                box(at, plant.frame);
-                for (const { move, one, away } of standing[i]) {
-                    const count = leaves ? Math.floor(((plant.corners - plant.woodCorners) * MANY[plant.kind][away < 7 ? 0 : away < 16 ? 1 : away < 30 ? 2 : 3] * (small ? 0.7 : 1)) / each) * each : plant.woodCorners;
-                    gl.vertexAttribPointer(4, 4, gl.UNSIGNED_BYTE, true, 0, one * plant.points * 4);
-                    gl.uniformMatrix4fv(at.home, false, move);
-                    const { lean, tall, hub } = plant.trees[one];
-                    gl.uniform4f(at.sway, ...(lean ?? [0, 0]), tall, plant.kind);
-                    gl.uniform3fv(at.hub, hub);
-                    gl.drawElements(gl.TRIANGLES, count, gl.UNSIGNED_INT, leaves ? plant.woodCorners * 4 : 0);
-                }
-            });
-        }
-        gl.disable(gl.SAMPLE_ALPHA_TO_COVERAGE);
+        drawPlants(look, growing(eye, seen));
+        if (!inStore) town.draw({ use, lights, seen, eye, wind });
+        gl.colorMask(true, true, true, false);
 
         if (!inStore) {
             at = use('grass');
@@ -1611,17 +1978,19 @@ export async function load(gl, get, small, wall, framed, wind, paper, { cut, fre
             gl.bindTexture(gl.TEXTURE_2D, light.field.picture);
             gl.uniform1i(at.field, 11);
             gl.uniform4fv(at.area, LAWN.area);
-            gl.uniform1f(at.dense, LAWN.dense);
+            const far = LAWN.far * level.far;
+            const dense = LAWN.dense * level.grass;
+            gl.uniform1f(at.dense, dense);
             gl.uniform1f(at.near, LAWN.near);
-            gl.uniform1f(at.far_, LAWN.far);
+            gl.uniform1f(at.far_, far);
             gl.bindVertexArray(turf);
             const half = LAWN.square / 2;
             for (const [x, y] of light.field.squares) {
                 const away = Math.max(Math.hypot(x + half - eye[0], y + half - eye[1]) - half * 1.42, 0.01);
-                if (away > LAWN.far || !seen([x + half, y + half, -0.05], half * 1.5)) continue;
+                if (away > far || !seen([x + half, y + half, -0.05], half * 1.5)) continue;
                 gl.uniform2f(at.corner, x, y);
                 const plain = away > 4.5;
-                gl.drawElementsInstanced(gl.TRIANGLES, TUFT * (plain ? 3 : 9), gl.UNSIGNED_SHORT, plain ? TUFT * 18 : 0, Math.ceil(LAWN.dense * Math.min(1, (LAWN.near / away) ** 2)));
+                gl.drawElementsInstanced(gl.TRIANGLES, TUFT * (plain ? 3 : 9), gl.UNSIGNED_SHORT, plain ? TUFT * 18 : 0, Math.ceil(dense * Math.min(1, (LAWN.near / away) ** 2)));
             }
         }
 
@@ -1659,7 +2028,7 @@ export async function load(gl, get, small, wall, framed, wind, paper, { cut, fre
                 gl.bindTexture(gl.TEXTURE_2D, pictures[name]);
                 gl.uniform1i(at[name], unit);
             });
-            gl.uniform3fv(at.shades, [...wall.photo.light[light.sky], ...wall.logo.light[light.sky], ...wall.crest.light[light.sky]]);
+            gl.uniform3fv(at.tints, [...wall.photo.light[light.sky], ...wall.logo.light[light.sky], ...wall.crest.light[light.sky]]);
             gl.uniform1f(at.halo, wall.logo.halo[light.sky]);
             gl.enable(gl.BLEND);
             gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
@@ -1678,12 +2047,7 @@ export async function load(gl, get, small, wall, framed, wind, paper, { cut, fre
         gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
         gl.colorMask(true, true, true, false);
 
-        at = use('sky');
-        gl.bindVertexArray(screen);
-        gl.uniform3fv(at.ahead, ahead);
-        gl.uniform3fv(at.right, right.map((value) => value * wide));
-        gl.uniform3fv(at.up, up.map((value) => value * high));
-        gl.drawArrays(gl.TRIANGLES, 0, 3);
+        drawSky(use, view);
 
         at = use('puffs');
         gl.activeTexture(gl.TEXTURE14);
@@ -1723,19 +2087,28 @@ export async function load(gl, get, small, wall, framed, wind, paper, { cut, fre
         gl.uniform1f(at.power, { day: 0.05, dusk: 0.3, night: 0.42 }[light.sky]);
         gl.bindVertexArray(glows);
         gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, lamps.length);
-        if (!inStore) sign.shine({ use, light, seen, right, up, moves: blows });
+        if (!inStore) {
+            sign.shine({ use, light, seen, right, up, moves: blows });
+            town.shine({ use, lights, seen, eye, right, up, sky: light.sky, cones: level.cones });
+        }
 
         gl.depthMask(true);
         shelves?.drawHeld({ use, light, view, square });
 
+        const { way, rays, tint, bloom } = SUNS[light.sky];
+        shine.finish(view, { sun: way, strong: indoors || inStore ? 0 : rays, tint, much: bloom }, view.ms ?? 16);
+
         // Everything back to how pov.js likes it
+        gl.disable(gl.BLEND);
         gl.colorMask(true, true, true, true);
         gl.disable(gl.DEPTH_TEST);
         gl.bindVertexArray(null);
     }
 
     return {
-        prepare, draw, live, rustle, plane, things, walk, route, pointed, ground, paved, room, people, door, stores, store: shapes.store, get sky() { return light?.sky; },
-        tools: { compile, bundle, HEAD }, fill: (things) => { shelves = things; },
+        prepare, draw, live, rustle, plane, things, walk, route, pointed, ground, paved, room, people, door, stores, store: shapes.store, get sky() { return light?.sky; }, get heard() { return heard; }, keep: () => shine.keep(), LEVELS,
+        /* How much the computer has to do: low, medium or high */
+        set level(name) { level = LEVELS[name]; town.share = level.share; }, get level() { return Object.keys(LEVELS).find((name) => LEVELS[name] === level); },
+        tools: { compile, bundle, HEAD: head }, fill: (things) => { shelves = things; },
     };
 }

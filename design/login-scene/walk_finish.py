@@ -10,6 +10,7 @@ start.begin("walk_finish_" + "_".join(skies))
 import gzip
 import json
 import shutil
+import time
 import bpy
 import numpy as np
 import campus
@@ -18,7 +19,7 @@ from clinic import BACK, CEILING
 from dome import backdrop
 from inside import DOOR, END, HALF, HINGE
 from lib import rgb
-from people import CREAM
+from people import CREAM, LACES, WEARS
 from paint import FOLDER, buffer, read, resize, save
 
 
@@ -228,11 +229,18 @@ def round_eyes(name, pivots, p, n, material, extra, triangles, woven):
     return p, n, material, extra, triangles, woven, source
 
 
+BLOCK, SMALL = 30, .06  # the college is cut into blocks of so many metres. A face with less than so many square metres is only drawn near you.
+
+
 def solid(name, first, **more):
-    """One group of shapes in the big list. The page draws it with one call."""
-    global count, corners
+    """One group of shapes in the big list. The page draws it with one call, or the college with one for every block that it sees."""
     p, n, material, extra, triangles = (shapes[f"{name}.{k}"] for k in ("points", "normals", "material", "extra", "triangles"))
     woven, source = cloth(name)[2], first + np.arange(len(p))
+    if name.startswith("pile"):  # nothing here has bones, so their place says what it is made of, and which window it is. On glass, cloth says where.
+        made, notes, extra = np.array([m.get("surface", 0) for m in kinds])[material], shapes[name + ".notes"], extra.copy()
+        glass = np.isin(made, (7, 8))
+        extra[:, 0], extra[:, 1] = made, np.where(glass, np.round(notes[:, 4]), 0)
+        woven = np.where(glass[:, None], notes[:, [2, 1]], woven)
     if name.startswith("pile clinic"):
         triangles, corners_, shares, source = opened(first, p, triangles)
         p, n, woven = (np.concatenate([v, np.einsum("ij,ijk->ik", shares, v[corners_])]) for v in (p, n, woven))
@@ -241,6 +249,19 @@ def solid(name, first, **more):
         p, n, material, extra, triangles, woven, source = round_eyes(name, more["pivots"], p, n, material, extra, triangles, woven)
         source = source + first
     standing[name] = p, triangles
+    if not name.startswith("pile") or not len(p) or p[:, 1].mean() > -7:
+        return place(name, p, n, material, extra, triangles, woven, source, **more)
+    ring = p[triangles]
+    small = (extra[triangles[:, 0], 0] > 31) | (np.linalg.norm(np.cross(ring[:, 1] - ring[:, 0], ring[:, 2] - ring[:, 0]), axis=1) / 2 < SMALL)
+    where = np.floor(ring.mean(1)[:, :2] / BLOCK).astype(int)
+    for x, y, few in np.unique(np.column_stack([where, small]), axis=0):
+        on = triangles[(where == (x, y)).all(1) & (small == few)]
+        used, new = np.unique(on, return_inverse=True)
+        place(name, p[used], n[used], material[used], extra[used], new.reshape(-1, 3), woven[used], source[used], small=bool(few))
+
+
+def place(name, p, n, material, extra, triangles, woven, source, **more):
+    global count, corners
     order, triangles = sort_near(p, triangles, extra[:, 2])
     group = extra[order, 2][triangles[:, 0]]
     whole, box = boxed(p[order])
@@ -260,6 +281,22 @@ for i, name in enumerate(("points", "normals", "shine", "bones", "cloth")):
     pack.add(name, np.concatenate([p[i] for p in points]))
 pack.add("faces", np.concatenate(faces).astype(np.uint32).reshape(-1))
 
+def coarser(p, n, triangles, cell):
+    """The same wood with fewer triangles, for a tree far away. It uses the same points: in every cell, those that look the same way become one.
+    No branch loses its middle, because each one keeps its four sides."""
+    side = np.abs(n).argmax(1)
+    side = side * 2 + (n[np.arange(len(n)), side] > 0)
+    _, group = np.unique(np.column_stack([np.floor(p / cell).astype(int), side]), axis=0, return_inverse=True)
+    group = group.reshape(-1)
+    many = np.bincount(group)
+    middle = np.stack([np.bincount(group, p[:, i]) / many for i in range(3)], 1)
+    order = np.lexsort((((p - middle[group]) ** 2).sum(1), group))
+    chosen = order[np.r_[0, np.cumsum(many)[:-1]]]  # the real point that is nearest to the middle of its group
+    small = chosen[group[triangles]]
+    small = small[(small[:, 0] != small[:, 1]) & (small[:, 1] != small[:, 2]) & (small[:, 0] != small[:, 2])]
+    return small[np.unique(np.sort(small, axis=1), axis=0, return_index=True)[1]]
+
+
 plants = []
 for n, (label, plant) in enumerate(facts["plants"].items()):
     name = "plant " + label
@@ -272,12 +309,14 @@ for n, (label, plant) in enumerate(facts["plants"].items()):
         leaves.append((np.arange(leaf["count"])[:, None, None] * leaf["each"] + fan + at).reshape(-1, 3))
         at += leaf["count"] * leaf["each"]
     order, triangles = sort_near(shapes[name + ".points"], shapes[name + ".triangles"], shapes[name + ".extra"][:, 2])
+    far = [coarser(shapes[name + ".points"][order], shapes[name + ".normals"][order], triangles, cell) for cell in (.16, .42)]
+    print(name, "wood", len(triangles), [len(one) for one in far])
     whole, box = boxed(np.concatenate([*leaf_points, shapes[name + ".points"][order]]))
     pack.add(f"plant{n}.points", whole)
     pack.add(f"plant{n}.normals", octa(np.concatenate([*leaf_normals, shapes[name + ".normals"][order]])))
     pack.add(f"plant{n}.shine", np.concatenate([*leaf_shine, gloss[shapes[name + ".material"][order]]]))
-    pack.add(f"plant{n}.faces", np.concatenate([triangles + at, *leaves]).astype(np.uint32).reshape(-1))  # the wood first, so that a tree far away can leave out leaves
-    plants.append(dict(box=box, leaves=[[leaf["count"], leaf["each"]] for leaf in plant["leaves"]], wood=len(order), woodCorners=int(triangles.size), moves=np.array(plant["moves"]).transpose(0, 2, 1).reshape(-1, 16).round(4).tolist(), order=order, first=plant["first"]))
+    pack.add(f"plant{n}.faces", np.concatenate([triangles + at, *leaves, *(one + at for one in far)]).astype(np.uint32).reshape(-1))  # the wood first, so that a tree far away can leave out leaves. Its simple wood comes last.
+    plants.append(dict(box=box, leaves=[[leaf["count"], leaf["each"]] for leaf in plant["leaves"]], wood=len(order), woodCorners=int(triangles.size), far=[int(one.size) for one in far], moves=np.array(plant["moves"]).transpose(0, 2, 1).reshape(-1, 16).round(4).tolist(), order=order, first=plant["first"]))
 
 
 # Flat faces ------------------------------------------------------------------------------------------
@@ -332,16 +371,19 @@ for i, chart in enumerate(facts["charts"]):
         tris = quads[:, [0, 1, 2, 0, 2, 3]].reshape(-1, 3)
         a, b = p[:, 0] - corner[0], p[:, 1]
     (w, h), (x, y) = chart["size"], chart["at"]
+    # How far it is to every edge of the face. The last one is the edge at the top.
+    border = np.stack([a, chart["wide"] - a, b, chart["high"] - b], 1)
+    border = np.roll(border, 3 - int(np.argmax([-u[2], u[2], -v[2], v[2]])), 1) if "polygon" in chart else np.full((len(p), 4), 300.)
     a, b = a / chart["wide"] * w, b / chart["high"] * h
     uv = np.stack([x + b, y + a] if chart["turned"] else [x + a, y + b], 1)
     tint = np.clip(np.array(chart["tint"]), 0, 1) ** (1 / 2.2) * 255
     close = p[:, 0].min() > -1 and p[:, 0].max() < 13.2 and p[:, 1].min() > -1 and p[:, 1].max() < 4
-    flats[close].append((p, n, uv, np.repeat([[*tint, chart["kind"]]], len(p), 0), np.repeat(shine(chart["shine"])[None], len(p), 0), tris))
+    flats[close].append((p, n, uv, np.repeat([[*tint, chart["kind"]]], len(p), 0), np.repeat(shine(chart["shine"])[None], len(p), 0), tris, np.clip(np.round(border * 200), 0, 65535).astype(np.uint16)))
 flat_parts, columns, tris_all, at, corner_at = [], [], [], 0, 0
 for close, items in flats.items():
     p = np.concatenate([i[0] for i in items])
     whole, box = boxed(p)
-    columns.append((whole, octa(np.concatenate([i[1] for i in items])), np.round(np.concatenate([i[2] for i in items]) * 16).astype(np.uint16), np.round(np.concatenate([i[3] for i in items])).astype(np.uint8), np.concatenate([i[4] for i in items])))
+    columns.append((whole, octa(np.concatenate([i[1] for i in items])), np.round(np.concatenate([i[2] for i in items]) * 16).astype(np.uint16), np.round(np.concatenate([i[3] for i in items])).astype(np.uint8), np.concatenate([i[4] for i in items]), np.concatenate([i[6] for i in items])))
     tris = []
     for item in items:
         tris.append(item[5] + at)
@@ -350,7 +392,7 @@ for close, items in flats.items():
     tris_all.append(tris)
     flat_parts.append(dict(box=box, first=corner_at, count=int(tris.size)))
     corner_at += tris.size
-for i, name in enumerate(("points", "normals", "uv", "tint", "shine")):
+for i, name in enumerate(("points", "normals", "uv", "tint", "shine", "border")):
     pack.add("flat." + name, np.concatenate([c[i] for c in columns]))
 pack.add("flat.faces", np.concatenate(tris_all).astype(np.uint32).reshape(-1))
 start.say("flat faces", sum(c["seen"] for c in facts["charts"]), "of", len(facts["charts"]), "all points", count, "corners", corners)
@@ -385,7 +427,7 @@ for name, (p, triangles) in standing.items():
     if not name.startswith("pile door"):  # walk.js opens and shuts it
         block(p, triangles)
 for close, items in flats.items():
-    for p, n, _, tint, _, tris in items:
+    for p, n, _, tint, _, tris, _ in items:
         if tint[0, 3] not in (1, 2, 3, 4):
             block(p, tris)
 for label, plant in facts["plants"].items():
@@ -399,6 +441,9 @@ for who in ("nurse", "student", "waiting"):
     block(p, shapes[f"person {who}.triangles"])
 ys, xs = np.mgrid[0:NY, 0:NX]
 wx, wy = X0 + (xs + .5) * CELL, Y0 + (ys + .5) * CELL
+for x, y, turn, _, kind in facts["campus"].get("parked", ()):  # the page draws the parked cars
+    along, across = (wx - x) * np.cos(np.radians(turn)) + (wy - y) * np.sin(np.radians(turn)), (wy - y) * np.cos(np.radians(turn)) - (wx - x) * np.sin(np.radians(turn))
+    blocked |= (np.abs(along) < 2.3) & (np.abs(across) < .9)
 shore = 10.1 + .55 * np.sin(wx * .31 + .6) + .28 * np.sin(wx * .83) + .10 * np.sin(wx * 2.1)
 blocked |= (wy > shore + .45) | (wx > 12.4) & (wx < 12.6) & (wy > 0) & (wy < 3.1) | (wx < -90) & (wy > -7.2)
 blocked[[0, -1]] = blocked[:, [0, -1]] = True
@@ -464,6 +509,24 @@ def quiet(part, on, reach=3):
     return np.where(on[..., None], mean + keep * (part - mean), part)
 
 
+def even(part, on):
+    """Takes weak stains out of a wall: every pixel gets the mean light of those around it that are about as bright, first of the near ones and
+    then of others further away. The edge of a shadow is much stronger than a stain, so it stays."""
+    edge = 8
+    part, on = np.pad(part, [(edge, edge), (edge, edge), (0, 0)]), np.pad(on, edge)
+    for step in (1, 2, 4):
+        bright = np.log(np.maximum(around(part.sum(2) * on, 1) / np.maximum(around(on.astype(float), 1), 1), 1e-4))
+        total, n = np.zeros_like(part), np.zeros(on.shape)
+        for dy in range(-2, 3):
+            for dx in range(-2, 3):
+                like = lambda values: np.roll(values, (dy * step, dx * step), (0, 1))
+                share = like(on) * np.exp(-((bright - like(bright)) / .4) ** 2)
+                total += like(part) * share[..., None]
+                n += share
+        part = np.where(on[..., None], total / np.maximum(n, 1e-6)[..., None], part)
+    return part[edge:-edge, edge:-edge]
+
+
 def clean(picture):
     """Takes the grain out of the light map, strip by strip: for all of it at once Blender needs so much memory that it may leave the grain in."""
     more = 32
@@ -515,7 +578,13 @@ def clean_strip(picture):
     for obj in objects:
         bpy.data.objects.remove(obj)
     bpy.data.images.remove(image)
-    return read(scene.render.filepath)[::-1, :, :3].copy()  # Blender starts at the bottom
+    for last in (False, False, False, True):  # another program, like a virus scanner, may still hold the new file
+        try:
+            return read(scene.render.filepath)[::-1, :, :3].copy()  # Blender starts at the bottom
+        except AssertionError:
+            if last:
+                raise
+            time.sleep(2)
 
 
 def calm(name, colour):
@@ -541,7 +610,7 @@ def calm(name, colour):
         if kinds[one]["name"] == "Eye":
             on = (material == one) & ~dark
             colour[material == one] = colour[on][colour[on].sum(1) >= np.median(colour[on].sum(1))].mean(0)
-    patterned = np.array([m["name"].split(".")[0] == "Lace" for m in kinds])[material]
+    patterned = np.array([m["name"].startswith("Lace") for m in kinds])[material]
     for share in (.6, .6, .5, .5, .35):
         total, n = np.zeros_like(colour), np.zeros(len(colour))
         np.add.at(total, pairs[:, 0], colour[pairs[:, 1]])
@@ -556,6 +625,12 @@ def calm(name, colour):
                 continue
             wall = np.median(colour[white] / np.array([m["colour"] for m in kinds])[material[white]], 0)
             colour[(material == one) & (colour.sum(1) < .8)] = wall * kinds[one]["colour"]
+    who = name.removeprefix("person ")
+    if who in WEARS:  # the ID lace: its colour, in the light that falls on the shirt behind it
+        shirt, spots = np.array([m["name"].split(".")[0] == "Uniform" for m in kinds])[material], shapes[name + ".points"]
+        for i in np.flatnonzero(patterned):
+            near = np.argpartition(((spots[shirt] - spots[i]) ** 2).sum(1), 8)[:8]
+            colour[i] = colour[shirt][near].mean(0) * rgb(LACES[WEARS[who]])[:3]
     return colour * plain
 
 
@@ -591,7 +666,7 @@ for sky in skies:
         if not chart["seen"]:
             continue
         part, on = cut(picture, chart).copy(), chart["on"].copy()
-        if chart["corner"][1] < -14 and not chart["kind"]:  # behind the windows of the college there is no light, and it would show around them as a dark edge
+        if chart["corner"][1] < -14 and chart["kind"] not in (1, 2, 3, 4):  # behind the windows of the college there is no light, and it would show around them as a dark edge
             hidden = covered(cut(by_day, chart).sum(2), on)
             if (on & ~hidden).any():
                 on &= ~hidden
@@ -603,6 +678,7 @@ for sky in skies:
                     on, hidden = on | new, hidden & ~new
                     if not hidden.any():
                         break
+                part = even(part, on)
         while not on.all():  # pixels beside the face get the light of the next one on it
             total, n = np.zeros_like(part), np.zeros(on.shape)
             for dy, dx in ((0, 1), (0, -1), (1, 0), (-1, 0)):

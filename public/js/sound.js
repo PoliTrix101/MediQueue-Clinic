@@ -80,7 +80,14 @@ function build() {
     stream(brown, 'lowpass', 240, 0.7, 0.16, cooler);
     stream(white, 'bandpass', 1500, 0.5, 0.006, cooler);
     node('Oscillator', { type: 'sine', frequency: 118 }, node('Gain', { gain: 0.012 }, cooler)).start();
-    return { master, effects, muffle, seaSide, sea, wind, cooler, sky, waves, breeze, leaves, leavesSide, white, brown };
+    const roadSide = node('StereoPanner', {}, muffle);
+    const road = stream(brown, 'lowpass', 180, 0.6, 0, roadSide); // the car that is next to you: its engine, and its tires
+    const tires = stream(white, 'bandpass', 950, 0.5, 0, roadSide);
+    const crickets = node('Gain', { gain: 0 }, muffle);
+    const trill = node('Gain', { gain: 0.5 }, crickets);
+    node('Oscillator', { type: 'sine', frequency: 4350 }, trill).start();
+    node('Oscillator', { type: 'square', frequency: 21 }, node('Gain', { gain: 0.5 }, trill.gain)).start();
+    return { roadSide, road, tires, crickets, master, effects, muffle, seaSide, sea, wind, cooler, sky, waves, breeze, leaves, leavesSide, white, brown };
 }
 
 export function start() {
@@ -187,6 +194,38 @@ function plane(now) {
     }
     parts.plane = { pan: side.pan, begun: now };
     roar.onended = () => { side.disconnect(); parts.plane = null; };
+}
+
+
+/* What lives outside: the next car (town.js says which one), birds by day, and crickets in the evening */
+export function life(heard, turn, eye, sky) {
+    if (!ready() || !heard) return;
+    const now = audio.currentTime;
+    if (now - (next.life ?? -1) < 0.06) return;
+    next.life = now;
+    const { far, x, y, speed } = heard.car;
+    const near = 1 / (1 + (far / 6) ** 2);
+    const out = eye[1] < -0.05 ? 1 : 0.35; // the walls of the clinic take some of it
+    glide(parts.road.volume, (0.30 + 0.09 * speed) * near * out, 0.1);
+    glide(parts.road.colour, 110 + 34 * speed, 0.15);
+    glide(parts.tires.volume, 0.010 * speed * near * out, 0.1);
+    glide(parts.roadSide.pan, Math.sin(Math.atan2(x, y) - turn) * 0.8, 0.08);
+    glide(parts.crickets.gain, sky === 'day' ? 0 : (sky === 'night' ? 0.011 : 0.006) * out * (0.6 + 0.4 * Math.sin(now * 0.7)), 0.3);
+    if (sky === 'day' && now > (next.bird ?? 0)) { // a bird answers another one
+        const side = node('StereoPanner', { pan: between(-0.8, 0.8) }, parts.muffle);
+        const [tone, many] = [between(2300, 3700), Math.floor(between(2, 6))];
+        for (let i = 0; i < many; i++) thump(now + i * between(0.11, 0.16), 0.07, tone * between(1, 1.25), tone * between(0.78, 0.95), 0.014 * out, side);
+        setTimeout(() => side.disconnect(), 2500);
+        next.bird = now + between(1.6, 6);
+    }
+}
+
+/* A driver who waits for you to go off the road. far: in metres. */
+export function honk(far, pan = 0) {
+    if (!ready()) return;
+    const side = node('StereoPanner', { pan: inside(-0.8, pan, 0.8) }, parts.effects);
+    for (const [when, long] of [[0, 0.13], [0.22, 0.24]]) for (const tone of [415, 523]) thump(audio.currentTime + when, long, tone, tone * 0.995, 0.05 / (1 + (far / 9) ** 2), side, 'sawtooth');
+    setTimeout(() => side.disconnect(), 1500);
 }
 
 

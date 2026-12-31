@@ -222,6 +222,22 @@ def colour(material):
     return tuple(np.mean([tuple(s.default_value)[:3] for s in found], 0)) if found else (.5, .5, .5)
 
 
+# What a thing is made of. The page draws that close up (SKIN in public/js/shine.js, and the bark of a palm in walk.js). 32 more: the slanted edge of it, where the paint wears off.
+SURFACE = {name: kind for kind, names in {
+    1: ("Campus concrete", "Campus old concrete", "Campus grey", "Stand wall", "Street slab", "Street kerb", "Street pole", "Low wall", "Gate joint"),
+    2: ("Campus white", "Campus cream", "School white", "School wall", "Educ sand", "Hospitality wall", "Clay", "Clay light", "Admin brown", "Admin roof below", "Educ roof below", "Street teal", "Street cream"),
+    3: ("Gym brick", "Street brick"),
+    4: ("Campus steel", "School metal", "Stand steel", "Gate metal", "Gate copper", "Gate copper dark", "Gym louver", "Street steel", "Street tank2", "Street green", "Street rust", "Campus frame", "School frame", "Fence post", "Post dark"),
+    5: ("Admin roof", "Educ roof", "Second roof", "Roof white"),
+    6: ("Gate wood", "Street wood", "Bench wood", "Campus door", "School door"),
+    7: ("School window",), 8: ("School lit",), 9: ("Rock",), 10: ("Trunk",)}.items() for name in names}
+
+
+def surface(material):
+    name = material.name.removesuffix(" edge")
+    return SURFACE.get(name, 0) + (32 if name != material.name and name in SURFACE else 0)
+
+
 materials, facts_of = [], []  # every material that is used, and what the page needs to know about it
 PATTERN = {"Floor": 1, "Path": 2, "Lawn": 3, "Ground": 4}  # the page draws a pattern on these
 
@@ -229,7 +245,7 @@ PATTERN = {"Floor": 1, "Path": 2, "Lawn": 3, "Ground": 4}  # the page draws a pa
 def number(material):
     if material not in materials:
         materials.append(material)
-        facts_of.append(dict(name=material.name, gloss=gloss(material), colour=[float(c) for c in colour(material)]))
+        facts_of.append(dict(name=material.name, gloss=gloss(material), colour=[float(c) for c in colour(material)], surface=surface(material)))
     return materials.index(material)
 
 
@@ -308,7 +324,7 @@ def simple_faces(shape, name, near, pile_for, region=""):
             wide, high = np.ptp(a), np.ptp(b)
             if min(wide, high) >= narrow:
                 corner = ring[0] + u * a.min() + v * b.min()
-                charts.add(corner, u, v, wide, high, max(each, wide / 1000, high / 1000), np.stack([a - a.min(), b - b.min()], 1), near, (1, 1, 1) if material.name in PATTERN else colour(material), PATTERN.get(material.name, 0), gloss(material))
+                charts.add(corner, u, v, wide, high, max(each, wide / 1000, high / 1000), np.stack([a - a.min(), b - b.min()], 1), near, (1, 1, 1) if material.name in PATTERN else colour(material), PATTERN.get(material.name) or (10 + surface(material) if surface(material) else 0), gloss(material))
                 continue
         if size == 4 and not (flat and shines(material)):
             e = edges[first:first + 4]
@@ -325,11 +341,12 @@ def simple_faces(shape, name, near, pile_for, region=""):
     keep = loose[shape.owners]
     if keep.any():
         corners, owners = shape.triangles[keep], shape.owners[keep]
-        for kind in np.unique(shape.kinds[owners]):
-            part = corners[shape.kinds[owners] == kind].reshape(-1)
+        place = np.floor(centres[owners, 1] / 40).astype(int) if region == "campus street" else np.zeros(len(owners), int)  # things along the streets are sorted by where they are
+        for kind, where in np.unique(np.stack([shape.kinds[owners], place], 1), axis=0):
+            part = corners[(shape.kinds[owners] == kind) & (place == where)].reshape(-1)
             points = shape.corners[part]
             material = shape.materials[min(kind, len(shape.materials) - 1)]
-            pile_for(p.mean(0)).add(p[points], n[part], number(material), {k: value[points] for k, value in shape.notes.items()})
+            pile_for(p.mean(0) if region != "campus street" else p[points].mean(0)).add(p[points], n[part], number(material), {k: value[points] for k, value in shape.notes.items()})
 
 
 # Building and sorting -----------------------------------------------------------------------
@@ -355,14 +372,14 @@ piles = {}  # the standing shapes, by region and by whether the soft light in fr
 def pile_for(is_near, own=None):
     def choose(centre):
         x, y, _ = centre
-        region = own or "clinic" if own or -.4 < x < 12.6 and -.5 < y < 3.3 else "garden" if x < 0 and y > -.3 else f"front {int(x // 14)}"
+        region = f"street {int(centre[1] // 40)}" if own == "campus street" else own or "clinic" if own and own != "campus street" or -.4 < x < 12.6 and -.5 < y < 3.3 else "garden" if x < 0 and y > -.3 else f"front {int(x // 14)}"
         return piles.setdefault((region, is_near), Pile())
     return choose
 
 
 for obj in list(scene.objects):
     name = base(obj)
-    if obj.type not in ("MESH", "CURVE", "FONT") or obj.hide_render or name in SKIP or obj.name in of_people or obj.name in copies or obj.name in patterns or (STORE and obj.name not in new):
+    if obj.type not in ("MESH", "CURVE", "FONT") or obj.hide_render or name in SKIP or name.startswith("Parked") or obj.name in of_people or obj.name in copies or obj.name in patterns or (STORE and obj.name not in new):
         continue
     shape = Shape(obj, dg)
     if len(shape.starts):

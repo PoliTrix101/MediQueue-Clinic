@@ -499,6 +499,7 @@ def lawn():
 def campus(lights, night):
     """The path along the clinic with its plants, and the college behind it (campus.py)."""
     import campus as college
+    import street
     path = bpy.data.materials["Path"]
     for x0, x1 in ((-90, -14), (18, 90)):  # the path goes on to both sides
         box("Path", (x0, -7, -.30), (x1, -.02, -.105), path, 0)
@@ -513,18 +514,11 @@ def campus(lights, night):
     for x in (-4.0, -7.1, -10.2, 13.6, 16.7, 19.8):  # at the foot of the fence, next to the gate
         again(row, (x, -14.75, LAWN), 0 if x > 0 else 180, .85)
     for y in (-24.5, -28.0, -44.0, -47.5):  # in front of Admin
-        again(row, (15.2, y, LAWN), 90, .8)
+        again(row, (15.6, y, LAWN), 90, .8)
     for obj in row:
         obj.location.x += 400  # the first one was only the pattern
 
-    round_, wide = made(tree, 3, "#57b562", "#1d6b3c"), made(tree, 9, "#7cbf55", "#2c7a3a", .17)
-    for i, (x, y, size) in enumerate((
-            (-13.5, -11.5, 1.1), (-24, -11.0, 1.2), (-37, -11.6, 1.3), (-50, -11.0, 1.3), (22.5, -11.4, 1.15), (31, -12, 1.4), (38.5, -10.5, 1.3), (-65, -11.3, 1.2), (-4.6, -22, 1.25), (-66, -22.5, 1.35),
-            (13.4, -57, 1.1), (13.6, -70, .95), (-6, -61, 1.05), (-64, -63, 1.2), (-2.5, -84, .85), (-2.4, -104, .8), (-2.5, -124, .9), (-2.4, -143, .8), (13.4, -124, 1.15), (13.8, -139, 1.25), (-84, -56, 1.1), (-81.5, -116, 1.2),
-            (-12, -159.4, .95), (-28.5, -160, 1.1), (-63, -160, 1.4))):
-        again((round_, wide)[i % 2], (x, y, LAWN), i * 77, size)
-    for obj in round_ + wide:
-        obj.location.x += 400
+    street.trees()
 
     trunk = made(clinic.palm, 0, (0, 0, 0), (.35, -.10, 3.3))
     for i, (x, y, size) in enumerate(((-7.2, 1.5, 1.15), (-13.5, 2.3, 1.3), (-21, 1.4, 1.35), (-30, 2.2, 1.5), (-41, 1.6, 1.6), (-54, 2.4, 1.7), (-93, -23, 1.5), (-97, -36, 1.6), (-92, -46, 1.4), (16.5, 2.4, 1.3), (-6.4, 7.4, 1.35), (1.4, 8.3, 1.25), (6.2, 8.6, 1.4))):

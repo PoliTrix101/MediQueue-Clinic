@@ -557,7 +557,7 @@ function step(time) {
         slowness = Math.max(0, slowness + (time - last > 200 ? 0 : ms - 27));
         if (slowness > 500 && fine > 0.5) [fine, slowness] = [fine * 0.84, 0];
     }
-    const density = Math.min(devicePixelRatio, 2) * (live ? fine : 1);
+    const density = live ? Math.min(devicePixelRatio, clinic?.LEVELS[quality].fine ?? 2) * fine : Math.min(devicePixelRatio, 2);
     const [wide, high] = [canvas.clientWidth, canvas.clientHeight].map((pixels) => Math.round(pixels * density));
     if (!wide || !high) return;
     if (canvas.width !== wide || canvas.height !== high) {
@@ -579,7 +579,10 @@ function step(time) {
     if (live) {
         carry(live, ms);
         useThings(live, ms);
-        clinic.live(ms, time, live.eye, calm);
+        clinic.live(ms, time, live.eye, calm, ({ x, y }) => sound?.honk(Math.hypot(x - live.eye[0], y - live.eye[1]), Math.sin(Math.atan2(x - live.eye[0], y - live.eye[1]) - now.turn)));
+        sound?.life(clinic.heard, now.turn, live.eye, sky);
+        goesOn(live, ms);
+        live.ms = ms;
         hearDoctor(live);
         clinic.draw(live, time, you.who, { ...MONITOR, page: pageSize(), lit }, pictures);
     } else {
@@ -755,21 +758,25 @@ let met = new Set(); // who already said something
 let clinic;
 let coming; // the same while it loads
 let script = dialog.dataset.walk;
-let { things, sign } = dialog.dataset;
+let { things, sign, shine, town } = dialog.dataset;
 let onSign; // from sign.js: whether a press is on the carnival sign before the school
 const canWalk = Boolean(gl && window.DecompressionStream && window.OffscreenCanvas);
 if (!canWalk) bar.querySelector('[data-place="walk"]').remove();
 
 /* Loads the live clinic with the light of one sky. Returns what puts that light in place. */
 async function prepareClinic(next) {
-    coming ??= Promise.all([import(script), import(things), import(sign)]).then(([{ load }, tools, board]) => {
+    coming ??= Promise.all([import(script), import(things), import(sign), import(shine), import(town)]).then(async ([{ load }, tools, board, look, life]) => {
         ({ onSign } = board);
-        return load(gl, get, isSmall(), WALL, FRAMED, WIND, PAPER, { ...tools, ...board });
+        const made = await load(gl, get, isSmall(), WALL, FRAMED, WIND, PAPER, { ...tools, ...board, ...look, ...life });
+        made.level = quality;
+        return made;
     }).catch((error) => {
         coming = null;
         script = `${dialog.dataset.walk}&again=${Date.now()}`; // a browser never asks twice for a script that did not load
         things = `${dialog.dataset.things}&again=${Date.now()}`;
         sign = `${dialog.dataset.sign}&again=${Date.now()}`;
+        shine = `${dialog.dataset.shine}&again=${Date.now()}`;
+        town = `${dialog.dataset.town}&again=${Date.now()}`;
         throw error;
     });
     const made = await coming;
@@ -1472,10 +1479,11 @@ function nextSky() {
         const [view] = views;
         if (view.live) {
             const put = await prepareClinic(next);
-            canvas.style.opacity = 0;
-            await pause(240);
             if (!inside()) return;
+            if (calm) canvas.style.opacity = 0;
+            else await clinic.keep(); // the old picture fades away over the new one
             put();
+            hours = 0;
             showSky(next);
             tellPage(next);
             canvas.style.opacity = 1;
@@ -1489,6 +1497,34 @@ function nextSky() {
         if (clinic) getReady();
     });
 }
+
+/* While you walk around, the time goes on by itself: after the day comes the evening, then the night, and then the day again. */
+const HOURS = { day: 240000, dusk: 150000, night: 210000 };
+let hours = 0;
+function goesOn(live, ms) {
+    if (calm || views.length > 1 || flight || writing || busy) return;
+    hours += ms;
+    if (hours > HOURS[sky]) { hours = 0; nextSky(); }
+}
+
+/* How much the computer has to draw. It stays like that for the next time. */
+const QUALITIES = { low: 'Low', medium: 'Medium', high: 'High' };
+const qualityButton = dialog.querySelector('.pov-quality');
+let quality = 'medium';
+try { quality = Object.keys(QUALITIES).includes(localStorage.getItem('clinic-quality')) ? localStorage.getItem('clinic-quality') : isSmall() ? 'low' : 'medium'; } catch { /* then it is only not remembered */ }
+function showQuality() {
+    qualityButton.querySelector('b').textContent = QUALITIES[quality];
+    qualityButton.setAttribute('aria-label', `Picture quality: ${QUALITIES[quality]}. Press to change it.`);
+}
+showQuality();
+qualityButton.addEventListener('click', () => {
+    const names = Object.keys(QUALITIES);
+    quality = names[(names.indexOf(quality) + 1) % names.length];
+    try { localStorage.setItem('clinic-quality', quality); } catch { /* it is only not remembered */ }
+    [fine, slowness] = [1, 0];
+    if (clinic) clinic.level = quality;
+    showQuality();
+});
 
 function showSky(next) {
     sky = next;

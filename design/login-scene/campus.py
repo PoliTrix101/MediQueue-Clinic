@@ -10,6 +10,7 @@ import bpy
 import numpy as np
 
 import inside
+import street
 from lib import emission, lamp, mat, mesh, new_material, text
 
 IMPACT = "C:/Windows/Fonts/impact.ttf"
@@ -34,8 +35,8 @@ ROADS = [  # from, to, and half as wide as it is
 ]
 PAVED = [-60.0, -149.6, -15.0, -86.0]  # around the track: left, front, right and back
 FIELD = [-71.0, -45.0, -1.5, -20.0]
-LAMPS = [(-10.0, -6.55), (-1.6, -6.55), (12.6, -6.55), (-20, -6.55), (-31, -6.55), (24, -6.55), (.9, -27), (10.1, -58), (.9, -76), (10.1, -88), (.9, -108),
-         (10.1, -128), (-16, -46.4), (-54, -46.4), (-30, -157.4), (-71.2, -100), (-76.2, -35)]
+LAMPS = [(-10.0, -6.55), (-1.6, -6.55), (12.6, -6.55), (-20, -6.55), (-31, -6.55), (24, -6.55), (.22, -27), (10.78, -56.5), (.22, -76), (10.78, -90), (.22, -108),
+         (10.78, -128), (-16, -46.4), (-54, -46.4), (-30, -157.4), (-71.2, -100), (-76.2, -35), (.22, -140), (10.78, -30), (-46, -56.0)]
 CRESTS = [(5.15, 6.40, .16, 1.20)]  # on the gate: a, z, out, and half as wide as it is. The page draws the logo there.
 
 
@@ -45,15 +46,18 @@ class Build:
     def __init__(self, region, at, turn=0):
         self.region, self.at, self.turn = region, at, math.radians(turn)
         self.c, self.s = math.cos(self.turn), math.sin(self.turn)
-        self.parts = {}
+        self.parts, self.notes = {}, {}
 
     def spot(self, a, out, z=0):
         return (self.at[0] - a * self.c - out * self.s, self.at[1] - a * self.s + out * self.c, LAWN + z)
 
+    def toward(self, way):
+        return -way[0] * self.c - way[1] * self.s, -way[0] * self.s + way[1] * self.c, way[2]
+
     def face(self, points, way, material):
         """points: (a, out, z). way: to which side it looks."""
         p = np.array([self.spot(*point) for point in points])
-        n = np.array((-way[0] * self.c - way[1] * self.s, -way[0] * self.s + way[1] * self.c, way[2]))
+        n = np.array(self.toward(way))
         if np.dot(np.cross(p[1] - p[0], p[2] - p[0]), n) < 0:
             p = p[::-1]
         points_, faces = self.parts.setdefault(material, ([], []))
@@ -61,7 +65,9 @@ class Build:
         points_.extend(p.tolist())
 
     def box(self, a0, a1, o0, o1, z0, z1, material, sides="fklrt"):
-        """sides: front, back (k), left, right, top and bottom."""
+        """sides: front, back (k), left, right, top and bottom. Where two of them meet, a solid thing has a small slanted edge."""
+        if min(a1 - a0, o1 - o0, z1 - z0) >= .115 and not material.name.startswith(("School window", "School lit", "Corridor lamp", "Gate lamp", "Car ")):
+            return self.round_box(a0, a1, o0, o1, z0, z1, material, sides)
         if "f" in sides:
             self.face([(a0, o1, z0), (a1, o1, z0), (a1, o1, z1), (a0, o1, z1)], (0, 1, 0), material)
         if "k" in sides:
@@ -74,6 +80,36 @@ class Build:
             self.face([(a0, o0, z1), (a1, o0, z1), (a1, o1, z1), (a0, o1, z1)], (0, 0, 1), material)
         if "b" in sides:
             self.face([(a0, o0, z0), (a1, o0, z0), (a1, o1, z0), (a0, o1, z0)], (0, 0, -1), material)
+
+    def round_box(self, a0, a1, o0, o1, z0, z1, material, sides):
+        """The same box with its edges cut. The cuts are a material of their own, because paint wears off there (walk.js)."""
+        c = min(.022, .16 * min(a1 - a0, o1 - o0, z1 - z0))
+        has = lambda one: c if one in sides else 0
+        l, r, k, f, b, t = (has(one) for one in "lrkfbt")
+        worn = bpy.data.materials.get(material.name + " edge")
+        if worn is None:
+            worn = material.copy()
+            worn.name = material.name + " edge"
+        for one, out, way in (("f", o1, 1), ("k", o0, -1)):
+            if one in sides:
+                self.face([(a0 + l, out, z0 + b), (a1 - r, out, z0 + b), (a1 - r, out, z1 - t), (a0 + l, out, z1 - t)], (0, way, 0), material)
+        for one, a, way in (("l", a0, -1), ("r", a1, 1)):
+            if one in sides:
+                self.face([(a, o0 + k, z0 + b), (a, o1 - f, z0 + b), (a, o1 - f, z1 - t), (a, o0 + k, z1 - t)], (way, 0, 0), material)
+        for one, z, way in (("t", z1, 1), ("b", z0, -1)):
+            if one in sides:
+                self.face([(a0 + l, o0 + k, z), (a1 - r, o0 + k, z), (a1 - r, o1 - f, z), (a0 + l, o1 - f, z)], (0, 0, way), material)
+        for one, a, s in (("l", a0, 1), ("r", a1, -1)):  # upright edges
+            for two, out, m in (("f", o1, -1), ("k", o0, 1)):
+                if one in sides and two in sides:
+                    self.face([(a + s * c, out, z0 + b), (a, out + m * c, z0 + b), (a, out + m * c, z1 - t), (a + s * c, out, z1 - t)], (-s, -m, 0), worn)
+        for one, z, s in (("t", z1, -1), ("b", z0, 1)):
+            for two, out, m in (("f", o1, -1), ("k", o0, 1)):
+                if one in sides and two in sides:
+                    self.face([(a0 + l, out, z + s * c), (a1 - r, out, z + s * c), (a1 - r, out + m * c, z), (a0 + l, out + m * c, z)], (0, -m, -s), worn)
+            for two, a, m in (("l", a0, 1), ("r", a1, -1)):
+                if one in sides and two in sides:
+                    self.face([(a, o0 + k, z + s * c), (a, o1 - f, z + s * c), (a + m * c, o1 - f, z), (a + m * c, o0 + k, z)], (-m, 0, -s), worn)
 
     def bar(self, p, q, wide, o0, o1, material, back=True):
         """A straight bar from p to q, which are (a, z), as deep as from o0 to o1."""
@@ -121,11 +157,17 @@ class Build:
                 self.face([(p[0], o, p[1] - thick), (q[0], o, q[1] - thick), (q[0], o, q[1]), (p[0], o, p[1])], (0, side, 0), material)
         return ring
 
-    def window(self, a0, a1, z0, z1, out, parts=2, share=.5, bar=None, pane=None, sill=None):
-        """A dark pane with its frame. In the evening some are lit."""
+    def window(self, a0, a1, z0, z1, out, parts=2, share=.5, bar=None, pane=None, sill=None, deep=.13):
+        """A pane with its frame, set back behind a ledge around it. In the evening some are lit. deep: how far the ledge stands out."""
         on = pane or (LIT if PICK.random() < share else PANE)
         bar = bar or FRAME
-        self.box(a0, a1, out, out + .03, z0, z1, on, "f")
+        self.pane([(a0, out + .03, z0), (a1, out + .03, z0), (a1, out + .03, z1), (a0, out + .03, z1)], (0, 1, 0), on)
+        if deep and z1 - z0 > .9 and not sill:
+            rim = WHITE
+            self.box(a0 - .17, a1 + .17, out - .02, out + deep, z1 + .03, z1 + .15, rim, "flrtb")
+            self.box(a0 - .22, a1 + .22, out - .02, out + deep + .07, z0 - .15, z0 - .03, rim, "flrtb")
+            for a in (a0 - .17, a1 + .035):
+                self.box(a, a + .135, out - .02, out + deep - .01, z0 - .03, z1 + .03, rim, "flr")
         for a in np.linspace(a0, a1, parts + 1):
             self.box(a - .035, a + .035, out, out + .06, z0, z1, bar, "flr")
         for z in (z0, z0 + (z1 - z0) * .68, z1):
@@ -148,9 +190,41 @@ class Build:
         """A long soft lamp. to: where it shines, from there."""
         lamp(name, "AREA", self.spot(a, out, z), colour, power, self.spot(a + to[0], out + to[1], z + to[2]), wide, shape="RECTANGLE", size_y=deep)
 
-    def finish(self):
+    def pane(self, points, way, material):
+        """Glass. Every corner knows where it is on the pane, and which window it is, so that the page can put a room behind it."""
+        first = len(self.parts.get(material, ((), ()))[0])
+        self.face(points, way, material)
+        places = [np.array(self.spot(*point)) for point in points]
+        for i, one in enumerate(self.parts[material][0][first:]):
+            k = min(range(4), key=lambda k: np.linalg.norm(places[k] - one))  # face() may have turned them around
+            self.notes.setdefault(material, {})[first + i] = ((0, 1, 1, 0)[k], (0, 0, 1, 1)[k], Build.windows % 250 + 1)
+        Build.windows += 1
+
+    windows = 0
+
+    def finish(self, name="Campus "):
         for material, (points, faces) in self.parts.items():
-            mesh("Campus " + material.name, points, faces, material, smooth=False)["region"] = self.region
+            obj = mesh(name + material.name, points, faces, material, smooth=False)
+            obj["region"] = self.region
+            if material in self.notes:
+                values = np.zeros((len(points), 3), np.float32)
+                for i, note in self.notes[material].items():
+                    values[i] = note
+                for k, title in enumerate(("along", "trim", "across")):
+                    obj.data.attributes.new(title, "FLOAT", "POINT").data.foreach_set("value", values[:, k])
+
+
+class Plan(Build):
+    """The same on the map itself: a is x, and out is y."""
+
+    def __init__(self, region):
+        super().__init__(region, (0, 0))
+
+    def spot(self, a, out, z=0):
+        return a, out, LAWN + z
+
+    def toward(self, way):
+        return way
 
 
 # Colours. begin() makes them, because the windows are lit only in the evening ---------------------------------
@@ -337,7 +411,7 @@ def admin():
         for i in range(4):
             for k in range(8):
                 w, h = (g1 - g0) / 4, 9.7 / 8
-                b.box(g0 + i * w, g0 + (i + 1) * w, .8, .88, .9 + k * h, .9 + (k + 1) * h, LIT if PICK.random() < .12 else PANE, "f")
+                b.pane([(g0 + i * w, .88, .9 + k * h), (g0 + (i + 1) * w, .88, .9 + k * h), (g0 + (i + 1) * w, .88, .9 + (k + 1) * h), (g0 + i * w, .88, .9 + (k + 1) * h)], (0, 1, 0), LIT if PICK.random() < .12 else PANE)
         for i in range(5):
             b.box(g0 + i * (g1 - g0) / 4 - .03, g0 + i * (g1 - g0) / 4 + .03, .88, .95, .9, 10.6, METAL, "flr")
         for k in range(9):
@@ -353,7 +427,7 @@ def admin():
         for i in range(2):
             c0, c1 = sorted((side * (3.6 + i * 3.7), side * (7.3 + i * 3.7)))
             b.box(c0, c1, -.35, -.05, 0, .85, WHITE, "ft")
-            b.window(c0 + .3, c1 - .3, .9, 2.75, -.3, 4, .7)
+            b.window(c0 + .3, c1 - .3, .9, 2.75, -.3, 4, .7, deep=0)
             b.box(c0, c1, -.35, -.05, 2.8, floor + .55, WHITE, "ftb")
             if i:  # white panels with narrow windows
                 b.box(c0, c1, -.35, -.1, floor + .55, floor * 2 - .1, WHITE, "f")
@@ -775,15 +849,17 @@ def car(at, turn, colour, van):
             for r, look, more in ((.33, rubber, 0), (.19, trim, .01)):
                 ring = [(a + r * math.cos(i * math.pi / 6), out + side * more, .33 + r * math.sin(i * math.pi / 6)) for i in range(12)]
                 b.face(ring, (0, side, 0), look)
-    b.finish()
+    b.finish("Parked ")  # walk.py leaves them out, because the page draws better ones there. Their shadows stay.
 
 
 def cars():
     """Parked like on the photo: some in a row, and some where there was room."""
+    street.PARKED.clear()
     white, silver, black, red = "#f2f3f4", "#aab0b6", "#24272c", "#9e2430"
     for x, y, turn, colour, van in ((-13.5, -28.5, 84, white, 1), (-17.8, -28.9, 90, white, 0), (-22.1, -28.5, 95, black, 0), (-26.7, -29.1, 88, silver, 0), (-31.3, -28.7, 92, white, 1),
                                     (-19.6, -36.7, 12, red, 0), (-37.8, -36.0, 170, white, 1), (-52.7, -30.5, 60, white, 0), (-59.4, -35.0, 75, silver, 1), (-66.8, -32.5, 100, white, 1)):
         car((x, y), turn, colour, van)
+        street.PARKED.append([x, y, turn + 180, colour, ("van", "suv")[len(street.PARKED) % 2] if van else ("sedan", "hatch")[len(street.PARKED) % 2]])
 
 
 # All together --------------------------------------------------------------------------
@@ -837,6 +913,7 @@ def build(lights, night):
     oval()
     gym()
     cars()
+    street.build()
     crests()
     tag(inside.made(inside.school, lights, night, TOP), "campus school")
 
@@ -844,4 +921,4 @@ def build(lights, night):
 def layout():
     """What the page needs to know."""
     crests = [[GATE[0] - a, GATE[1] + out, LAWN + z, r] for a, z, out, r in CRESTS]
-    return dict(roads=ROADS, paved=PAVED, field=FIELD, oval=[*OVAL["at"], OVAL["long"], OVAL["outer"], OVAL["lanes"], OVAL["lane"]], crests=crests)
+    return dict(roads=ROADS, paved=PAVED, field=FIELD, oval=[*OVAL["at"], OVAL["long"], OVAL["outer"], OVAL["lanes"], OVAL["lane"]], crests=crests, **street.layout())

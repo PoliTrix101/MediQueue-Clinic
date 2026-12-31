@@ -80,11 +80,11 @@ class LoginPageTest extends TestCase
     {
         $page = $this->get(route('login'))->assertOk()
             ->assertSee('data-medicines="' . route('clinic.medicines') . '"', false)
-            ->assertSeeInOrder(['class="pov-sound" aria-label="Sound"', 'data-way="store"', 'Open the storage room', 'data-way="out"', 'class="pov-card"', 'aria-label="Put it back"', 'Only the nurse gives out medicine.'], false)
+            ->assertSeeInOrder(['class="pov-quality"', 'class="pov-sound" aria-label="Sound"', 'data-way="store"', 'Open the storage room', 'data-way="out"', 'class="pov-card"', 'aria-label="Put it back"', 'Only the nurse gives out medicine.'], false)
             ->getContent();
 
         // pov.js loads these files itself, with the names that it finds here.
-        foreach (['script' => 'pov', 'walk' => 'walk', 'things' => 'things', 'store' => 'store', 'sound' => 'sound', 'pad' => 'pad'] as $data => $name) {
+        foreach (['script' => 'pov', 'walk' => 'walk', 'things' => 'things', 'sign' => 'sign', 'shine' => 'shine', 'town' => 'town', 'store' => 'store', 'sound' => 'sound', 'pad' => 'pad'] as $data => $name) {
             $this->assertStringContainsString("data-{$data}=\"" . asset("js/{$name}.js") . '?v=', $page);
             $this->assertFileExists(public_path("js/{$name}.js"));
         }

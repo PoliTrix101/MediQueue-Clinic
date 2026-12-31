@@ -27,6 +27,7 @@ One sky takes about 15 minutes for the login page, about 30 minutes for the insi
 | `finish.py` | Adds the glow around lamps and saves the WebP files |
 | `inside.py` | What you only see from inside: the back of the desk, the queue on the screens, the school with the horror game, the beach, the storage room |
 | `campus.py` | Lapu-Lapu City College across the path: the gate, the fence, Admin, EDUC, Hospitality Management, the oval, the gym, the roads and the cars |
+| `street.py` | What makes the college look lived in: sidewalks, traffic lights, power lines, stalls, bikes, plants, air conditioners, water tanks and pipes. It also grows the trees and finds places for them |
 | `crest.py` | Cuts the crest for the gate out of the round logo, `public/images/llcc.webp` |
 | `pov.py` | Renders the 360° pictures, and the people in them who wave and blink |
 | `pov_finish.py`, `dome.py` | Join the 360° pictures with the sky, and save them with `pov.json` |
@@ -80,6 +81,17 @@ You jump with the space bar and crouch with C. `LEAP` and `DUCK` in `pov.js` say
 `GATE`, `TOP`, `OVAL`, `ROADS`, `PAVED`, `FIELD` and `LAMPS` at the top of the file are the map. The browser gets the same numbers in `walk.bin`, and `campusGround` in `walk.js` draws the roads, the field and the lanes of the track from them. Grass grows only where none of these are. If you move the school, move `GATE` in `pov.js` and `FACE` and `BOARD` in `sign.js` too. If the college gets larger, three more places need its new size: the lawn in `walk.py` (`flat("Lawn"...)`), the part where you can walk in `walk_finish.py` (`X0`, `Y0`, `NX` and `NY`), and `LAWN` in `walk.js`. `SPRINT` in `pov.js` is how fast you run outside.
 
 Every building counts from its own front: a goes to the right of whoever stands before it, out comes to them, and z goes up.
+
+## Life at the college
+
+Blender only makes what stands still. Everything that moves, and how things look close up, is made in the browser. No picture, model or sound comes from outside.
+
+- **`public/js/town.js`** has the cars, the people, the birds, the flags, smoke and falling leaves, fireflies, wild flowers and rocks. The cars drive on `ROADS`, stop at the traffic lights and wait for you. `SUNS` at the top says for every sky how strong the sun is, how much haze there is, and which lamps are on.
+- **`public/js/shine.js`** has the materials (concrete, plaster, brick, metal, wood, asphalt), the rooms behind the windows, live shadows, reflections, puddles and the glow. `LEVELS` at the top says how much of it Low, Medium and High show.
+- **`SURFACE` in `walk.py`** says what every colour of Blender is made of. A new material needs a line there, or it stays plain.
+- `CROSSING`, `MANHOLES`, `PUDDLES` and `BEDS` in `street.py` are the map of the street. `branching` grows a tree, and `poisson` finds places that are never too close to each other.
+
+The time goes on by itself while you walk. `HOURS` in `pov.js` says how long day, dusk and night are.
 
 ## The sign for the horror game
 

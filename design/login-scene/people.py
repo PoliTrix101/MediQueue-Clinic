@@ -510,22 +510,25 @@ def shirt(root, shoulder, elbow, name, seed, hem, blouse=False, lap=()):
     return c, plain
 
 
-def lace_material():
-    """The ID lace: yellow at both ends, and white with golden letters and lilac edges between them."""
-    material, n = new_material("Lace")
+LACES = {"yellow": "#f7c70f", "orange": "#f06a12", "green": "#1c9447", "blue": "#1c56c0"}  # the ID lace comes in four colours, like in public/js/town.js
+WEARS = {"student": "green", "waiting": "orange"}
+
+
+def lace_material(name):
+    """The ID lace: one colour, with small white letters."""
+    material, n = new_material("Lace " + name)
     across, along = (n("Attribute", attribute_name=name).outputs["Fac"] for name in ("across", "along"))
     side = n.math("ABSOLUTE", across)
     letter = n.math("MULTIPLY", n.math("LESS_THAN", side, .45), n.math("LESS_THAN", n.math("FRACT", n.math("MULTIPLY", along, 9)), .62))
-    colour = n.mix(n.math("GREATER_THAN", side, .70), n.mix(letter, rgb("#fbf8ef"), rgb("#e39a2b")), rgb("#8d80cf"))
-    colour = n.mix(n.math("GREATER_THAN", n.math("ABSOLUTE", n.math("SUBTRACT", along, .64)), .28), colour, rgb("#f6cb1c"))
+    colour = n.mix(letter, rgb(LACES[name]), rgb("#fbf8ef"))
     n("OutputMaterial", {"Surface": n("BsdfPrincipled", {"Base Color": colour, "Roughness": .6})})
     return material
 
 
-def lanyard(parent, clay, shape, low):
+def lanyard(parent, clay, shape, low, name):
     """The ID lace with its black buckle and the card, that every student wears."""
-    lace = bpy_material("Lace", lace_material)
-    yellow, black, steel = mat("Lace yellow", "#f6cb1c", .6), mat("Buckle", "#15161c", .35, coat=.4), mat("Steel", "#cfd6e4", .22, metal=1)
+    lace = bpy_material("Lace " + name, lambda: lace_material(name))
+    end, black, steel = mat("Lace end " + name, LACES[name], .6), mat("Buckle", "#15161c", .35, coat=.4), mat("Steel", "#cfd6e4", .22, metal=1)
 
     def lay(x, z, out):
         return (x, front(clay, shape, x, z) - out, z)
@@ -543,9 +546,9 @@ def lanyard(parent, clay, shape, low):
         faces = [(i, i + 1, i + 3, i + 2) for i in range(0, len(points) - 2, 2)]
         note(mesh("Lace", points, faces, lace, parent=parent), across=across, along=along)
     y = lay(0, low, .014)[1]
-    plate("Lace end", .021, .020, .002, .005, yellow, .0008, parent, (0, y, low - .002))
+    plate("Lace end", .021, .020, .002, .005, end, .0008, parent, (0, y, low - .002))
     plate("Buckle", .027, .034, .005, .010, black, .002, parent, (0, y - .003, low - .026))
-    plate("Lace end", .021, .026, .002, .005, yellow, .0008, parent, (0, y, low - .053))
+    plate("Lace end", .021, .026, .002, .005, end, .0008, parent, (0, y, low - .053))
     tube("Hook", [(0, y, low - .062), (.004, y - .001, low - .070), (0, y - .002, low - .078), (-.004, y - .001, low - .070)], .0016, steel, closed=True, parent=parent)
     card = group("ID card", (0, y - .002, low - .120), parent=parent)
     plate("Card", .062, .084, .005, .003, mat("Card", "#fbfcff", .3, coat=.6), .0008, card)
@@ -565,7 +568,7 @@ def student(skin_tone=("#c98659", "#bb5a45")):
     hair = hair_material("Hair black", "#0b0808", "#2a1c1a", .3)
     shoulder, elbow = [(-.146, .004, 1.296), (.146, .004, 1.296)], [(-.198, -.080, 1.085), (.222, .060, 1.075)]
     c, d = shirt(root, shoulder, elbow, "Blouse", 21, .80, blouse=True)
-    lanyard(root, c, d, 1.13)
+    lanyard(root, c, d, 1.13, WEARS["student"])
 
     s = Clay((-.29, -.52, .78), (.29, .14, 1.52), .0036)
     wrists = [(-.158, -.300, .925), (.216, -.075, .860)]
@@ -628,7 +631,7 @@ def waiting(skin_tone=("#c98a60", "#bb5f4a")):
 
     shoulder, elbow = [(-.148, .004, 1.296), (.148, .004, 1.296)], [(-.205, -.075, 1.085), (.205, -.075, 1.085)]
     c, d = shirt(body, shoulder, elbow, "Polo", 51, .83, lap=[((-.080, .052, .893), (-.098, -.326, .930)), ((.080, .052, .893), (.092, -.341, .926))])
-    lanyard(body, c, d, 1.13)
+    lanyard(body, c, d, 1.13, WEARS["waiting"])
     tee = smax(d + .007, c.z - 1.343 - np.maximum(c.y, -.07) * .25, .003)
     c.skin("Tee", smax(tee, 1.24 - c.z), fabric("Tee", "#f4ecdb", folds=.15), 2, body)
     s = Clay((-.28, -.38, .98), (.28, .12, 1.50), .0034)

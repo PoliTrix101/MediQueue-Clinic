@@ -1092,12 +1092,13 @@ body:has(> .is-in) .auth { box-shadow: 0 0 0 16px var(--surface); } /* so that n
 /* The bars. While it loads there is only the way back. */
 .pov-top, .pov-places { position: absolute; display: flex; opacity: 0; visibility: hidden; transition: opacity .3s, visibility .3s; }
 .is-in :is(.pov-top, .pov-places), .is-waiting .pov-top { opacity: 1; visibility: visible; }
-.pov:not(.is-in) :is(.pov-sky, .pov-sound) { visibility: hidden; }
+.pov:not(.is-in) :is(.pov-sky, .pov-sound, .pov-quality) { visibility: hidden; }
 .pov-top { inset: 16px 16px auto; gap: 8px; pointer-events: none; }
 .pov-top button { pointer-events: auto; }
 .pov .pov-leave { display: flex; align-items: center; gap: 8px; min-height: 48px; padding: 0 20px 0 15px; border-radius: 99px; background: var(--glass); box-shadow: var(--rim); }
 .pov :is(.pov-sky, .pov-sound) { display: grid; place-items: center; width: 48px; height: 48px; padding: 8px; border-radius: 50%; background: var(--glass); box-shadow: var(--rim); }
-.pov-sound { margin-left: auto; }
+.pov-quality { margin-left: auto; height: 48px; padding: 0 18px; border-radius: 24px; background: var(--glass); box-shadow: var(--rim); font-size: .875rem; }
+.pov-quality b { display: inline-block; min-width: 3.6em; text-align: center; }
 .pov-sound .icon { width: 24px; height: 24px; }
 .pov-sound[aria-pressed="true"] .icon + .icon, .pov-sound[aria-pressed="false"] .icon:first-child { display: none; }
 .pov-sky img { display: block; width: 100%; height: 100%; }
