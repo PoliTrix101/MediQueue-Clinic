@@ -3,7 +3,7 @@
 
 import { dice } from './maze.js';
 import { STRIDE, M } from './models.js';
-import { makeReal } from './real.js';
+import { makeReal, MATE } from './real.js';
 import { makeFlesh, GLOW, ONCE } from './flesh.js';
 import { makeChild } from './child.js';
 
@@ -377,7 +377,7 @@ const SOFT = `#version 300 es
 
 /* In the house: what hangs in the air (your light, the moon and the bulb in the dust), and how dark the corners are. Fewer lines are enough for that. */
 const AIR = { vertex: FLAT, fragment: `#version 300 es
-    precision highp float; in vec2 here; out vec4 colour; uniform sampler2D scene, deep, noise; uniform vec3 eye, ahead, right, up; uniform float time; uniform int steps, rays, corners; ${TORCH}
+    precision highp float; in vec2 here; out vec4 colour; uniform sampler2D scene, deep, noise; uniform vec3 eye, ahead, right, up; uniform float time; uniform int steps, rays, corners; ${TORCH} ${MATE}
     uniform highp sampler2DShadow moonDark; uniform mat4 moonView; uniform vec3 moonHue, bulbHue, bulbAt, roomLow, roomHigh; uniform vec2 pixel;
     float far_(vec2 at) { float z = textureLod(deep, at, 0.).r * 2. - 1.; return 2. * ${NEAR} * ${FAR}. / (${FAR}. + ${NEAR} - z * (${FAR}. - ${NEAR})); }
     void main() {
@@ -387,6 +387,7 @@ const AIR = { vertex: FLAT, fragment: `#version 300 es
             open_ = 1. - .82 * min(dim / float(corners) * 1.25, 1.);
         }
         if (torch > .01) { float fog = 0.; for (int i = 0; i < steps; i++) { float t = stop * (float(i) + jitter) / float(steps); vec3 q = eye + ray * t, to; float far, c = cone(q, to, far); if (c > .004) fog += c * open(q, 0.) * (.55 + .9 * textureLod(noise, q.xz * .22 + vec2(time * .012, q.y * .3), 0.).r); } seen += fog * stop / float(steps) * .009 * vec3(.86, .95, 1.); }
+        if (mate > .01) { float fog = 0.; for (int i = 0; i < steps; i++) { float t = stop * (float(i) + jitter) / float(steps); vec3 q = eye + ray * t, to; float far, c = mateCone(q, to, far); if (c > .004) fog += c * mateOpen(q, 0.) * (.55 + .9 * textureLod(noise, q.xz * .22 + vec2(time * .012, q.y * .3), 0.).r); } seen += fog * stop / float(steps) * .009 * vec3(1., .93, .8); }
         if (bulbHue.r > 0.) { vec3 w = bulbAt - eye; float t = dot(w, ray), h = sqrt(max(dot(w, w) - t * t, .0025)); seen += bulbHue * (atan((stop - t) / h) - atan(-t / h)) / h * .0042; }
         if (moonHue.b > 0.) { // the moon and the bulb in the dusty air of the room
             vec3 a = (roomLow - eye) / ray, b = (roomHigh - eye) / ray, c = min(a, b), d = max(a, b); float from = max(max(c.x, max(c.y, c.z)), 0.), to_ = min(min(d.x, min(d.y, d.z)), min(here_ * size, 30.));
@@ -513,16 +514,20 @@ export function makeEngine(canvas) {
     const fine = [1, 1]; // go down on a slow computer until it is smooth: in the hospital, and in the house, which has more to draw
     let inside = 0; // which of the two
     let target, shadow;
+    let mateShadow = null; // of the flashlight of the other player. Who plays alone has none.
 
-    function shadows() {
-        if (shadow) { gl.deleteTexture(shadow.map); gl.deleteFramebuffer(shadow.frame); }
+    function darkness(size) {
         const map = texture(gl.TEXTURE_2D, gl.LINEAR, gl.CLAMP_TO_EDGE);
-        gl.texStorage2D(gl.TEXTURE_2D, 1, gl.DEPTH_COMPONENT24, how.shadow, how.shadow);
+        gl.texStorage2D(gl.TEXTURE_2D, 1, gl.DEPTH_COMPONENT24, size, size);
         gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_COMPARE_MODE, gl.COMPARE_REF_TO_TEXTURE);
         const frame = gl.createFramebuffer();
         gl.bindFramebuffer(gl.FRAMEBUFFER, frame);
         gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.DEPTH_ATTACHMENT, gl.TEXTURE_2D, map, 0);
-        shadow = { map, frame, size: how.shadow };
+        return { map, frame, size };
+    }
+    function shadows() {
+        for (const one of [shadow, mateShadow]) if (one) { gl.deleteTexture(one.map); gl.deleteFramebuffer(one.frame); }
+        [shadow, mateShadow] = [darkness(how.shadow), null];
     }
     function resize(tape) {
         const scale = Math.min(Math.min(devicePixelRatio, 1.5) * how.scale * fine[inside] * (inside ? how.film : 1), tape ? 500 / canvas.clientHeight : 9); // a video has few lines. That also leaves the time for a face this close.
@@ -597,7 +602,7 @@ export function makeEngine(canvas) {
         check, // throws when this computer cannot draw it
         lens: () => { const shape = canvas.clientWidth / canvas.clientHeight; const high = shape > 1 ? 0.72 : 0.95; return [high * shape, high]; },
 
-        /* world: eye, ahead, torch { at, way, power }, flash [where, power], bounce [way, power], lamps, hue, things [{ shape, home, light, gone, near, glow, high, loose, held }], nurses [{ shape, bones, jaw, split, hair, hairHome, light, gone }],
+        /* world: eye, ahead, torch { at, way, power }, mate (the same, of the other player, or null), flash [where, power], bounce [way, power], lamps, hue, things [{ shape, home, light, gone, near, glow, high, loose, held }], nurses [{ shape, bones, jaw, split, hair, hairHome, light, gone }],
            fear, hurt, dark, light, calm, beat, tear, gore, tape, snow, haze, base, zoom, roll */
         draw(world, time) {
             inside = world.film > 0 ? 1 : 0;
@@ -736,17 +741,27 @@ export function makeEngine(canvas) {
             }
             count++;
 
-            if (torch.power > 0.01) {
-                gl.bindFramebuffer(gl.FRAMEBUFFER, shadow.frame);
-                gl.viewport(0, 0, shadow.size, shadow.size);
+            const throws = (to, view, one, sides, which) => { // the shadows of a flashlight
+                gl.bindFramebuffer(gl.FRAMEBUFFER, to.frame);
+                gl.viewport(0, 0, to.size, to.size);
                 gl.clear(gl.DEPTH_BUFFER_BIT);
                 gl.enable(gl.POLYGON_OFFSET_FILL);
                 gl.polygonOffset(1.5, 3);
-                shapes((name) => { const one = dark(name); gl.useProgram(one.made); gl.uniformMatrix4fv(one.at.clip, false, sun); return one; }, inView(torch.at, torch.way, side, [0.72, 0.72], 13), torch.at);
+                const reached = inView(one.at, one.way, sides, [0.72, 0.72], 13);
+                shapes((name) => { const made = dark(name); gl.useProgram(made.made); gl.uniformMatrix4fv(made.at.clip, false, view); return made; }, reached, one.at, 0, which ? reached : null);
                 gl.disable(gl.POLYGON_OFFSET_FILL);
+            };
+            if (torch.power > 0.01) throws(shadow, sun, torch, side, false);
+            const mate = world.mate?.power > 0.01 ? world.mate : null;
+            let mateSun = IDENTITY;
+            if (mate) { // also what you do not see yourself is in the way of that light
+                mateShadow ??= darkness(how.shadow / 2);
+                const sides = aim(mate.way);
+                mateSun = camera(mate.at, mate.way, ...sides, 0.72, 0.72, 0.12, 24);
+                throws(mateShadow, mateSun, mate, sides, true);
             }
 
-            const pictures = [[gl.TEXTURE0, noise], [gl.TEXTURE1, marks], [gl.TEXTURE2, shadow.map]];
+            const pictures = [[gl.TEXTURE0, noise], [gl.TEXTURE1, marks], [gl.TEXTURE2, shadow.map], [gl.TEXTURE9, (mateShadow ?? shadow).map]];
             for (const [unit, one] of pictures) { gl.activeTexture(unit); gl.bindTexture(gl.TEXTURE_2D, one); }
             if (real) {
                 real.flesh?.pictures.forEach((one, i) => { gl.activeTexture(gl.TEXTURE10 + i); gl.bindTexture(gl.TEXTURE_2D_ARRAY, one); });
@@ -758,6 +773,9 @@ export function makeEngine(canvas) {
             const NONE = [0, 0, 0];
             const lamps = (at) => { // the bulb and the moon
                 gl.uniform1i(at.looks, 5); gl.uniform1i(at.feels, 6); gl.uniform1i(at.bulbDark, 7); gl.uniform1i(at.moonDark, 8); gl.uniform1i(at.tileLooks, 14); gl.uniform1i(at.tileFeels, 15);
+                gl.uniform1i(at.mateDark, 9);
+                gl.uniform1f(at.mate, mate?.power ?? 0);
+                if (mate) { gl.uniformMatrix4fv(at.mateSun, false, mateSun); gl.uniform3fv(at.mateAt, mate.at); gl.uniform3fv(at.mateWay, mate.way); }
                 const { bulb, moonOn, moonPower } = home || {};
                 gl.uniform4fv(at.flash, world.flash ?? [0, 0, 0, 0]);
                 gl.uniform3fv(at.bulbHue, bulb ? world.hue.map((v) => v * bulb.power) : NONE);

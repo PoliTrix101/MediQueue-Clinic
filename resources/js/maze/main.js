@@ -1,6 +1,6 @@
 /* The horror game: it checks who you are, opens the menu, and runs the game.
    maze.js: the map. models.js: walls and things. engine.js: drawing. nurse.js: her body. ghost.js: her mind. sanity.js: your mind.
-   kids.js: the three children. visit.js: what they want. voice.js: how they speak. gun.js: the tranq gun. player.js: walking. audio.js: sounds. ui.js: menus and bars. */
+   link.js, share.js, friend.js and pair.js: a second player. kids.js: the three children. visit.js: what they want. voice.js: how they speak. gun.js: the tranq gun. player.js: walking. audio.js: sounds. ui.js: menus and bars. */
 
 import { makeMaze } from './maze.js';
 import { buildMaze, DOORS, ITEMS, paintMarks } from './models.js';
@@ -17,13 +17,17 @@ import { makeFall } from './fall.js';
 import { makeBack } from './back.js';
 import { makeGhost, MODES } from './ghost.js';
 import { makeMind } from './sanity.js';
-import { DARTS, makeGun } from './gun.js';
+import { DARTS, makeGun, STUN } from './gun.js';
 import { makeThrows } from './throws.js';
 import { makeHands } from './hands.js';
 import { keys, listenTo, lock, makePlayer, movePlayer, startOf } from './player.js';
 import * as sound from './audio.js';
 import * as ui from './ui.js';
 import { watchTurn } from './turn.js';
+import { enterRoom, LONG, makeRoom } from './link.js';
+import { makeShare } from './share.js';
+import { buildFriend, Friend, sane, tell } from './friend.js';
+import { makePair } from './pair.js';
 
 const { body } = document;
 const canvas = document.querySelector('.view');
@@ -42,9 +46,11 @@ let kids = {}; // the three children
 let making = null; // they are built while you look at the menu
 let corpse = null; // you, when you are dead (corpse.js)
 let house = null; // everything that stands still in this maze, with real materials
+let room = null; // two players: the code that waits for somebody, or the door that you knock on
+let figure = null; // and how the other one looks
 let user;
 export let game = null; // the run that is on, or the picture behind the menu
-let state = 'menu'; // or play, pause, dying, over, end
+let state = 'menu'; // or play, pause, dying, watch, over, end
 
 export async function start() {
     const who = ui.verify(); // the card is on its way while the rest gets ready
@@ -71,7 +77,7 @@ export async function start() {
     engine.check();
     [nurse, fake] = [new Nurse(engine, skin), new Nurse(engine, skin)];
     user = await who;
-    listenTo(canvas, { press, touch: () => body.classList.add('is-touch'), lost: () => { if (state === 'play') pause(); } }, () => state === 'play');
+    listenTo(canvas, { press, touch: () => body.classList.add('is-touch'), lost: away }, () => ['play', 'watch'].includes(state));
     ui.options(() => {
         if (engine.graphics !== settings.graphics) tries = [[], []];
         engine.graphics = settings.graphics;
@@ -86,6 +92,8 @@ export async function start() {
         else DO[button.dataset.do]();
     });
     canvas.addEventListener('webglcontextlost', lost);
+    document.querySelector('.join')?.addEventListener('submit', (event) => { event.preventDefault(); knock(event.target.code.value); });
+    document.querySelector('#roomMode')?.addEventListener('change', () => { if (room) invite(); }); // the code that waits was for another maze
     menu();
     requestAnimationFrame(frame);
     body.classList.remove('is-checking');
@@ -118,9 +126,201 @@ function lost() {
 }
 
 const DO = {
-    modes: () => ui.show('modes'), options: () => ui.show('options'), controls: () => ui.show('controls'), back: () => ui.goBack(), menu, resume,
-    continue: () => { const saved = read(); if (saved) begin(saved.mode, saved); }, retry: () => begin(game.mode.id),
+    modes: () => ui.show('modes'), options: () => ui.show('options'), controls: () => ui.show('controls'), back: () => { nobody(); ui.goBack(); }, menu, resume,
+    friend: () => { invites(''); figured(); ui.show('friend'); }, room: invite, halt: pause,
+    continue: () => { const saved = read(); if (saved) begin(saved.mode, saved); }, retry: () => { if (!game.shared) return begin(game.mode.id); menu(); DO.friend(); }, // two need a new room
 };
+
+
+/* Two players in the same maze: link.js is the line between them, share.js is what is the same for both, and friend.js is how the other one looks and walks.
+   What one of you takes is gone for the other. The books, the blocks, the map, the doors and the chest are for both, and you leave together. pair.js: there is
+   one nurse for both of you, and the children visit you by turns. Who dies sees through the eyes of the other one, and it is over when both are dead. */
+const TOGETHER = 4.5; // metres from the exit
+const LEVELS = Object.keys(MODES);
+const numberOf = (seed, id) => seed * 10 + LEVELS.indexOf(id); // the maze and how hard it is, as the one number that goes over the line
+const opened = (link, number) => begin(LEVELS[number % 10] ?? 'none', null, { link, seed: Math.floor(number / 10) });
+
+const figured = () => (figure ??= (async () => {
+    const dress = engine.real?.child?.dress;
+    const [fine, coarse] = [await buildFriend(dress), await buildFriend(dress, 2)].map((shape) => (shape.vao ? shape : engine.upload(shape)));
+    return Object.assign(fine, { rough: coarse, near: 3.6 });
+})());
+const invites = (words, code = '') => {
+    document.querySelector('.room-says').textContent = words;
+    Object.assign(document.querySelector('.room-code'), { hidden: !code, textContent: code && `${code.slice(0, 3)} ${code.slice(3)}` });
+};
+function nobody() { room?.close(); room = null; }
+
+/* A new room, and its code. An old code is dead then. */
+async function invite() {
+    nobody();
+    const seed = numberOf(Math.floor(Math.random() * 1e8), document.querySelector('#roomMode').value);
+    const mine = makeRoom({ seed, start: (link) => opened(link, seed), late: () => { room = null; invites('Nobody came, and the room is closed. Make a new one.'); } });
+    room = mine;
+    invites('Making a room…');
+    try {
+        const code = await mine.code; // it can come from a server
+        if (room === mine) invites('Type this code in the other window. It works once.', code);
+    } catch { if (room === mine) { nobody(); invites(NO.line); } }
+}
+const NO = { code: 'No room has this code. Maybe somebody used it already.', many: 'Too many wrong codes. Wait a minute.', line: 'The game cannot reach the other players. Check your internet and try again.' };
+function knock(words) {
+    const code = words.replace(/\D/g, '');
+    nobody();
+    if (code.length !== LONG) return invites(`The code has ${LONG} numbers.`);
+    invites('Knocking…');
+    room = enterRoom(code, { start: opened, wrong: (why = 'code') => { room = null; invites(NO[why]); } });
+}
+
+/* You wake up next to each other */
+function meet({ link }, shape) {
+    const { maze, you } = game;
+    const run = game;
+    const side = link.first ? 0.5 : -0.5;
+    [you.x, you.z] = maze.push(you.x + Math.cos(you.turn) * side, you.z - Math.sin(you.turn) * side, 0.27);
+    const share = makeShare(maze, link);
+    const friend = new Friend(shape);
+    const { use } = maze;
+    maze.use = (door, ...how) => { use(door, ...how); run.mate?.share.door(door); }; // whoever does it: you, the nurse or a child
+    // In the other window on this computer, or in the menu, nobody comes for you
+    const plays = () => state === 'play' && !run.dead && !run.back.on && !run.scare.kind && !you.frozen && (document.hasFocus() || body.classList.contains('is-touch'));
+    run.pair = makePair(run, { first: link.first, friend, nurse, kids, plays, note: (words) => { if (!run.dead) ui.note(words, 4600); }, stun: STUN, happens: () => { if (game === run) mourn(); } });
+    Object.assign(run, { shared: true, mate: { link, share, friend, wait: 0, near: [] } });
+    link.listen((what) => {
+        if (game !== run || !run.mate) return;
+        if (what.kind !== 'at') for (const [how, one] of share.hear(what)) NEWS[how](one);
+        else if (sane(what)) { friend.hear(what, performance.now()); run.pair.hears(what); }
+    }, (why) => {
+        run.mate = null;
+        run.pair.alone();
+        if (game !== run || !['play', 'pause', 'watch'].includes(state)) return;
+        if (why === 'out') return end(run.dead ? 'theirs' : 'both');
+        if (run.dead) return over();
+        ui.note(`Your friend left. You are alone in here now.${run.pair.inherit() ? ' What they had is yours.' : ''}`, 6000);
+    }, (how, known) => { // the line broke, or it is back
+        if (game !== run || !run.mate) return;
+        if (how === 'gone') return ui.note('Your friend has no connection. Wait a moment.', 6000);
+        share.all();
+        if (known) { friend.again(); ui.note('Your friend is back.'); }
+    });
+}
+/* The other one is dead. They lie where there is room for them. */
+function mourn() {
+    const { maze, you, mate, pair } = game;
+    const { friend } = mate;
+    const free = (turn) => [0.6, 1.1, 1.7].every((far) => { const [x, z] = [friend.x - Math.sin(turn) * far, friend.z - Math.cos(turn) * far]; const [a, b] = maze.push(x, z, 0.2); return Math.hypot(a - x, b - z) < 0.05 && maze.sees(friend.x, friend.z, x, z); }); // on their back
+    friend.falls = [0, 1, -1, 2, -2, 3, -3, 4].map((k) => friend.body + k * Math.PI / 4).find(free) ?? friend.body;
+    sound.thud();
+    if (game.dead) { game.ends = 3; return; } // you see that too, and then it is over
+    const more = pair.inherit();
+    if (state === 'dying') return;
+    you.shake = Math.max(you.shake, 0.4);
+    ui.note(`Your friend is dead. ${more ? 'What they had is yours now. ' : ''}Get out of here.`, 6000);
+}
+/* You are dead, and the other one is not: you see what they see */
+function watch() {
+    const { you, fall, mind } = game;
+    fall.end();
+    Object.assign(you, { frozen: true, hp: 100, sanity: 100, stamina: 100, torch: false, hidden: null, forced: null, shake: 0, roll: 0 });
+    Object.assign(mind, { fear: 0.15, tear: 0, black: 0, seen: null, things: [] });
+    Object.assign(game, { gore: 0, hurt: 0, dark: 1, shock: 0, tired: false });
+    state = 'watch';
+    ui.show(null);
+    ui.hush();
+    if (document.pointerLockElement) document.exitPointerLock();
+    body.classList.remove('is-playing', 'is-hiding', 'is-reading');
+    body.classList.add('is-watching');
+}
+function watching(s) {
+    const { you, maze, mate } = game;
+    const { friend } = mate;
+    if (game.ends && (game.ends -= s) <= 0) { game.ends = 0; return over(); }
+    if (friend.lies > 0.02) { // dead too: from their feet
+        const [a, b] = [Math.sin(friend.falls), Math.cos(friend.falls)];
+        const [x, z] = maze.push(friend.x + a * 0.8, friend.z + b * 0.8, 0.2);
+        const to = [friend.x - a * 0.8 - x, -1.35, friend.z - b * 0.8 - z];
+        const long = Math.hypot(...to);
+        return void Object.assign(you, { x, z, turn: friend.falls + Math.PI, eye: [x, 1.55, z], ahead: to.map((v) => v / long), speed: [0, 0] });
+    }
+    const close = 1 - Math.exp(-s * 14);
+    const head = friend.lies > 0.02 && friend.headAt ? friend.headAt[1] : 1.62 - 0.67 * friend.low;
+    const [sn, cs] = [Math.sin(friend.turn ?? 0), Math.cos(friend.turn ?? 0)];
+    const c = Math.cos(friend.height ?? 0);
+    const front = friend.hidden ? 0.36 : 0; // through the slats of the locker
+    const jumps = Math.hypot(friend.x - you.x, friend.z - you.z) > 2;
+    const eye = [friend.x + sn * front, (jumps ? head : you.eye[1] + (head - you.eye[1]) * close) + 0.014 * Math.sin(friend.gait * Math.PI * 2) * friend.move, friend.z + cs * front];
+    Object.assign(you, { x: friend.x, z: friend.z, turn: friend.turn ?? 0, height: friend.height ?? 0, eye, ahead: [sn * c, Math.sin(friend.height ?? 0), cs * c], speed: [0, 0] });
+    body.classList.toggle('is-hiding', Boolean(friend.hidden) && state === 'watch');
+}
+/* What the other one did, and what you notice of it */
+const far = ([x, , z]) => !game.maze.sees(x, z, game.you.x, game.you.z);
+const hinged = (how) => ({ x, z }) => sound.hinge([x, 1.1, z], how, far([x, 0, z]));
+const NEWS = {
+    unlock: hinged('unlock'), opens: hinged('opens'), shuts: hinged('shuts'), bursts: hinged('bursts'),
+    took(one) {
+        const { maze, you, mate, need } = game;
+        const { friend } = mate;
+        game.fly.push({ one, time: 0, to: () => [friend.x, 1.15, friend.z] });
+        if (one.kind === 'book') {
+            ui.flash('.hud-books', 'is-hit');
+            if (game.count() >= need) { if (!game.final) finale(); } else if (!game.dead) ui.note(`Your friend found a book. ${need - game.count() === 1 ? 'One is' : `${need - game.count()} are`} still missing.`, 4200);
+        } else if (game.dead) return;
+        else if (one.kind === 'gun') {
+            const many = you.bullets;
+            game.pair.other.gun = true;
+            if (game.pair.gives(many)) you.bullets = 0;
+            ui.note(`Your friend has the tranq gun.${many ? ' Your bullets are theirs now.' : ''}`, 4500);
+        } else if (one.kind === 'map') {
+            you.map = true;
+            ui.flash('[data-use="map"]', 'is-new');
+            ui.note('Your friend found the map. Now both of you have it.', 5500);
+        } else if (one.kind === 'block') {
+            if (!missing(maze) && maze.chest) maze.chest.known = true;
+            ui.note(`Your friend found a block. ${tells(maze)}${!missing(maze) && you.map ? ' It is on your map.' : ''}`, 5200);
+        } else if (one.kind === 'key') ui.note('Your friend found a key.');
+    },
+    /* You both took it at once, and it is theirs. The map and the blocks are for both anyway. */
+    lost({ kind }) {
+        const { you } = game;
+        if (kind === 'gun' && you.gun) { you.bullets = Math.max(0, you.gun.loaded + you.gun.darts - DARTS); you.gun = null; return ui.note('Your friend was faster, and has the gun.'); }
+        if (kind === 'bullet') { if (you.gun?.darts) you.gun.darts--; else if (you.bullets) you.bullets--; return; }
+        if (!(kind in LOST) || !you[kind]) return;
+        you[kind]--;
+        ui.note(`Your friend was faster. ${LOST[kind]}`);
+    },
+    chest({ x, z }) {
+        sound.hinge([x, 0.4, z], 'lid', far([x, 0, z]));
+        if (!game.dead) ui.note('BIT3B. Your friend opened the chest.', 4500);
+    },
+    exit() {
+        game.exitSeen = true;
+        Object.assign(game, { calls: 9, bell: 0 });
+        ui.note(`Your friend is at the way out and waits for you. Follow the bell.${game.you.map ? ' It is on your map.' : ''}`, 6000);
+    },
+};
+const LOST = { medkit: 'The health pack is gone.', pills: 'The pills are gone.', spare: 'The batteries are gone.', inhaler: 'The inhaler is gone.', key: 'The key is gone.' };
+function accompany(s) {
+    const { maze, you, mate } = game;
+    const now = performance.now();
+    mate.wait -= s;
+    if (mate.wait <= 0) {
+        mate.wait = 0.05;
+        mate.link.send({ ...tell(game.dead ?? you, now), ...game.pair.says(Boolean(game.dead)) });
+        mate.near = game.near(mate.friend.x, mate.friend.z);
+    }
+    mate.friend.live(s, now, (x, z, how) => sound.walks([x, 0.05, z], how, !maze.sees(x, z, you.x, you.z)));
+    game.pair.live(s, Boolean(game.dead));
+}
+
+/* The mouse or the window is gone. Alone that stops the game. With two of you this window goes on, because you want to see the other one walk. Escape gives
+   the mouse back and opens the menu, and the menu closes when you go to the other window. */
+function away() {
+    if (!game?.mate || !['play', 'pause'].includes(state) || (!document.hidden && document.hasFocus())) { if (state === 'play') pause(); return; }
+    ui.show(null);
+    body.classList.add('is-playing');
+    state = 'play';
+    ui.note('Click in this window to walk here.', 6000);
+}
 
 
 /* A run ------------------------------------------------------------------------------------------------------- */
@@ -130,7 +330,7 @@ function read() { try { return JSON.parse(sessionStorage.getItem(saveName())); }
 function forget() { try { sessionStorage.removeItem(saveName()); } catch { /* there was none */ } }
 /* Keeps how far you are, until this tab closes */
 function keep() {
-    if (!game || game.title || !['play', 'pause'].includes(state)) return;
+    if (!game || game.title || game.shared || !['play', 'pause'].includes(state)) return; // a run of two cannot go on alone
     const { you, maze, mode } = game;
     const { hp, stamina, sanity, battery, torch, medkit, pills, spare, inhaler, key, map, gun, bullets } = you;
     const { x, z, turn } = game.back.on || (['grab', 'kid'].includes(game.scare.kind) && takesBack()) ? startOf(maze) : you; // who leaves in the middle of it wakes up there too
@@ -181,15 +381,18 @@ function build(mode, seed, saved = {}) {
     return made;
 }
 
-async function begin(id, saved = null) {
+/* mate: { link, seed } when you are two */
+async function begin(id, saved = null, mate = null) {
     if (state === 'loading') return;
     state = 'loading';
-    if (!saved) forget();
+    if (mate) room = null; else nobody(); // its line is the one between you now
+    if (!saved && !mate) forget();
     lock(canvas); // only a press may do this, so it comes before the waiting
     body.classList.add('is-veiled', 'is-loading');
     ui.show(null);
-    await Promise.all([wait(720), making]);
-    game = build({ ...MODES[id], id }, saved?.seed ?? Math.floor(Math.random() * 1e9), saved ?? {});
+    const [shape] = await Promise.all([mate && figured(), wait(720), making]);
+    game = build({ ...MODES[id], id }, mate?.seed ?? saved?.seed ?? Math.floor(Math.random() * 1e9), saved ?? {});
+    if (mate) meet(mate, shape);
     if (game.need && game.count() >= game.need) finale(true);
     await wait(200);
     body.classList.remove('is-veiled', 'is-loading');
@@ -198,7 +401,8 @@ async function begin(id, saved = null) {
     state = 'play';
     if (document.hidden) return pause();
     if (!saved) {
-        ui.note(id === 'none' ? 'You wake up on a cold floor. Somewhere there is a way out.' : 'You wake up on a cold floor. Somebody is crawling in the dark.', 5200);
+        const caught = document.pointerLockElement || body.classList.contains('is-touch'); // who made the room did not press anything just now, and then the browser does not give us the mouse
+        ui.note(game.mate ? `You wake up on a cold floor. Your friend is next to you.${id === 'none' ? '' : ' Somebody is crawling in the dark.'}${caught ? '' : ' Click to look around.'}` : id === 'none' ? 'You wake up on a cold floor. Somewhere there is a way out.' : 'You wake up on a cold floor. Somebody is crawling in the dark.', 5200);
         sound.shut([game.you.x, 1, game.you.z]);
     }
 }
@@ -207,12 +411,14 @@ function pause() {
     state = 'pause';
     keys.clear();
     keep();
-    body.classList.remove('is-playing', 'is-reading');
+    body.classList.remove('is-playing', 'is-reading', 'is-watching');
     if (document.pointerLockElement) document.exitPointerLock();
+    document.querySelector('#pauseTitle').textContent = game.mate ? 'Your friend goes on' : 'Paused';
     ui.show('pause');
     sound.sleep();
 }
 function resume() {
+    if (game.dead) { ui.show(null); body.classList.add('is-watching'); state = 'watch'; return; }
     lock(canvas);
     ui.show(null);
     body.classList.add('is-playing');
@@ -224,9 +430,12 @@ function resume() {
 const STANDS = { girl: [5, -0.5], boy: [4.5, 1.02], doll: [2.75, 1.16] };
 function menu() {
     keep();
+    nobody();
+    game?.mate?.link.close();
+    if (game) game.mate = null;
     state = 'menu';
     if (document.pointerLockElement) document.exitPointerLock();
-    body.classList.remove('is-playing', 'is-reading', 'is-hiding', 'is-veiled');
+    body.classList.remove('is-playing', 'is-watching', 'is-reading', 'is-hiding', 'is-veiled');
     ui.hush();
     document.querySelector('[data-do="continue"]').hidden = !read();
     if (!game?.title) {
@@ -254,6 +463,7 @@ function menu() {
 /* What you do -------------------------------------------------------------------------------------------------- */
 
 function press(code) {
+    if (state === 'watch' && ['Escape', 'KeyP'].includes(code)) return pause();
     if (state !== 'play') return;
     const { you } = game;
     if (code === 'Escape' || code === 'KeyP') pause();
@@ -392,6 +602,7 @@ function useChest() {
         ui.note(words, 4500);
     } else {
         unlock(chest);
+        game.mate?.share.chest();
         sound.hinge(at, 'lid');
         ui.note('BIT3B. The lid goes up by itself.');
     }
@@ -402,6 +613,7 @@ function act() { reach()?.act(); }
 
 function take(one) {
     one.took = true;
+    game.mate?.share.took(one);
     const { you } = game;
     game.fly.push({ one, time: 0 });
     sound.take(one.kind);
@@ -420,6 +632,7 @@ function take(one) {
         return keep();
     }
     if (one.kind === 'bullet') {
+        if (game.pair?.gives(1)) return ui.note('A tranq bullet. Your friend has the gun, so it is theirs now.');
         if (you.gun) you.gun.darts++; else you.bullets++;
         ui.flash('[data-use="gun"]', 'is-new');
         ui.note(you.gun ? `A tranq bullet. You have ${you.gun.loaded + you.gun.darts} now.` : 'A tranq bullet. The gun for it is in the locked chest.');
@@ -457,13 +670,14 @@ function finale(quiet = false) {
     if (maze.chest) maze.chest.known = true;
     const found = you.map;
     if (!found) { you.map = true; maze.loot.find((one) => one.kind === 'map').took = true; } // it was in the last book
-    if (quiet) return;
+    if (quiet || game.title) return;
     sound.boom();
     you.shake = 1;
     game.mind.black = 1.4;
-    ui.note(`That was the last one. The way out is open. RUN. ${found ? '' : 'A map fell out of the book. '}${you.gun || !maze.chest ? '' : 'Your map shows the chest with the tranq gun.'}`, 7500);
+    if (!game.dead) ui.note(`That was the last one. The way out is open. RUN. ${found ? '' : 'A map fell out of the book. '}${you.gun || !maze.chest ? '' : 'Your map shows the chest with the tranq gun.'}`, 7500);
     ui.flash('[data-use="map"]', 'is-new');
-    setTimeout(() => { if (state !== 'play' || !game.final || game.back.on) return; ghost.appear(you, 5, 9); ghost.hunt(); sound.scream(null, 2.4, 0.8); }, 2600);
+    const run = game;
+    setTimeout(() => { if (game !== run || (state !== 'play' && !game.mate) || !game.final || game.back.on) return; ghost.appear(you, 5, 9); ghost.hunt(); sound.scream(null, 2.4, 0.8); }, 2600);
 }
 
 function leave() {
@@ -471,7 +685,12 @@ function leave() {
     const missing = need - game.count();
     sound.shut([door.x, 1.2, door.z]);
     if (missing > 0) return ui.note(missing === 1 ? 'It is locked. One book is missing.' : `It is locked. ${missing} books are missing.`);
-    end();
+    const { mate } = game;
+    if (mate && !game.pair.other.dead && Math.hypot(mate.friend.x - door.x, mate.friend.z - door.z) > TOGETHER) {
+        mate.share.exit();
+        return ui.note('You leave together. Wait here, your friend hears the bell now.', 5000);
+    }
+    end(!mate ? '' : game.pair.other.dead ? 'yours' : 'both');
 }
 
 function enterLocker(locker) {
@@ -550,7 +769,7 @@ function dies(who) {
     game.you.hp = 0;
     game.you.frozen = true;
     state = 'dying';
-    forget();
+    if (!game.shared) forget();
     body.classList.remove('is-playing', 'is-hiding', 'is-reading');
 }
 function hit() {
@@ -571,21 +790,29 @@ function hit() {
 }
 async function over() {
     state = 'over';
+    game.mate?.link.close();
+    game.mate = null;
+    body.classList.remove('is-watching', 'is-hiding');
     const name = user.name.split(' ')[0];
-    document.querySelector('.over-words').textContent = [`${name} has been admitted. There is no visiting time.`, `The night nurse will take care of you now, ${name}.`, `Next patient, please. Goodbye, ${name}.`][Math.floor(Math.random() * 3)];
+    document.querySelector('.over-words').textContent = game.shared ? `Both of you have been admitted, ${name}. There is no visiting time.` : [`${name} has been admitted. There is no visiting time.`, `The night nurse will take care of you now, ${name}.`, `Next patient, please. Goodbye, ${name}.`][Math.floor(Math.random() * 3)];
     if (document.pointerLockElement) document.exitPointerLock();
     ui.show('over');
 }
-async function end() {
+/* two: who of two players got out. both, or only yours or theirs, because the other one is dead. */
+const OUT = { both: ', two players. Both of you got out after', yours: ', two players. You got out, and your friend is still in there. It took', theirs: ', two players. Your friend got out, and you are still in there. It took' };
+async function end(two = '') {
+    if (state === 'pause') ui.show(null);
     state = 'ending';
     game.you.frozen = true;
-    forget();
-    body.classList.remove('is-playing');
+    if (!game.shared) forget();
+    game.mate?.link.close('out');
+    game.mate = null;
+    body.classList.remove('is-playing', 'is-watching', 'is-hiding', 'is-reading');
     body.classList.add('is-veiled');
     sound.boom();
     await wait(1500);
     const [minutes, seconds] = [Math.floor(game.time / 60), Math.floor(game.time % 60)];
-    document.querySelector('.end-time').textContent = `${game.mode.name}. You were inside for ${minutes} min ${seconds} s.`;
+    document.querySelector('.end-time').textContent = `${game.mode.name}${OUT[two] ?? '. You were inside for'} ${minutes} min ${seconds} s.`;
     if (document.pointerLockElement) document.exitPointerLock();
     ui.show('end');
     body.classList.remove('is-veiled');
@@ -596,9 +823,10 @@ async function end() {
 
 /* Every picture ------------------------------------------------------------------------------------------------ */
 
+const childrenOf = (visits) => (visits ? [...visits.all, ...visits.others] : []); // those with you, and those with the other one of two players
 function light(s, time) {
     const { maze, lamps, final, ghost, mind, you, hue, visits } = game;
-    const cold = [...(ghost && !['away', 'vanish'].includes(ghost.state) ? [[nurse, 7]] : []), ...(visits?.all.map((kid) => [kid, 5]) ?? [])]; // the lamps do not like them
+    const cold = [...(ghost && !['away', 'vanish'].includes(ghost.state) ? [[nurse, 7]] : []), ...childrenOf(visits).map((kid) => [kid, 5])]; // the lamps do not like them
     const calm = settings.calm;
     const some = (x) => { const v = Math.sin(x * 127.1) * 43758.5453; return v - Math.floor(v); };
     maze.lamps.forEach((lamp, k) => {
@@ -614,7 +842,7 @@ function light(s, time) {
     const goal = final ? [1.25, 0.12, 0.07] : (house ? [1, 0.56, 0.25] : [0.86, 1, 0.9]).map((v, i) => v + ((house ? [0.15, -0.2, -0.1] : [0.25, -0.35, -0.4])[i] * mind.fear ** 2)); // old bulbs are warm
     goal.forEach((v, i) => { hue[i] = smooth(hue[i], v, s, 1.5); });
     game.clock -= s;
-    if (game.clock <= 0) { game.clock = 0.12; game.youNear = game.near(you.x, you.z); game.herNear = game.near(nurse.x, nurse.z); game.fakeNear = game.near(fake.x, fake.z); for (const kid of visits?.all ?? []) kid.near = null; }
+    if (game.clock <= 0) { game.clock = 0.12; game.youNear = game.near(you.x, you.z); game.herNear = game.near(nurse.x, nurse.z); game.fakeNear = game.near(fake.x, fake.z); for (const kid of childrenOf(visits)) kid.near = null; }
     if (house) lightHouse(house, { maze, x: you.eye?.[0] ?? you.x, z: you.eye?.[2] ?? you.z, lamps, s });
     return { you: game.shine(game.youNear), her: game.shine(game.herNear, true), fake: game.shine(game.fakeNear, true) };
 }
@@ -639,7 +867,7 @@ function frame(time) {
     const ms = time - before;
     before = time;
     if (['pause', 'over', 'end'].includes(state)) sound.mood({ fear: 0.3, hunt: 0, tired: 0, her: null, lamp: null, still: true, at: [0, 1.6, 0] }); // the music of the hunt ends
-    if (!game || ['pause', 'loading', 'over', 'end', 'lost'].includes(state) || document.hidden) return;
+    if (!game || (state === 'pause' && !game.mate) || ['loading', 'over', 'end', 'lost'].includes(state) || document.hidden) return;
     slow = Math.max(0, slow + (ms > 250 ? 0 : ms - 21)); // the aim is a picture for every one of the screen, 60 a second
     if (engine.inside !== there) { there = engine.inside; slow = 0; pace = 16; } // what is slow there is not slow here
     const busy = making || game.scare.kind; // the computer has something else to do
@@ -654,8 +882,9 @@ const inMind = () => ['drop', 'left'].includes(game.scare.kind);
 const waits = () => ['drop', 'left', 'kid'].includes(game.scare.kind);
 
 export function step(s, time) {
-    const { maze, you, ghost, mind, mode, final, scare, visits, back } = game;
+    const { maze, you, ghost, mind, mode, final, scare, visits, back, pair } = game;
     const playing = state === 'play' && !back.on;
+    const watches = Boolean(game.dead) && Boolean(game.mate) && state !== 'dying'; // you are dead, and see what the other one sees
     const lit = light(s, time);
     let torch = { at: [0, 0, 0], way: [0, 0, 1], power: 0 };
     let heart = 0;
@@ -688,14 +917,19 @@ export function step(s, time) {
         });
         sound.mood({ fear: 0.25, hunt: 0, tired: 0, her: null, lamp: null, still: true, at: you.eye });
     } else {
-        if (playing) game.time += s;
+        if (playing || game.mate) game.time += s; // two players: the other one goes on, whatever happens to you
         for (const door of maze.swing(s)) sound.hinge([door.x, 1, door.z], 'thud', Math.hypot(door.x - you.x, door.z - you.z) > 2.5);
         const charge = you.battery;
-        movePlayer(you, maze, s, { mouse: settings.mouse / 100, calm: settings.calm, rests: RESTS }, (loud) => ghost?.hears(you.x, you.z, loud));
+        if (watches) watching(s);
+        else movePlayer(you, maze, s, { mouse: settings.mouse / 100, calm: settings.calm, rests: RESTS }, (loud) => ghost?.hears(you.x, you.z, loud));
         if (playing && charge && !you.battery) ui.note(you.spare ? 'The flashlight is empty. Press 3 for new batteries.' : 'The flashlight is empty. Find batteries.', 5000);
         else if (playing && charge >= 14 && you.battery < 14) ui.note('Your flashlight gets weak.');
-        const hunt = Boolean(ghost && ['hunt', 'attack', 'leap'].includes(ghost.state));
-        if (ghost && (playing || (state === 'dying' && ['flee', 'vanish'].includes(ghost.state))) && !waits() && ghost.live(s, you, game.need ? game.count() / game.need : 0, mind.fear) === 'hit') hit();
+        if (game.mate) accompany(s);
+        if (state === 'over') return;
+        const hunt = Boolean(ghost && ['hunt', 'attack', 'leap'].includes(ghost.state) && (!pair || (!game.dead && pair.hunted())));
+        // Two players: she never waits for one of them, because the other one goes on
+        const lives = game.mate || ((playing || (state === 'dying' && ['flee', 'vanish'].includes(ghost?.state))) && !waits());
+        if (ghost && lives && ghost.live(s, you, game.need ? game.count() / game.need : 0, mind.fear) === 'hit') hit();
         if (ghost?.woke) { ghost.woke = false; shocked(); }
         if (playing) game.shock = Math.max(0, game.shock - s);
         // What you must know about her: she only sees your light
@@ -703,7 +937,7 @@ export function step(s, time) {
         if (ghost && playing && !game.told.light && ghost.open && ghost.far < 9 && you.torch && !scare.kind && !['away', 'vanish', 'flee'].includes(ghost.state)) { game.told.light = true; ui.note('Do not shine at her. Switch off your flashlight, and she cannot see you.', 5000); }
         if (ghost?.began) { ghost.began = false; if (ghost.far < 12) { sound.sting(0.7); mind.tear = Math.max(mind.tear, 0.5); } }
         // The children. In the last chase they come although she is after you.
-        if (visits && playing && !scare.kind) {
+        if (visits && playing && !scare.kind && (!pair || visits.all.length || pair.visited())) {
             const kid = visits.live(s, { quiet: !you.frozen && !keys.has('KeyM') && (final ? !['attack', 'flee'].includes(ghost.state) : !hunt), final });
             if (kid) caught(kid);
         }
@@ -725,14 +959,15 @@ export function step(s, time) {
             if (now && state === 'dying') { // now you fall, and she is off
                 if (kind === 'death') { nurse.lift *= 0.5; ghost.flee([you.ahead[0], you.ahead[2]]); } else visits.end();
                 game.fall.begin(game.killer);
+                if (game.mate) game.dead = { x: you.x, z: you.z, turn: you.turn, height: 0, low: false, torch: false, battery: 0, hidden: null }; // where you lie
             } else if (now) letGo(kind);
         }
         game.throws?.live(s, playing && !final && !scare.kind && !hunt && !visits?.busy && !you.hidden && !you.frozen && !keys.has('KeyM'));
-        if (game.fall.on && game.fall.live(s)) return over();
+        if (game.fall.on && game.fall.live(s)) return game.mate && !pair.other.dead ? watch() : over();
         if (playing) back.walked();
         if (back.on && back.live(s)) awake();
         if (ghost && ghost.state !== 'away') nurse.pose(s * 1000, you.eye, sounds(nurse, true));
-        mind.live(s, { light: lit.you, her: ghost, hunt, drain: mode.drain, final, still: !playing || Boolean(scare.kind) || Boolean(visits?.busy) });
+        if (!watches) mind.live(s, { light: lit.you, her: ghost, hunt, drain: mode.drain, final, still: !playing || Boolean(scare.kind) || Boolean(visits?.busy) });
         if (mind.seen || inMind()) fake.pose(s * 1000, you.eye, sounds(fake, false));
         game.gun.live(s, { frozen: you.frozen || !playing, light: lit.you });
         if (game.gun.done) { game.gun.done = false; ui.flash('[data-use="gun"]', 'is-new'); keep(); }
@@ -744,10 +979,11 @@ export function step(s, time) {
         const { chest } = maze;
         if (chest) {
             if (lift(chest, s) && chest.open === 1) sound.hinge([chest.x, 0.7, chest.z], 'thud');
-            if (!back.on && !chest.known && Math.hypot(chest.x - you.x, chest.z - you.z) < 5 && maze.sees(you.x, you.z, chest.x, chest.z)) chest.known = true;
+            if (!back.on && !watches && !chest.known && Math.hypot(chest.x - you.x, chest.z - you.z) < 5 && maze.sees(you.x, you.z, chest.x, chest.z)) chest.known = true;
             chest.hint = final && !chest.holds.took; // now you need the gun
         }
-        if (final && playing && (game.bell -= s) < 0) { game.bell = 1.15; sound.bell([door.x, 2.3, door.z], !maze.sees(you.x, you.z, ...maze.middle(maze.exit))); }
+        if (game.calls > 0) game.calls -= s; // your friend waits at the exit
+        if ((final || game.calls > 0) && playing && (game.bell -= s) < 0) { game.bell = 1.15; sound.bell([door.x, 2.3, door.z], !maze.sees(you.x, you.z, ...maze.middle(maze.exit))); }
 
         sound.listen(you.eye, you.ahead);
         const near = game.youNear.reduce((best, one) => (!best || one[1] > best[1] ? one : best), null);
@@ -759,7 +995,7 @@ export function step(s, time) {
         if (playing) {
             ui.code(chest && !chest.want ? signs(maze) : null);
             const explored = Math.round(100 * game.been.size / maze.cells);
-            ui.hud({ you, books: game.count(), need: game.need, mode: mode.name, explored, prompt: scare.kind ? null : reach()?.words ?? '', task: scare.kind ? null : visits?.bar, goal: final ? `Get out. Follow the bell.${you.gun || !chest ? '' : ' The tranq gun is in the chest on your map.'}` : game.need ? 'Find the books. Then find the way out.' : 'Explore. Find the way out.' });
+            ui.hud({ you, books: game.count(), need: game.need, mode: mode.name, explored, prompt: scare.kind ? null : reach()?.words ?? '', task: scare.kind ? null : visits?.bar, goal: final ? `Get out. Follow the bell.${you.gun || !chest || chest.holds.took ? '' : ' The tranq gun is in the chest on your map.'}` : game.need ? `Find the books${game.mate && !pair.other.dead ? ' together' : ''}. Then find the way out.` : game.mate ? 'Explore. Find the way out together.' : 'Explore. Find the way out.' });
             ui.tape(scare.kind === 'kid' && !scare.black ? scare.time : null, scare.words);
             const reads = you.map && keys.has('KeyM');
             body.classList.toggle('is-reading', reads);
@@ -801,7 +1037,7 @@ export function step(s, time) {
     if (fall.on) { torch = fall.torch; game.dark = fall.black; game.gore = fall.gore; mind.tear = fall.tear; }
     else if (back.on) { torch = back.torch ?? torch; game.dark = back.black; } else if (scare.kind) game.dark = scare.black; else game.dark = smooth(game.dark, 0, s, state === 'play' ? 5 : 1.6);
     if (state !== 'dying') game.gore = Math.max(0, (game.gore ?? 0) - s * 0.3);
-    if (ghost?.state === 'flee' && ghost.time < 0.75 && playing) you.forced = { at: nurse.headAt, left: 0.1 }; // you see her go
+    if (ghost?.state === 'flee' && ghost.time < 0.75 && playing && (!pair || pair.after === pair.me)) you.forced = { at: nurse.headAt, left: 0.1 }; // you see her go
     game.hurt = Math.max(you.hp < 30 && !game.title ? 0.22 : 0, game.hurt - s * 0.9);
     game.beat = heart ? 1 : smooth(game.beat, 0, s, 7);
     const { door } = maze;
@@ -819,7 +1055,7 @@ export function step(s, time) {
     game.fly = game.fly.filter((fly) => {
         fly.time += s * 2.6;
         const t = Math.min(fly.time, 1) ** 2;
-        const to = [you.eye[0] + you.ahead[0] * 0.35, you.eye[1] - 0.3, you.eye[2] + you.ahead[2] * 0.35];
+        const to = fly.to?.() ?? [you.eye[0] + you.ahead[0] * 0.35, you.eye[1] - 0.3, you.eye[2] + you.ahead[2] * 0.35];
         const { one } = fly;
         things.push({ shape: shapes[one.look ?? one.kind], home: place(one.x + (to[0] - one.x) * t, one.y + (to[1] - one.y) * t + 0.12 * Math.sin(Math.PI * t), one.z + (to[2] - one.z) * t, one.turn + t * 4, (one.size ?? 1) * (1 - 0.55 * t)), light: 0.5, near: lampsOf(one), glow: 0.05, loose: true });
         return fly.time < 1;
@@ -839,7 +1075,7 @@ export function step(s, time) {
     const body_ = (one, shine) => nurses.push(...one.drawn(shine));
     if (game.title || (ghost && ghost.state !== 'away')) body_(nurse, lit.her);
     if (mind.seen || inMind()) body_(fake, lit.fake);
-    for (const kid of game.title ? Object.values(kids) : visits?.all ?? []) {
+    for (const kid of game.title ? Object.values(kids) : childrenOf(visits)) {
         if (kid.gone > 0.98) continue;
         kid.near ??= game.near(kid.x, kid.z);
         const shine = game.shine(kid.near, true);
@@ -847,10 +1083,12 @@ export function step(s, time) {
         if (kid.knifeAt) things.push({ shape: shapes.knife, home: kid.knifeAt, light: shine, near: lampsOf(kid), gone: kid.gone });
     }
     nurses.push(...fall.drawn(lit.you), ...back.drawn(lit.you));
+    const friend = game.mate?.friend;
+    if (friend) nurses.push(...friend.drawn(game.shine(game.mate.near, true), you.eye));
     for (const { what, ...one } of fall.on ? fall.things : []) things.push({ shape: shapes[what], light: lit.you, near: around, ...one });
     const calm = settings.calm ? 0.3 : 1;
     const { flash } = game.gun ?? {};
-    game.night = smooth(game.night ?? 0, you.torch || you.hidden || game.title || scare.kind ? 0 : 1, s, you.torch ? 8 : 0.8); // your eyes get used to the dark, because that is where she does not see you
+    game.night = smooth(game.night ?? 0, you.torch || (watches && friend?.torch) || you.hidden || game.title || scare.kind ? 0 : 1, s, you.torch ? 8 : 0.8); // your eyes get used to the dark, because that is where she does not see you
     const haze = state === 'play' && !scare.kind && !back.on ? clamp(game.shock / 3) * clamp((SHOCK - game.shock) * 5) * (settings.calm ? 0.4 : 1) : 0;
-    engine.draw({ house, film: house ? 1 : 0, eye: you.eye, ahead: you.ahead, torch, flash: fall.on ? fall.flash : back.on ? back.flash : flash ? [flash[0], flash[1], flash[2], flash[3] * (settings.calm ? 3 : 11)] : null, bounce: game.hands?.bounce ?? [0, 0, 1, 0], lamps: game.lamps, hue: game.hue, things, nurses, fear: mind.fear, hurt: fall.on ? fall.hurt : scare.kind ? Math.min(game.hurt, 0.3) : game.hurt, dark: game.dark, light: settings.light / 100 * 1.25, calm, beat: game.beat * Math.max(mind.fear, haze), haze, tear: mind.tear * calm, tape: (scare.kind === 'kid' ? scare.tape ?? 0 : back.tape) * (settings.calm ? 0.45 : 1), snow: scare.kind === 'kid' ? scare.snow ?? 0 : back.snow, gore: Math.max(game.gore ?? 0, scare.kind && !inMind() ? scare.gore : 0), base: 0.005 + (final ? 0.01 : 0) + 0.022 * game.night + (you.hidden ? 0.035 : 0), roll: you.roll, zoom: fall.zoom * scare.zoom * back.zoom * (1 + (you.running ? 0.06 : 0)) }, time % 1000);
+    engine.draw({ house, film: house ? 1 : 0, eye: you.eye, ahead: you.ahead, torch, mate: friend?.beam(), flash: fall.on ? fall.flash : back.on ? back.flash : flash ? [flash[0], flash[1], flash[2], flash[3] * (settings.calm ? 3 : 11)] : null, bounce: game.hands?.bounce ?? [0, 0, 1, 0], lamps: game.lamps, hue: game.hue, things, nurses, fear: mind.fear, hurt: fall.on ? fall.hurt : scare.kind ? Math.min(game.hurt, 0.3) : game.hurt, dark: game.dark, light: settings.light / 100 * 1.25, calm, beat: game.beat * Math.max(mind.fear, haze), haze, tear: mind.tear * calm, tape: (scare.kind === 'kid' ? scare.tape ?? 0 : back.tape) * (settings.calm ? 0.45 : 1), snow: scare.kind === 'kid' ? scare.snow ?? 0 : back.snow, gore: Math.max(game.gore ?? 0, scare.kind && !inMind() ? scare.gore : 0), base: 0.005 + (final ? 0.01 : 0) + 0.022 * game.night + (you.hidden ? 0.035 : 0), roll: you.roll, zoom: fall.zoom * scare.zoom * back.zoom * (1 + (you.running ? 0.06 : 0)) }, time % 1000);
 }

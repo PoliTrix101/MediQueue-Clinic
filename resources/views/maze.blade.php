@@ -135,6 +135,7 @@
     <p class="whisper" aria-hidden="true"></p>
     <canvas class="map" width="560" height="560" aria-hidden="true"></canvas>
     <div class="slats" aria-hidden="true"></div>
+    <div class="watch"><p>You are dead. You see what your friend sees.</p><button type="button" data-do="halt">Menu</button></div>
     <div class="touch with-bars" aria-hidden="true">
         <div class="touch-stick"><i></i></div>
         <div class="touch-acts"><button type="button" class="touch-gun" data-key="Gun" hidden>Load</button><button type="button" class="touch-light" data-key="KeyF">Light off</button><button type="button" data-key="KeyM">Map</button><button type="button" data-key="KeyC">Low</button><button type="button" data-key="ShiftLeft">Run</button><button type="button" data-key="KeyE">Take</button></div>
@@ -146,6 +147,7 @@
         <nav>
             <button type="button" data-do="continue" hidden>Continue</button>
             <button type="button" data-do="modes">New game</button>
+            <button type="button" data-do="friend">Two players</button>
             <a class="to-library" href="{{ route('library') }}">Educational Horror Mode</a>
             <button type="button" data-do="options">Options</button>
             <button type="button" data-do="controls">Controls</button>
@@ -161,6 +163,30 @@
                 <button type="button" data-mode="{{ $mode }}"><b>{{ $title }}</b><span>{{ $words }}</span><em>{{ $books }}</em></button>
             @endforeach
         </div>
+        <button type="button" class="page-back" data-do="back">Back</button>
+    </section>
+
+    <section class="page" data-page="friend" aria-labelledby="friendTitle" hidden>
+        <h2 class="torn" id="friendTitle">Two players</h2>
+        <p class="page-note">For now both of you play on this computer. Open the game in a second window, and put the two windows next to each other. Nobody comes for the player in the window that you do not use. Who dies watches the other one, and it is over when both of you are dead.</p>
+        <div class="rooms">
+            <div class="host">
+                <label for="roomMode">How brave are you?</label>
+                <select id="roomMode" autocomplete="off">
+                    @foreach($modes as $mode => [$title, , $books])
+                        <option value="{{ $mode }}" @selected($mode === 'easy')>{{ $title }}, {{ lcfirst($books) }}</option>
+                    @endforeach
+                </select>
+                <button type="button" class="act act-main" data-do="room">Make a room</button>
+            </div>
+            <form class="join">
+                <label for="roomCode">Or type in the code of a room</label>
+                <input id="roomCode" name="code" inputmode="numeric" maxlength="7" autocomplete="off" placeholder="000 000">
+                <button class="act">Go in</button>
+            </form>
+        </div>
+        <output class="room-code" hidden></output>
+        <p class="room-says" role="status"></p>
         <button type="button" class="page-back" data-do="back">Back</button>
     </section>
 

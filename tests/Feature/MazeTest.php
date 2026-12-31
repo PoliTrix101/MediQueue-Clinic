@@ -63,6 +63,7 @@ class MazeTest extends TestCase
         foreach (['none', 'easy', 'medium', 'hard', 'extreme', 'nightmare'] as $mode) {
             $page->assertSee("data-mode=\"{$mode}\"", false);
         }
+        $page->assertSeeInOrder(['data-do="friend"', 'data-page="friend"', 'id="roomMode"', 'data-do="room"', 'class="join"', 'class="room-code"', 'class="room-says"'], false);
         $page->assertSeeInOrder(['THANKS FOR PLAYING', 'PLEASE SEND FEEDBACK TO OUR CLINIC', 'TY <3']);
     }
 
@@ -96,7 +97,7 @@ class MazeTest extends TestCase
     public function test_the_game_comes_in_one_answer_and_only_once(): void
     {
         $answer = $this->actingAs(User::factory()->create())->get('/maze/play')->assertOk()
-            ->assertJsonStructure(['main', 'maze', 'doors', 'models', 'engine', 'real', 'house', 'flesh', 'child', 'nurse', 'ghost', 'scare', 'kids', 'visit', 'voice', 'gun', 'hands', 'sanity', 'player', 'audio', 'ui']);
+            ->assertJsonStructure(['main', 'maze', 'doors', 'models', 'engine', 'real', 'house', 'flesh', 'child', 'nurse', 'ghost', 'scare', 'kids', 'visit', 'voice', 'gun', 'hands', 'sanity', 'player', 'link', 'share', 'friend', 'pair', 'audio', 'ui']);
 
         // The numbers of books that the menu promises are the numbers in the game
         foreach (['none' => 0, 'easy' => 7, 'medium' => 8, 'hard' => 9, 'extreme' => 10, 'nightmare' => 15] as $mode => $books) {

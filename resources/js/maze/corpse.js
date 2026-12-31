@@ -23,7 +23,7 @@ const [BLOOD, BONE] = [0x5c0a07, 0xcdbf9c];
 const skin = (rip = 0.12) => (x, y, z) => [M.wax, say(1, 0, rip), x, z]; // without bruises: nobody would see it in the dark
 const cloth = (colour, [cx, cz], more = 0) => (x, y, z) => [M.wool, colour, clamp(1.05 - hypot(x - cx, (z - cz) * 0.72) * (2.6 - more)) + 0.5 * clamp(1 - y / 0.05) * clamp(1.3 - hypot(x, z - 0.35) * 1.4), 0];
 const folds = (x, y, z) => 0.0045 * sin(z * 52 + 9 * sin(x * 13 + 1)) * sin(x * 21 + z * 9) + 0.003 * sin(z * 95 + x * 60);
-const former = (shape) => (what, box, fine, look) => net(what, box, fine, (x, y, z, ...way) => { const [material, colour, u, v] = look(x, y, z); return shape.look(material, colour).vert(x, y, z, ...way, u, v, clamp(0.35 + y * 9)); }, shape.faces);
+export const former = (shape) => (what, box, fine, look) => net(what, box, fine, (x, y, z, ...way) => { const [material, colour, u, v] = look(x, y, z); return shape.look(material, colour).vert(x, y, z, ...way, u, v, clamp(0.35 + y * 9)); }, shape.faces);
 /* Where two materials meet, a triangle has only one of them, or the colour of one would be read as something else by the other */
 function part(shape) {
     const { points, faces, cells } = shape;
@@ -37,7 +37,7 @@ function part(shape) {
     }
     return shape;
 }
-const pack = (shape, dress, who = 'boy') => dress(part(shape).pack((p, from, cell) => (Array.isArray(cell) ? cell : [max(cell, 0), max(cell, 0), 255, 0])), who);
+export const pack = (shape, dress, who = 'boy') => dress(part(shape).pack((p, from, cell) => (Array.isArray(cell) ? cell : [max(cell, 0), max(cell, 0), 255, 0])), who);
 
 /* A hand on the floor: its wrist is at a, c. way: 1 to the front, -1 to the back */
 function hand(x, y, z, a, c, way) {

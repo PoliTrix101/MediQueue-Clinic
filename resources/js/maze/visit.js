@@ -20,9 +20,9 @@ const from = ([low, high]) => low + Math.random() * (high - low);
 const toward = (v) => Math.atan2(Math.sin(v), Math.cos(v));
 
 /* game: maze, you, ghost, mode, mind. kids: { girl, boy, doll } (kids.js). note, say: words on the screen. */
-export function makeVisits({ maze, you, ghost, mode, mind }, { kids, note, say: words }) {
+export function makeVisits({ maze, you, ghost, mode, mind }, { kids, note, say: words }) { // others: they are with the other one of two players (pair.js)
     const say = (text) => words(text, 38); // under the task
-    const visits = { all: [], bar: null, shreds: [], busy: false, chase: false, next: from([38, 58]), wave: FIRST, met: {} };
+    const visits = { all: [], others: [], bar: null, shreds: [], busy: false, chase: false, next: from([38, 58]), wave: FIRST, met: {} };
     const rule = mode.kids;
     const fast = () => rule.fast * (you.hp < 30 ? 0.88 : 1); // who is hurt runs slower, and must still get away
     let bag = [];
@@ -153,6 +153,7 @@ export function makeVisits({ maze, you, ghost, mode, mind }, { kids, note, say: 
 
     /* A dart is in it. It falls, and does not come back this time. */
     visits.stun = (kid, seconds) => {
+        if (visits.others.includes(kid)) return visits.shoots(kid);
         if (!visits.all.includes(kid) || ['leaves', 'down'].includes(kid.does)) return false;
         set(kid, 'down');
         Object.assign(kid, { down: seconds, speed: 0, knife: 0 });
@@ -163,7 +164,7 @@ export function makeVisits({ maze, you, ghost, mode, mind }, { kids, note, say: 
     /* This one got you, and the others go */
     visits.only = (kid) => { for (const one of visits.all) if (one !== kid) one.put(-50, -50); Object.assign(visits, { all: [kid], bar: null, chase: false }); };
     /* Whom you can shoot */
-    visits.targets = () => visits.all.filter((kid) => kid.gone < 0.6 && !['leaves', 'down'].includes(kid.does));
+    visits.targets = () => [...visits.all, ...visits.others].filter((kid) => kid.gone < 0.6 && !['leaves', 'down'].includes(kid.does));
     /* It is over, for all of them. won: you did what they wanted. */
     visits.end = () => {
         for (const kid of visits.all) kid.put(-50, -50);

@@ -47,7 +47,7 @@ export function fail(words) {
 let open = null;
 const before = [];
 export function show(name, back = false) {
-    if (open && !back && name && ['options', 'controls', 'modes'].includes(name)) before.push(open);
+    if (open && !back && name && ['options', 'controls', 'modes', 'friend'].includes(name)) before.push(open);
     else if (!back) before.length = 0;
     for (const page of document.querySelectorAll('.page')) page.hidden = page.dataset.page !== name;
     open = name;

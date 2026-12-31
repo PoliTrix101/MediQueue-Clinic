@@ -236,6 +236,18 @@ export function step(at, how = 'walk', gain = 1) {
     puff(s.in, t + (how === 'run' ? 0.04 : 0.08), 0.06, 'bandpass', 950 * k, 1, 0.26);
     s.end(2.5);
 }
+/* The steps of the other player, from where they are. behind: a wall is in between. */
+export function walks(at, how, behind) {
+    if (!ready()) return;
+    const t = now();
+    const [strong, deep] = { walk: [0.75, 112], run: [1.5, 100], low: [0.2, 118] }[how];
+    const s = spot(at, { behind: behind ? 0.45 : 0, near: 2, gain: strong, wet: 0.6 });
+    const k = between(0.85, 1.1);
+    tone(s.in, t, 0.1, deep * k, 46, 0.8);
+    puff(s.in, t, 0.05, 'bandpass', 1350 * k, 1.2, 0.5);
+    puff(s.in, t + (how === 'run' ? 0.04 : 0.08), 0.06, 'bandpass', 900 * k, 1, 0.26);
+    s.end(2.5);
+}
 /* Her hands and feet: wet skin on tiles, and nails */
 export function crawl(at, fast, isHand, behind) {
     if (!ready()) return;

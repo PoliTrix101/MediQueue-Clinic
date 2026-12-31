@@ -172,6 +172,11 @@ kbd { display: inline-block; min-width: 26px; padding: 1px 7px; border: 1px soli
 .hud-prompt:empty { display: none; }
 .note { position: fixed; bottom: 21%; left: 50%; z-index: 5; width: max-content; max-width: calc(100% - 40px); text-align: center; text-shadow: 0 0 10px #000, 0 1px 2px #000; translate: -50%; opacity: 0; transition: opacity .5s; pointer-events: none; }
 .note.is-on { opacity: 1; }
+/* Two players, and you are dead: over the picture of the other one */
+.watch { position: fixed; inset: auto 0 calc(26px + env(safe-area-inset-bottom)); z-index: 6; display: none; justify-content: center; align-items: center; gap: 12px 22px; flex-wrap: wrap; padding: 0 20px; text-align: center; text-shadow: 0 0 10px #000, 0 1px 2px #000; }
+.is-watching .watch { display: flex; }
+.watch button { min-height: 44px; padding: 0 20px; border: 1px solid rgb(221 211 194 / 35%); border-radius: 2px; background: rgb(8 5 4 / 70%); }
+.watch button:is(:hover, :focus-visible) { border-color: var(--fresh); }
 .whisper { position: fixed; z-index: 5; font: 700 clamp(26px, 4vw, 56px)/1 var(--loud); color: var(--fresh); filter: url(#torn); opacity: 0; pointer-events: none; }
 .whisper.is-on { animation: whisper 1.9s; }
 @keyframes whisper { 8%, 22%, 60% { opacity: .75; } 14%, 100% { opacity: 0; } }
@@ -184,7 +189,7 @@ kbd { display: inline-block; min-width: 26px; padding: 1px 7px; border: 1px soli
 
 /* Menu, options, pause and the endings */
 .page { position: fixed; inset: 0; z-index: 20; display: flex; flex-direction: column; justify-content: safe center; align-items: flex-start; gap: 26px; overflow: auto; padding: 32px clamp(24px, 7vw, 110px); background: linear-gradient(90deg, rgb(4 2 2 / 88%), rgb(4 2 2 / 46%) 60%, transparent); animation: page-in .5s; }
-.page[data-page="pause"], .page[data-page="options"], .page[data-page="controls"] { background: rgb(4 2 2 / 84%); }
+.page[data-page="pause"], .page[data-page="options"], .page[data-page="controls"], .page[data-page="friend"] { background: rgb(4 2 2 / 84%); }
 @keyframes page-in { from { opacity: 0; } }
 .page h1 { font-size: clamp(54px, 9vw, 138px); }
 .page h2 { font-size: clamp(42px, 6vw, 84px); }
@@ -198,6 +203,15 @@ kbd { display: inline-block; min-width: 26px; padding: 1px 7px; border: 1px soli
 .modes b { font: 700 29px/1 var(--loud); }
 .modes span { color: var(--dim); font-size: 15px; }
 .modes em { font-style: normal; font-size: 15px; }
+.rooms { display: flex; flex-wrap: wrap; align-items: end; gap: 22px 40px; }
+.join, .host { display: grid; grid-template-columns: 150px auto; gap: 8px 10px; }
+.host { grid-template-columns: 190px auto; }
+.join label, .host label { grid-column: 1 / -1; color: var(--dim); font-size: 15px; }
+.host select { min-height: 48px; padding: 0 10px; border: 1px solid rgb(221 211 194 / 30%); border-radius: 2px; background: #120c0a; }
+.join input { min-height: 48px; padding: 0 14px; border: 1px solid rgb(221 211 194 / 28%); border-radius: 2px; background: rgb(0 0 0 / 45%); font-size: 20px; font-variant-numeric: tabular-nums; }
+.rooms .act-main { margin: 0; }
+.room-code { font: 700 clamp(48px, 7vw, 92px)/1 var(--type); font-variant-numeric: tabular-nums; }
+.room-says { min-height: 1.5em; color: var(--dim); }
 .options { display: grid; gap: 14px; width: min(560px, 100%); }
 .options label { display: grid; grid-template-columns: 190px 1fr 52px; align-items: center; gap: 14px; min-height: 32px; }
 .options .tick { display: flex; }

@@ -1,4 +1,5 @@
 /build
+/site
 /key
 *.apk
 *.zip

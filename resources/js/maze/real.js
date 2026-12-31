@@ -10,8 +10,14 @@ export const LAYERS = ['decrepit_wallpaper', 'old_wooden_floor_01', 'broken_bric
 export const H = { wall: 40, ceiling: 41, board: 42, timber: 43, trim: 44, cloth: 45, glass: 46, bulb: 47, flame: 48, rug: 49, curl: 50, wax: 51, rust: 52, china: 53, sheet: 54, wire: 55, rubble: 56, bottle: 57, slat: 58, art: 59, screen: 60, shot: 61 };
 
 /* What every real surface shares: its picture, and the three lights */
+/* The flashlight of the other player (friend.js). It is a little warmer than yours, so you see whose light it is. */
+export const MATE = `
+    uniform highp sampler2DShadow mateDark; uniform mat4 mateSun; uniform vec3 mateAt, mateWay; uniform float mate;
+    float mateCone(vec3 p, out vec3 to, out float far) { to = mateAt - p; far = length(to); to /= far; float c = dot(-to, mateWay); return mate * (smoothstep(.815, .95, c) * .55 + smoothstep(.94, .995, c) * .75) / (.5 + far * far * .1); }
+    float mateOpen(vec3 p, float wide) { vec4 s = mateSun * vec4(p, 1); vec3 q = s.xyz / s.w * .5 + .5; if (s.w < 0. || any(lessThan(q.xy, vec2(0))) || any(greaterThan(q.xy, vec2(1)))) return 1.;
+        q.z -= .0002; float sum = 0.; for (int i = 0; i < 4; i++) sum += textureLod(mateDark, vec3(q.xy + (vec2(i & 1, i >> 1) - .5) * wide, q.z), 0.); return sum / 4.; }`;
 export const LIGHT = `
-    precision highp sampler2DArray; precision highp sampler2DShadow;
+    precision highp sampler2DArray; precision highp sampler2DShadow; ${MATE}
     uniform sampler2D noise; uniform sampler2DArray looks, feels; uniform vec3 eye, hue; uniform float time, fear, base, texel;
     uniform sampler2DShadow bulbDark, moonDark; uniform mat4 bulbView, moonView; uniform vec3 bulbAt, bulbHue, moonWay, moonHue, roomLow, roomHigh; uniform vec4 flash; // flash: where the gun is, and how bright its shot
     struct Look { vec3 paint; float rough, metal; vec2 tilt; };
@@ -36,6 +42,7 @@ export const LIGHT = `
     vec3 lights(vec3 P, vec3 n, vec3 flat_, vec3 see, float away, Look s, float shade, float lamp, vec3 thin) {
         vec3 soft = vec3(0), gleam = vec3(0), f0 = mix(vec3(.04), s.paint, s.metal), to; float far, beam = cone(P, to, far);
         if (beam > .002 && (dot(n, to) > 0. || thin.r > 0.)) { beam *= torchOpen(P + flat_ * (.004 + far * .0025), texel * 1.7); vec3 cool = vec3(.93, .97, 1.) * beam; shineOn(n, see, to, cool * 2.1, f0, s.rough, soft, gleam); soft += cool * (.03 * shade + thin * max(-dot(n, to), 0.)); }
+        if (mate > .01) { float shine = mateCone(P, to, far); if (shine > .002 && (dot(n, to) > 0. || thin.r > 0.)) { shine *= mateOpen(P + flat_ * (.006 + far * .003), .004); vec3 warm = vec3(1., .93, .8) * shine; shineOn(n, see, to, warm * 2.1, f0, s.rough, soft, gleam); soft += warm * (.03 * shade + thin * max(-dot(n, to), 0.)); } }
         vec3 air = vec3(0);
         if (bulbHue.r > .001) { vec3 d = bulbAt - P; float r2 = dot(d, d); d *= inversesqrt(r2); if (r2 < 60. && (dot(n, d) > 0. || thin.r > 0.)) { float open_ = bulbOpen(P, flat_); vec3 power = bulbHue / (.12 + r2); shineOn(n, see, d, power * open_ * (.35 + .65 * shade), f0, s.rough, soft, gleam); soft += power * open_ * thin * max(-dot(n, d), 0.); air += bulbHue * .0085 * (lead < 0. ? smoothstep(5.5, 2., sqrt(r2)) : lead) * (1. + .5 * n.y * sign(1.2 - P.y)); } }
         float all = length(lampWay); if (all > .002) { vec3 d = lampWay / all; shineOn(n, see, d, hue * all * (.35 + .65 * shade), f0, s.rough, soft, gleam); soft += hue * all * (.07 * shade + thin * max(-dot(n, d), 0.)); }

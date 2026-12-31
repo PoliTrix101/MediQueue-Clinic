@@ -178,7 +178,7 @@ export function makeGhost(maze, mode, body) {
         turn(...to, 14);
         her.far = Math.hypot(player.x - body.x, player.z - body.z);
         Object.assign(body, { fly: 4 * high * t * (1 - t), low: body.low * Math.exp(-s * 14), rear: Math.min(0.6, body.rear + s * 4), reach: Math.min(1, body.reach + s * 6), jaw: 2.5, speed: 0 });
-        const got = !slams && seen && player.torch && !player.hidden && ((t === 1 && her.far < 1.15) || (t > 0.5 && body.fly < 0.8 && her.far < 0.75));
+        const got = !player.remote && !slams && seen && player.torch && !player.hidden && ((t === 1 && her.far < 1.15) || (t > 0.5 && body.fly < 0.8 && her.far < 0.75));
         if (t < 1 && !slams && !got) return null;
         // She lands
         Object.assign(her, { jump: null, cool: LEAP.cool, lost: 0, rests: 0.45 });
@@ -304,9 +304,11 @@ export function makeGhost(maze, mode, body) {
         [body.x, body.z] = maze.push(body.x + fz * far, body.z - fx * far, 0.24);
     }
 
-    /* Every frame. player: x, z, eye, ahead, hidden, torch, low, running. Returns 'hit' when she gets you. */
+    /* Every frame. player: x, z, eye, ahead, hidden, torch, low, running. Returns 'hit' when she gets you.
+       remote: it is the other one of two players, and their own window says whether she got them (pair.js). */
     her.live = (s, player, share, fear) => {
         her.time += s;
+        her.knocks = false;
         her.angry = her.final ? 1 : share;
         her.far = Math.hypot(player.x - body.x, player.z - body.z);
         const here = maze.cellAt(player.x, player.z);
@@ -432,7 +434,7 @@ export function makeGhost(maze, mode, body) {
                 set('search');
                 sound.whisper([body.x, 0.6, body.z], 1);
             } else if (her.rests) drive(s, null, 0); // she has just landed
-            else if (seen && !player.hidden && !her.dark && her.far < CELL * 1.6) { her.way = []; drive(s, [player.x, player.z], speed); }
+            else if (seen && !player.hidden && !her.dark && her.far < CELL * 1.6) { her.way = []; drive(s, player.remote && her.far < 0.7 ? null : [player.x, player.z], speed); }
             else if (player.hidden && player.caught && seen && her.far < CELL * 1.3) { // she saw which locker you took
                 her.way = [];
                 drive(s, [player.x, player.z], speed);
@@ -443,7 +445,7 @@ export function makeGhost(maze, mode, body) {
                 if (there_ && her.lost > 0.8 || her.lost > mode.keeps) { set('search'); her.tries = safe ? 2 : 3 + Math.round(3 * her.angry); sound.whisper([body.x, 0.6, body.z], 1); }
             }
             if (her.far < 1.7 && !her.dark) { rear = 0.35; body.reach = Math.min(0.6, body.reach + s * 3); }
-            if ((her.far < 0.95 && seen && player.torch && !player.hidden && Math.abs(body.climb ?? 0) < 0.8) || player.pulled) {
+            if (!player.remote && ((her.far < 0.95 && seen && player.torch && !player.hidden && Math.abs(body.climb ?? 0) < 0.8) || player.pulled)) {
                 player.pulled = false;
                 her.lost = 0;
                 set('attack');
@@ -451,7 +453,7 @@ export function makeGhost(maze, mode, body) {
             }
         }
         if (!her.sees) passes(s, player);
-        if (her.claws) { her.claws = false; rear = 0.4; body.reach = Math.min(0.7, body.reach + s * 5); } // she scratches at the door
+        if (her.claws) { her.claws = false; her.knocks = true; rear = 0.4; body.reach = Math.min(0.7, body.reach + s * 5); } // she scratches at the door
         body.cling = cling(s);
         body.jaw = jaw;
         body.rear += (rear - body.rear) * (1 - Math.exp(-s * 6));
