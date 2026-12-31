@@ -63,6 +63,7 @@ kbd { display: inline-block; min-width: 26px; padding: 1px 7px; border: 1px soli
 .card.is-torn { filter: url(#tear); }
 .card-top { padding-bottom: 10px; border-bottom: 3px double #1b1610; font: 700 30px/1 var(--loud); }
 .card-face { position: absolute; top: 78px; right: 24px; display: grid; place-items: center; overflow: hidden; width: 84px; height: 101px; border: 4px solid #e3ddc4; background: #8d8874; box-shadow: 0 3px 9px rgb(0 0 0 / 55%); font: 700 44px/1 var(--loud); rotate: 3deg; }
+.card-face img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; object-position: 50% 30%; filter: grayscale(1) sepia(.3) contrast(1.15); } /* hall.js draws it again, with noise */
 .card-face canvas { position: absolute; inset: 0; width: 100%; height: 100%; image-rendering: pixelated; }
 .card dl { display: grid; gap: 7px; margin: 14px 0 16px; }
 .card dt { font-size: 14px; color: #372d1d; }

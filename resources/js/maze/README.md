@@ -40,7 +40,7 @@ Nobody plays without an account. Guests only get the login, and these scripts ar
 
 ## Before the menu
 
-The corridor behind the login and behind the admission card is not part of the game: it is `public/js/hall.js`, because guests see it too. It looks like an old video tape. The lamps go out, and each time they come back she stands nearer (`WALK` and `ACT` at the top say how near and how often). The card is on the same tape: it goes dark with the lamps, it tears, and for a moment it says something else (`WRONG`). The rule about scares below is also for these words.
+The corridor behind the login and behind the admission card is not part of the game: it is `public/js/hall.js`, because guests see it too. It looks like an old video tape. The lamps go out, and each time they come back she stands nearer (`WALK` and `ACT` at the top say how near and how often). The card is on the same tape: it goes dark with the lamps, it tears, and for a moment it says something else (`WRONG`). The photo on it is the profile picture from MediQueue, or somebody without a face when there is none. The rule about scares below is also for these words.
 
 A worker draws the corridor, because the page stands still for up to a second and a half while the game gets ready. The first visit takes about two seconds to prepare it, and until then there is only snow on the tape. It stops when the menu is there, so the game has the graphics chip for itself. Without WebGL 2 or workers people see the plain corridor from `maze.css`. With "less flashing" nothing tears and there is no snow, and the lamps get dark slowly.
 

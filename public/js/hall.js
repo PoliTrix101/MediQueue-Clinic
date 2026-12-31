@@ -154,19 +154,29 @@
         return canvas.toDataURL();
     }
 
-    /* The photo on the card: somebody without a face. When the card is wrong, it is a photo of her. */
+    /* The photo on the card: the profile picture, copied so often that its colours are gone, or somebody without a face. When the card is wrong, it is a photo of her. */
     function portrait(box) {
-        const canvas = Object.assign(document.createElement('canvas'), { width: 48, height: 58 });
+        const canvas = Object.assign(document.createElement('canvas'), { width: 96, height: 116 });
         const pen = canvas.getContext('2d', { willReadFrequently: true });
+        const own = box.querySelector('img');
+        let photo = null; // it is made small only once, because it can be a very big one
         const round = (x, y, w, h, color) => { pen.fillStyle = color; pen.beginPath(); pen.ellipse(x, y, w, h, 0, 0, 2 * PI); pen.fill(); };
+        own?.decode().then(() => {
+            const small = Object.assign(document.createElement('canvas'), { width: 96, height: 116 });
+            const [wide, high] = [own.naturalWidth, own.naturalHeight];
+            const part = min(wide / 96, high / 116); // as much of it as fits, and the face is mostly in the upper half
+            Object.assign(small.getContext('2d'), { imageSmoothingQuality: 'high' }).drawImage(own, (wide - 96 * part) / 2, (high - 116 * part) * 0.3, 96 * part, 116 * part, 0, 0, 96, 116);
+            photo = small;
+        }).catch(() => { /* then nobody has a face */ });
         box.append(canvas);
         return (frame, wrong, clear) => {
             if (frame % 2 && !wrong) return;
-            pen.setTransform(1, 0, 0, 1, 0, 0);
+            const mine = photo && !wrong;
+            pen.setTransform(2, 0, 0, 2, 0, 0);
             pen.fillStyle = wrong ? '#5b1712' : '#8d8874';
             pen.fillRect(0, 0, 48, 58);
             if (wrong) {
-                pen.setTransform(1, 0.05, -0.16, 1, 5, 0);
+                pen.setTransform(2, 0.1, -0.32, 2, 10, 0);
                 round(24, 27, 19, 25, '#070404');
                 pen.fillRect(5, 27, 38, 40);
                 round(24, 29, 11, 17, '#b9b09a');
@@ -174,15 +184,24 @@
                 round(24, 39, 4.5 + chance(frame) * 2, 8, '#120303');
                 pen.fillStyle = '#ff3a2a'; pen.fillRect(19, 25, 1, 1); pen.fillRect(29, 25, 1, 1);
                 pen.fillStyle = '#070404'; pen.fillRect(11, 8, 4, 50); pen.fillRect(33, 8, 5, 50); pen.fillRect(22, 6, 2, 25);
+            } else if (mine) {
+                pen.drawImage(photo, 0, 0, 48, 58);
             } else {
                 round(24, 60, 22, 18, '#26221b');
                 round(24, 26, 10.5, 13.5, '#26221b');
             }
-            const dots = pen.getImageData(0, 0, 48, 58);
-            for (let i = 0; i < dots.data.length; i += 4) {
-                const [y, noise] = [floor(i / 192), (Math.random() - 0.5) * (clear ? 26 : 74) - (floor(i / 192) % 2) * 12];
-                const flash = !clear && floor(chance(frame + y) * 26) === 0 ? 60 : 0;
-                for (let k = 0; k < 3; k++) dots.data[i + k] += noise + flash;
+            const dots = pen.getImageData(0, 0, 96, 116);
+            const { data } = dots;
+            const rough = clear ? 26 : mine ? 58 : 74;
+            const grain = Float32Array.from({ length: 48 * 58 }, () => (Math.random() - 0.5) * rough); // one for every four points
+            for (let i = 0; i < data.length; i += 4) {
+                const [x, y] = [(i / 4) % 96 >> 1, floor(i / 768)];
+                const more = grain[y * 48 + x] - (y % 2) * 12 + (!clear && floor(chance(frame + y) * 26) === 0 ? 60 : 0);
+                if (mine) {
+                    const grey = clamp((data[i] * 0.3 + data[i + 1] * 0.59 + data[i + 2] * 0.11 - 128) / 255 * 1.25 + 0.5) * 226 + 14;
+                    [data[i], data[i + 1], data[i + 2]] = [grey, grey * 0.96, grey * 0.82];
+                }
+                for (let k = 0; k < 3; k++) data[i + k] += more;
             }
             pen.putImageData(dots, 0, 0);
         };

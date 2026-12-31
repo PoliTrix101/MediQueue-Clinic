@@ -9,6 +9,8 @@
         'extreme' => ['Extreme', 'You cannot outrun her for long. The children come often.', '10 books'],
         'nightmare' => ['Nightmare', 'Almost no medicine. She knows. The children do not let go.', '15 books'],
     ];
+    // The same picture as in MediQueue: nurses and admins have it on their account, everybody else on the student record
+    $photo = in_array($user?->role, ['admin', 'nurse'], true) ? $user->profile_photo : $user?->student?->profile_photo;
     $sliders = ['master' => ['Master volume', 0, 100], 'ambient' => ['Ambient and music', 0, 100], 'effects' => ['Sound effects', 0, 100], 'mouse' => ['Mouse speed', 10, 200], 'light' => ['Brightness', 60, 180]];
 @endphp
 <!DOCTYPE html>
@@ -94,7 +96,7 @@
     {{-- Slides in on the right: who you are, and whether the clinic knows you --}}
     <aside class="card" role="status" data-state="checking">
         <p class="card-top"><span>Patient admission</span></p>
-        <span class="card-face" aria-hidden="true">{{ Str::upper(Str::substr($user->name, 0, 1)) }}</span>
+        <span class="card-face" aria-hidden="true">{{ Str::upper(Str::substr($user->name, 0, 1)) }}@if($photo && Storage::disk('public')->exists($photo))<img src="{{ asset('storage/' . $photo) }}" alt="">@endif</span>
         <dl>
             <div><dt>Name</dt><dd data-card="name">&nbsp;</dd></div>
             <div><dt>Account</dt><dd data-card="email">&nbsp;</dd></div>
