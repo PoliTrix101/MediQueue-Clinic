@@ -51,7 +51,7 @@
     </div>
 </section>
 
-{{-- The way into the horror game for who is logged in: the big sign is only on the login page. Not while the nurse waits for this student. --}}
+{{-- The way into the horror game for who is logged in: it starts before the gate of the college (campus.blade.php). Not while the nurse waits for this student. --}}
 @if($queue?->status !== 'in_consultation')
     <section class="game-card" aria-labelledby="gameTitle">
         <div>
@@ -59,7 +59,7 @@
             <p>Play the horror game. A message comes up in it when it is your turn.</p>
             <p class="small"><strong>Enter at your own risk!</strong> It has jumpscares, blood, loud sounds and flashing lights. If you get nightmares, or something here makes you uncomfortable, please do not play this game.</p>
         </div>
-        <a href="{{ route('maze') }}" class="btn">Play the horror game</a>
+        <a href="{{ route('campus') }}" class="btn">Play the horror game</a>
     </section>
 @endif
 

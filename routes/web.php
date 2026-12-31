@@ -85,6 +85,7 @@ Route::get('/clinic/medicines', MedicineRoomController::class)
 
 // The horror game behind the door of the school. Guests see its login, and only accounts get the game.
 Route::get('/maze', [MazeController::class, 'show'])->name('maze');
+Route::view('/campus', 'campus')->middleware('auth')->name('campus'); // the walk to that door, from the dashboard
 Route::middleware('auth')->group(function () {
     Route::get('/maze/verify', [MazeController::class, 'verify'])->name('maze.verify');
     Route::get('/maze/play', [MazeController::class, 'game'])->name('maze.game');

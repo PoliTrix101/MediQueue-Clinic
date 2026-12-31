@@ -58,7 +58,7 @@
                 <input type="password" id="password" name="password" autocomplete="current-password" autocapitalize="none" spellcheck="false" required>
                 <button class="act act-main"><span>Sign in</span></button>
             </form>
-            <a class="slip-back" href="{{ route('login') }}">Turn around and leave</a>
+            <a class="slip-back" href="{{ route('login') }}#thrown-out">Turn around and leave</a>
         </section>
     </main>
     <script>

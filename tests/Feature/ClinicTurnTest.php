@@ -167,7 +167,7 @@ class ClinicTurnTest extends TestCase
     {
         $this->user->student->update(self::CONTACTS);
         $dashboard = fn () => $this->actingAs($this->user->fresh())->get(route('user.dashboard'))->assertOk();
-        $link = 'href="' . route('maze') . '"';
+        $link = 'href="' . route('campus') . '"';
 
         $dashboard()->assertSee($link, false)->assertSee('Enter at your own risk!');
         $visit = $this->visit('09:00');

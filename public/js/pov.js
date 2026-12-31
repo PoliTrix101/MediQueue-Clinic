@@ -70,6 +70,18 @@ PLACES.walk = {
     },
     ways: { paper: [5.86, 0.82, 1.17], chair: [1.17, 2.3, 0.62], store: [9.36, 2.1, 1.2], out: [9.5, 2.1, 1.2], school: [5.5, -161.65, 1.55], drawer: [0, 0, 0], book: [0, 0, 0], seat: [0, 0, 0] }, // the last three go where these things are
 };
+
+/* Who is logged in comes from the dashboard, to play the horror game (campus.blade.php). They start before the gate of the college, in the
+   middle of the road that ends at the door of the game. The student at the gate who looks at them says so (GROUPS in town.js puts him there). */
+const { home } = dialog.dataset;
+const START = { spot: [5.5, -2], look: [180, 7] };
+const PASSED = -12.5; // here you are next to the student, and know the way
+const THROWN = { spot: [5.5, -150.3], look: [180, 0] }; // whoever turned around in there lands before the door, out of its light
+if (home) {
+    PLACES.walk.people.guide = [2, -12.07, -0.12, 1.72, 'Ask the student at the gate', 'The horror game? Just go straight!'];
+    for (const { people } of [PLACES.desk, PLACES.walk]) people.nurse[5] = 'Hello! On your dashboard you can book a visit or see when I am in.';
+}
+
 const CLOCK = [3.83, 2.952, 2.335]; // on the wall behind the nurse. Its hands are drawn here, because they show the real time.
 
 /* The monitor at the desk shows the real login page: the clinic has an opening there, and the page lies behind it, as small and as
@@ -391,6 +403,11 @@ function aim(view, time) {
     view.ahead = [s * C, c * C, S];
     view.right = [c, -s, 0];
     view.up = [-s * S, -c * S, C];
+    if (view.tilt) { // your head, over to one side
+        const [sine, cosine, { right, up }] = [Math.sin(view.tilt), Math.cos(view.tilt), view];
+        view.right = right.map((value, i) => value * cosine + up[i] * sine);
+        view.up = up.map((value, i) => value * cosine - right[i] * sine);
+    }
     view.high = lens() * view.now.zoom;
     view.wide = view.high * canvas.width / canvas.height;
 }
@@ -567,6 +584,7 @@ function step(time) {
     const share = calm ? 1 : 1 - Math.exp(-ms / 85);
     last = time;
     if (flight) fly(ms);
+    else if (taken && clinic) taken.out ? tumble(live, ms) : drag(live, time);
     else if (live) move(live, ms);
     for (const view of views) {
         for (const key in view.now) view.now[key] += (view.goal[key] - view.now[key]) * share;
@@ -720,7 +738,7 @@ function moveButtons() {
     }
 }
 
-/* Somebody says something for 7 seconds, in a robot voice. Without a name everybody is quiet. */
+/* Somebody says something for 7 seconds, in a robot voice. Without a name everybody is quiet. Who shows you the way goes on until you have passed. */
 function speak(who) {
     clearTimeout(quiet);
     speaker = buttons.find((one) => who && one.who === who);
@@ -735,7 +753,7 @@ function speak(who) {
             return [span, ' '];
         }));
     } else says.textContent = speaker.words;
-    quiet = setTimeout(speak, Math.max(7000, (starts?.at(-1) ?? 0) + 3000));
+    if (who !== 'guide') quiet = setTimeout(speak, Math.max(7000, (starts?.at(-1) ?? 0) + 3000));
 }
 
 
@@ -796,6 +814,15 @@ function rest() {
     if (clinic) clinic.things.chair.held = false;
 }
 
+/* Puts you on your feet. eye: where your eyes were before. */
+function stand(spot, eye) {
+    you.spot = spot;
+    you.high = clinic.ground(...spot) + HIGH;
+    you.shift = eye ? [eye[0] - spot[0], eye[1] - spot[1], eye[2] - you.high] : [0, 0, 0];
+    Object.assign(you, { speed: [0, 0], flies: false, air: 0, rise: 0, low: 0 });
+    crouch(false);
+}
+
 /* Stands up from where you are. to is the spot on the ground that you pressed, if you did. */
 function walk(to) {
     return change(async (inside) => {
@@ -809,12 +836,9 @@ function walk(to) {
         you.who = view.place === 'nurse' ? 'nurse' : ''; // then you walk around as the nurse, and do not meet her
         // The nearest free spot: a chair, for example, is not one
         const [x, y] = view.eye;
-        you.spot = [x, y];
-        for (let far = 0; clinic.room(...you.spot) < 0.3 && far < 2; far += 0.02) you.spot = [x + far * Math.sin(far * 120), y - far * Math.cos(far * 120)];
-        you.high = clinic.ground(...you.spot) + HIGH;
-        you.shift = [x - you.spot[0], y - you.spot[1], view.eye[2] - you.high];
-        Object.assign(you, { speed: [0, 0], flies: false, air: 0, rise: 0, low: 0 });
-        crouch(false);
+        let spot = [x, y];
+        for (let far = 0; clinic.room(...spot) < 0.3 && far < 2; far += 0.02) spot = [x + far * Math.sin(far * 120), y - far * Math.cos(far * 120)];
+        stand(spot, view.eye);
         if (bar.contains(document.activeElement)) world.focus({ preventScroll: true }); // so that the space bar makes you jump
         met = new Set(view.place === 'desk' ? ['nurse', 'student'] : ['nurse', 'student', 'waiting']);
         makeButtons('walk');
@@ -937,6 +961,10 @@ function move(view, ms) {
     useDoor(wish, ms);
     view.eye = [you.spot[0] + you.shift[0], you.spot[1] + you.shift[1], you.high + you.shift[2] + bob + you.air - DUCK * you.low];
 
+    if (speaker?.who === 'guide' && you.spot[1] < PASSED) speak();
+    if (you.spot[1] < -40) lure();
+    if (grab?.inLight(you.spot)) enterSchool();
+
     // Whoever you come close to says something, once
     for (const { who, point } of buttons) {
         if (!who || clinic.stores(...you.spot)) continue;
@@ -968,7 +996,7 @@ function hearDoctor(view) {
 /* The storage room: its door opens for you, and store.js puts the medicines on the shelves ----------------- */
 
 const doorButtons = dialog.querySelector('.pov-doors').content;
-const DOORS = { store: enterStore, out: leaveStore, school: enterSchool, paper: () => startWriting(), drawer: () => useThing('drawer'), book: () => useThing('book'), seat: () => useThing('seat') };
+const DOORS = { store: enterStore, out: leaveStore, school: goInside, paper: () => startWriting(), drawer: () => useThing('drawer'), book: () => useThing('book'), seat: () => useThing('seat') };
 const STAND = [10.55, 1.58]; // from here you see all shelves
 
 /* Whether you can use the button on the door from where you are: store is the one outside, and out the one inside */
@@ -1007,8 +1035,57 @@ function onGate(event) {
 function pressSign(event) {
     const { live, eye } = views.at(-1);
     if (!live || eye[1] > -0.1 || !onSign(eye, towards(event))) return false;
-    walkTo([5.5, GATE.y + 1.2], enterSchool);
+    goInside();
     return true;
+}
+function goInside() { walkTo([5.5, GATE.y + 1.2], enterSchool); }
+
+/* In the light on the ground before that door, the arms of the nurse take you and pull you in (grab.js). It loads on your way there. */
+let grab = null;
+let luring;
+let taken = null; // from when on and from where she pulls you
+function lure() {
+    luring ??= Promise.all([import(dialog.dataset.grab), get('grab.bin')]).then(async ([tools, file]) => {
+        const made = await tools.load(gl, file);
+        if (!clinic) return; // the graphics chip lost everything
+        grab = { ...tools, made };
+        clinic.grab = { made, s: 2.7, tries: true };
+    }).catch(() => { setTimeout(() => { luring = null; }, 6000); }); // without it the door only gets dark
+    return luring;
+}
+const jolts = (s, shake) => (fast) => shake * (Math.sin(s * fast) + Math.sin(s * fast * 1.7 + 2)) / 2;
+function drag(view, time) {
+    const s = Math.max(0, time - taken.time) / 1000;
+    const { share, low, tilt, shake } = grab.pull(s);
+    const { spot: [x, y], turn } = taken;
+    const jolt = jolts(s, shake);
+    you.spot = [x + (5.5 - x) * Math.min(1, share * 1.4), y + (GATE.y + 0.1 - y) * share];
+    view.eye = [you.spot[0] + 0.04 * jolt(41), you.spot[1], clinic.ground(...you.spot) + HIGH - low + 0.035 * jolt(53)];
+    view.tilt = tilt + 0.03 * jolt(37);
+    const far = Math.max(view.eye[1] - GATE.y, 0.8);
+    Object.assign(view.goal, { turn: turn + Math.atan2(view.eye[0] - 5.5, far) + 0.03 * jolt(47), height: Math.atan2(1.35 - view.eye[2], far) + 0.03 * jolt(59), zoom: 1 });
+    clinic.grab = { made: grab.made, s };
+    if (s > grab.LONG) taken.done();
+}
+/* The other way: she throws you out, you roll over the road, and get up (thrown in grab.js) */
+function tumble(view, ms) {
+    const before = taken.s;
+    taken.s += Math.min(ms, 100) / 1000; // the first pictures take long, and nothing may be missed
+    const s = Math.max(0, taken.s);
+    if (before <= 0 && s > 0) sound?.thrown();
+    const { spot, high, height, turn, tilt, shake, arms, gone, chase } = grab.thrown(s);
+    const jolt = jolts(s, shake);
+    you.spot = spot;
+    view.eye = [spot[0] + 0.05 * jolt(41), spot[1], clinic.ground(...spot) + Math.max(high + 0.05 * jolt(53), 0.12)];
+    view.tilt = tilt + 0.06 * jolt(37);
+    view.now = { turn: Math.PI + turn + 0.04 * jolt(47), height: height + 0.04 * jolt(59), zoom: 1 };
+    view.goal = { ...view.now };
+    clinic.grab = { made: grab.made, s: arms, beat: s, gone, chase };
+    if (s > grab.UP) taken.done();
+}
+function letGo() {
+    taken = null;
+    if (clinic) clinic.grab = null;
 }
 
 async function enterSchool() {
@@ -1017,18 +1094,30 @@ async function enterSchool() {
     const mine = visit;
     speak();
     rest();
-    sound?.door(true);
-    face([5.5, GATE.y, 1.3]);
-    views.at(-1).goal.zoom = 0.5; // the dark comes closer
-    dialog.classList.add('is-entering-school');
-    await pause(1100);
+    if (grab && !calm) {
+        dialog.classList.add('is-through'); // no buttons, and no way back
+        sound?.grab();
+        const { goal } = views.at(-1);
+        await new Promise((done) => { taken = { time: performance.now(), spot: you.spot, turn: goal.turn + nearer(goal.turn, Math.PI), done }; });
+        dialog.classList.add('is-entering-school');
+    } else {
+        sound?.door(true);
+        face([5.5, GATE.y, 1.3]);
+        views.at(-1).goal.zoom = 0.5; // the dark comes closer
+        dialog.classList.add('is-entering-school');
+        await pause(1100);
+    }
     if (mine === visit) location.assign(dialog.dataset.maze);
 }
 addEventListener('pageshow', (event) => { // back from there with the button of the browser
     if (!event.persisted || !dialog.classList.contains('is-entering-school')) return;
-    dialog.classList.remove('is-entering-school');
+    dialog.classList.remove('is-entering-school', 'is-through');
+    letGo();
     busy = false;
-    if (views.length) views.at(-1).goal.zoom = 1;
+    if (!views.length) return;
+    views.at(-1).goal.zoom = 1;
+    views.at(-1).tilt = 0;
+    stand([5.5, -150]); // before the light, or she takes you again
 });
 
 /* Turns you to a point */
@@ -1436,6 +1525,7 @@ async function logIn() {
     page.style.willChange = 'transform'; // drawn once in full size, so that every step of the flight is quick
     await new Promise((arrive) => { flight = { view, eye: view.eye, from: { ...view.now }, time: 0, share: 0, blend: 0, arrive }; });
 
+    if (home) return location.assign(home);
     const top = landing();
     dialog.close();
     freePage();
@@ -1591,13 +1681,13 @@ world.addEventListener('click', (event) => {
     } else if (event.target === canvas && views.length && onPaper(event)) {
         startWriting();
     } else if (event.target === canvas && views.length && onGate(event)) {
-        enterSchool();
+        goInside();
     } else if (event.target === canvas && views.length && pressSign(event)) {
         speak();
     } else if (event.target === canvas && views.length && onThing(event)) {
         speak();
     } else if (event.target === canvas && views.length) {
-        speak();
+        if (speaker?.who !== 'guide') speak();
         const spot = clinic && clinic.sky === sky && !busy && under(event);
         if (spot) views[0].live ? walkTo(spot) : walk(spot);
     }
@@ -1740,8 +1830,60 @@ export async function open(side, changeSky) {
     ['chair', 'nurse'].flatMap((place) => filesOf(place, sky)).forEach((file) => get(file).catch(() => {}));
 }
 
+/* Opens the live campus before the gate of the college. When that cannot work, it throws, and the page goes on to the game.
+   thrown: you come out of the game instead, through the door of the school. changeSky is called when you pick another sky here. */
+export async function arrive(side, { thrown = false, changeSky = () => {} } = {}) {
+    if (!canWalk || gl.isContextLost()) throw new Error('This browser cannot draw it');
+    panel = side;
+    tellPage = changeSky;
+    showSky(panel.dataset.sky);
+    if (thrown) get('grab.bin').catch(() => {}); // already now, because the rest takes a while
+    (await prepareClinic(sky))(); // the page stays there until then, because its links are quicker than a slow connection
+    if (thrown) await lure();
+
+    measure();
+    sound?.start();
+    dialog.showModal();
+    world.focus({ preventScroll: true });
+    you.who = '';
+    you.gone = 0;
+    met = new Set(['doctor']); // he walks by here, and lets the student talk
+    const place = thrown ? THROWN : START;
+    stand([...place.spot]);
+    const [turn, height] = place.look.map((angle) => angle * RAD);
+    const now = { turn, height, zoom: calm ? 1 : 1.3 };
+    views = [{ place: 'walk', live: true, eye: [...place.spot, you.high], seen: 1, now, goal: { ...now, zoom: 1 } }];
+    mark('walk');
+    makeButtons('walk');
+    const mine = visit;
+    const lands = thrown && grab && !calm && new Promise((done) => { taken = { out: true, s: -0.9, done }; }); // until then it is black
+    busy = Boolean(lands);
+    dialog.classList.toggle('is-through', busy);
+    frame ||= requestAnimationFrame(step);
+    dialog.classList.add('is-in');
+    opened = performance.now();
+    hangUp();
+    stock();
+
+    if (thrown) {
+        await lands;
+        if (!lands || mine !== visit) return;
+        letGo();
+        busy = false;
+        dialog.classList.remove('is-through');
+        Object.assign(views.at(-1), { tilt: 0, goal: { turn, height, zoom: 1 } });
+        return stand([...THROWN.spot]);
+    }
+    await pause(1100);
+    if (mine === visit && you.spot[1] > PASSED) speak('guide');
+}
+
 async function leave() {
     if (dialog.classList.contains('is-through')) return; // on your way to the page already
+    if (home) {
+        sound?.stop();
+        return location.assign(home);
+    }
     const mine = visit;
     if (dialog.classList.contains('is-in')) {
         freePage();
@@ -1768,6 +1910,7 @@ dialog.addEventListener('close', () => {
     visit++;
     busy = false;
     flight = null;
+    letGo();
     stop();
     freePage();
     speak();
@@ -1793,7 +1936,7 @@ canvas.addEventListener('webglcontextlost', (event) => {
     event.preventDefault();
     ready.clear();
     if (dialog.open) dialog.close();
-    [clinic, coming, shelves] = [];
+    [clinic, coming, shelves, grab, luring] = [];
     goods.forEach(({ button }) => button.remove());
     goods = [];
 });

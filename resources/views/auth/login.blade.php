@@ -7,17 +7,13 @@
     $passwordFailed = $errors->any() && session()->hasOldInput();
     $googleFailed = $errors->any() && ! $passwordFailed;
 
-    // The sky around the clinic follows the time in Lapu-Lapu City, like the clock on the wall.
-    $time = now()->format('H:i');
-    $sky = match (true) {
-        $time >= '07:00' && $time < '16:30' => 'day',
-        $time >= '05:00' && $time < '18:30' => 'dusk',
-        default => 'night',
-    };
-    $version = max(array_map('filemtime', glob(public_path('images/clinic/*.webp')))); // of the pictures of the clinic
+    $sky = \App\Services\ClinicPictures::sky();
+    $version = \App\Services\ClinicPictures::version();
 @endphp
 
 @section('body')
+{{-- Only for who comes from the door of the horror game, with #thrown-out in the address: login.js throws them out into the campus --}}
+<div class="thrown" id="thrown-out"><p>You turn around. Something grabs your foot.</p></div>
 @unless($errors->any())
     @include('partials.intro')
 @endunless

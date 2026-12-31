@@ -593,7 +593,7 @@ const LANES = [
 export const CROSSING = { y: -60, wide: 3.2 }; // the zebra crossing with the traffic lights, on the main road
 const SIGNAL = { green: 17, yellow: 2.6, red: 11 }; // seconds
 
-const TRAFFIC = [['sedan', 0x9fb3c8], ['jeepney', 0xc9302c, 0xf5c935], ['suv', 0x1f2f46], ['hatch', 0xd64b3a], ['van', 0xf1f2f0], ['sedan', 0x2f6f68], ['suv', 0xb9bcbf], ['hatch', 0xf0c24a], ['jeepney', 0x1f69b3, 0xffffff], ['sedan', 0xf3f3f0]];
+const TRAFFIC = [['jeepney', 0xc9302c, 0xf5c935], ['sedan', 0x9fb3c8]]; // one for each lane. More of them made slow computers stutter.
 const SKINS = [0xc98659, 0xb87850, 0xd59a6f, 0xa86a45, 0xc58a62];
 const HAIRS = [0x17110f, 0x241814, 0x120f12, 0x3a2418];
 /* The uniforms that Lapu-Lapu City College prescribes: a cream blouse or polo with trimmed edges over dark brown, and white and blue for sports */
@@ -651,7 +651,7 @@ export function settle(gl, { compile, bundle, HEAD, ENV, small, room, campus }) 
     const lanes = LANES.map((corners) => track(corners, 5.2));
     const makeCar = (kind, paint, second, i) => ({ kind, paint: colour(paint), second: colour(second ?? paint), home: new Float32Array(16), roll: 0, steer: 0, brake: 0, blink: 0, speed: 0, lean: 0, plate: (i * 5 + 2) % 16, puff: Math.random() });
     const driving = TRAFFIC.map(([kind, paint, second], i) => ({ ...makeCar(kind, paint, second, i), lane: i % 2, s: 0, wants: between(5.4, 7.4), stopped: 0 }));
-    for (const lane of [0, 1]) { const mine = driving.filter((car) => car.lane === lane); mine.forEach((car, i) => { car.s = ((i + 0.3) / mine.length) * lanes[lane].long; }); }
+    for (const lane of [0, 1]) { const mine = driving.filter((car) => car.lane === lane); mine.forEach((car, i) => { car.s = ((i + 0.6) / mine.length) * lanes[lane].long; }); } // none of them starts at the school, where you may come out of the door
     const parked = (campus.parked ?? []).map(([x, y, turn, paint, kind], i) => ({ ...makeCar(kind, parseInt(paint.slice(1), 16), undefined, i + 7), spot: [x, y], turn: turn * RAD, still: true }));
     const stops = lanes.map((lane) => lane.near(lane.at(0)[0], 0)).map((_, i) => { // where they wait at the traffic light
         const x = EAST + (i ? -HALF : HALF);
@@ -668,13 +668,14 @@ export function settle(gl, { compile, bundle, HEAD, ENV, small, room, campus }) 
     }
     parked.forEach((car) => place(car, ...car.spot, car.turn));
 
-    function drive(ms, eye, honk) {
+    /* waits: she has you at the door of the school, and nobody drives through that (grab.js) */
+    function drive(ms, eye, honk, waits) {
         const dt = ms / 1000;
         const light = signal();
         for (const car of driving) {
             const lane = lanes[car.lane];
             const { long } = CARS[car.kind];
-            let free = 60;
+            let free = waits ? 0 : 60;
             for (const other of driving) if (other !== car && other.lane === car.lane) { const ahead = (other.s - car.s + lane.long) % lane.long; if (ahead > 0.01) free = Math.min(free, ahead - long - CARS[other.kind].long - 1.6); }
             const toStop = (stops[car.lane] - car.s + lane.long) % lane.long - long;
             if (toStop > -0.5 && toStop < 40 && (light === 'red' || (light === 'yellow' && toStop > (car.speed * car.speed) / 5))) free = Math.min(free, toStop);
@@ -682,7 +683,7 @@ export function settle(gl, { compile, bundle, HEAD, ENV, small, room, campus }) 
             const blocks = ([x, y]) => { const [dx, dy] = [x - car.x, y - car.y]; const [ahead, aside] = [dx * c + dy * s, Math.abs(-dx * s + dy * c)]; return ahead > 0 && ahead < 14 && aside < 1.35 ? ahead - long - 1 : 60; };
             if (car.x !== undefined) {
                 const you = blocks(eye);
-                if (you < 7 && car.speed < 1.2 && car.stopped > 2500) { honk?.(car); car.stopped = -6000; } // it waited long enough
+                if (you < 7 && car.speed < 1.2 && car.stopped > 2500 && !waits) { honk?.(car); car.stopped = -6000; } // it waited long enough
                 free = Math.min(free, you, ...folk.filter((one) => Math.abs(one.x - car.x) < 14 && Math.abs(one.y - car.y) < 14).map((one) => blocks([one.x, one.y])));
             }
             const bends = Math.abs(nearer(lane.turn(car.s + 1), lane.turn(car.s + 6)));
@@ -725,6 +726,8 @@ export function settle(gl, { compile, bundle, HEAD, ENV, small, room, campus }) 
     }
     WALKERS.forEach(([path, way, runs], i) => folk.push(person({ path, way, runs, wants: runs ? between(2.7, 3.5) : between(1.05, 1.5), s: Math.random() * PATHS[path].long, off: between(-0.35, 0.35) }, i)));
     GROUPS.forEach(([x, y, many, sports], g) => { for (let i = 0; i < many; i++) { const a = (i / many) * 2 * Math.PI + g; const [px, py] = [x + 0.62 * Math.cos(a), y + 0.62 * Math.sin(a)]; folk.push(person({ stands: true, sports, x: px, y: py, turn: Math.atan2(x - px, -(y - py)) }, folk.length)); } });
+    // A slow computer shows only the first ones (some). The two at the gate are always there, because one of them says where the horror game is (guide in pov.js).
+    folk.unshift(...folk.splice(folk.findIndex((one) => one.stands && Math.hypot(one.x - 2.4, one.y + 11.6) < 1), 2));
 
     const raised = (x, y) => (y < -17.5 && ((x > 9 && x < 10.95) || (x > 0.05 && x < 2)) && Math.abs(y + 36) > 3.6 && Math.abs(y + 98) > 2.2 && (x > 5 || Math.abs(y + 50.5) > 3.6) && y > -149.4 && Math.abs(y - CROSSING.y) > 1.9) || (y < -53.7 && y > -55.7 && x < 0 && x > -75 && Math.abs(x + 36) > 3.6) ? KERB : 0;
 
@@ -1067,7 +1070,7 @@ export function settle(gl, { compile, bundle, HEAD, ENV, small, room, campus }) 
         signal, driving, folk, CROSSING, grow, get wild() { return wild; },
         set share(value) { few = value; },
         /* The seconds, everything that moves, and what you hear from it */
-        live(ms, eye, { wind, trees, sky, calm, honk }) {
+        live(ms, eye, { wind, trees, sky, calm, honk, waits }) {
             const dt = calm ? 0 : ms;
             clock += dt / 1000;
             if (told.sky !== sky) told = { sky, since: 0, lamps: 0 };
@@ -1075,7 +1078,7 @@ export function settle(gl, { compile, bundle, HEAD, ENV, small, room, campus }) 
             told.lamps = SUNS[sky].lamps ? ease(300, 1500, told.since) : 0;
             const force = wind.at(eye[0], eye[1], clock);
             if (dt) {
-                drive(Math.min(dt, 60), eye, honk);
+                drive(Math.min(dt, 60), eye, honk, waits);
                 stroll(Math.min(dt, 60), eye);
                 flap(dt, clock);
                 drift(dt, eye, wind.way.map((value) => value * (0.25 + force)), trees, sky);

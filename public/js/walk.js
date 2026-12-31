@@ -1523,7 +1523,7 @@ export async function load(gl, get, small, wall, framed, wind, paper, { cut, fre
             const breath = calm ? 0 : 0.0025 * Math.sin(time / 900 + x);
             person.home.set([c, s, 0, 0, -s, c, 0, 0, 0, 0, 1, 0, x, y, z + person.low * scale + breath, 1]);
         }
-        heard = town.live(ms, eye, { wind, trees: woods, sky: light?.sky ?? 'day', calm, honk });
+        heard = town.live(ms, eye, { wind, trees: woods, sky: light?.sky ?? 'day', calm, honk, waits: Boolean(grab) });
     }
 
     /* The wind bends every tree. It swings back like a spring, too far at first, and comes to rest slowly. */
@@ -1721,6 +1721,7 @@ export async function load(gl, get, small, wall, framed, wind, paper, { cut, fre
     }
     const IDENTITY = new Float32Array([1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1]);
     let shelves; // the medicines, from store.js
+    let grab = null; // what comes out of the door of the school, from grab.js, and at which second it is
 
     /* What a camera sees, and the numbers that its programs need. how: simple for reflections, and under: below that height nothing is drawn. */
     function camera(view, time, { simple = 0, under = -99 } = {}) {
@@ -2095,6 +2096,13 @@ export async function load(gl, get, small, wall, framed, wind, paper, { cut, fre
         gl.depthMask(true);
         shelves?.drawHeld({ use, light, view, square });
 
+        if (grab) {
+            const { made, s, tries } = grab;
+            if (tries) { gl.enable(gl.SCISSOR_TEST); gl.scissor(0, 0, 1, 1); } // only one point: then the graphics chip knows all of it, and does not stop you later
+            made.draw(s, { ...grab, clip: look.clip, view, sky: light.sky });
+            if (tries) { gl.disable(gl.SCISSOR_TEST); grab = null; }
+        }
+
         const { way, rays, tint, bloom } = SUNS[light.sky];
         shine.finish(view, { sun: way, strong: indoors || inStore ? 0 : rays, tint, much: bloom }, view.ms ?? 16);
 
@@ -2110,5 +2118,6 @@ export async function load(gl, get, small, wall, framed, wind, paper, { cut, fre
         /* How much the computer has to do: low, medium or high */
         set level(name) { level = LEVELS[name]; town.share = level.share; }, get level() { return Object.keys(LEVELS).find((name) => LEVELS[name] === level); },
         tools: { compile, bundle, HEAD: head }, fill: (things) => { shelves = things; },
+        set grab(now) { grab = now; },
     };
 }

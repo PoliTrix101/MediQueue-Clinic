@@ -34,6 +34,7 @@ One sky takes about 15 minutes for the login page, about 30 minutes for the insi
 | `simple.py`, `walk_scene.py`, `folk.py` | The same clinic with fewer and simpler shapes, for walking |
 | `walk.py` | Exports these shapes, and calculates the light on all of them. With `store` it does this for the storage room and its door |
 | `walk_finish.py` | Packs shapes and light into `walk*.bin` and `walk-*.webp`, and finds out where the walls are |
+| `grab.mjs` | Cuts the arm, the head and the open mouth of the nurse out of the horror game and packs them into `grab.bin`, for what grabs you at the door of the school (`public/js/grab.js`). It needs no Blender: run `node grab.mjs` again when she changes in the game |
 | `lib.py`, `paint.py`, `start.py` | Building blocks for all of them |
 
 ## How bright it is

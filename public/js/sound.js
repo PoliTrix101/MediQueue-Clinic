@@ -8,7 +8,7 @@ const PLANE = -62 * Math.PI / 180; // where the plane is in the picture of the s
 
 /* pitch is in Hz, and each is how long a syllable takes. All of them are high, and the doctor is the lowest. */
 const VOICES = {
-    nurse: { pitch: 494, each: 0.13 }, student: { pitch: 554, each: 0.122 }, waiting: { pitch: 440, each: 0.13 },
+    nurse: { pitch: 494, each: 0.13 }, student: { pitch: 554, each: 0.122 }, waiting: { pitch: 440, each: 0.13 }, guide: { pitch: 415, each: 0.13 },
     doctor: { pitch: 370, each: 0.14 }, laptop: { pitch: 659, each: 0.1 },
 };
 
@@ -307,6 +307,107 @@ export function door(opens, far = 0) {
     hinge.start(begin);
     hinge.stop(begin + long);
     setTimeout(() => out.disconnect(), 2500);
+}
+
+/* She takes you at the door of the school. The seconds are the ones of grab.js: the lamp goes out, the arms come at 1.25, they have you at 1.62,
+   they pull at 2.05 and 2.62, her face opens at 2.5, and at 3.45 she bites. */
+export function grab() {
+    if (!ready()) return;
+    const now = audio.currentTime + 0.02;
+    const out = node('Gain', { gain: 0.55 }, parts.effects); // louder than this, it crackles
+    const side = (pan) => node('StereoPanner', { pan }, out);
+    // The lamp, and the door that is not there any more
+    for (const t of [0.08, 0.13, 0.3, 0.34, 0.52]) puff(now + t, 0.05, 'bandpass', between(2200, 4200), 6, 0.35, out);
+    thump(now + 0.06, 0.9, 92, 27, 0.5, out);
+    puff(now + 0.06, 0.5, 'lowpass', 420, 0.7, 0.35, out);
+    // Something breathes in, and gets louder until it is there
+    const breath = node('Gain', { gain: 0 }, out);
+    const throat = node('BiquadFilter', { type: 'bandpass', frequency: 380, Q: 2.2 }, breath);
+    node('BufferSource', { buffer: parts.white, loop: true }, throat).start(now, 0, 1.4);
+    throat.frequency.exponentialRampToValueAtTime(1500, now + 1.25);
+    breath.gain.linearRampToValueAtTime(0.42, now + 1.2);
+    breath.gain.linearRampToValueAtTime(0, now + 1.28);
+    // Eyes open, wet and small
+    for (let i = 0; i < 16; i++) puff(now + between(0.3, 1.25), 0.035, 'bandpass', between(700, 1900), 5, 0.3, side(between(-0.8, 0.8)));
+    // Fingers on the frame of the door and on the ground
+    for (const [t, pan] of [[0.62, -0.5], [0.78, 0.5], [0.92, -0.4], [0.97, 0.3], [1.05, 0.1], [1.12, 0.5]]) for (let i = 0; i < 4; i++) puff(now + t + i * 0.022, 0.03, 'bandpass', between(1400, 2600), 4, 0.24, side(pan));
+
+    // Her scream: many voices that do not agree, through a mouth that opens too far
+    const scream = node('Gain', { gain: 0 }, out);
+    const bends = node('WaveShaper', { curve: Float32Array.from({ length: 257 }, (_, i) => Math.tanh((i / 128 - 1) * 5)), oversample: '2x' }, scream);
+    const mouths = [[1150, 5, 0.9], [2650, 7, 0.75], [3900, 6, 0.4]].map(([frequency, Q, gain]) => node('BiquadFilter', { type: 'bandpass', frequency, Q }, node('Gain', { gain }, bends)));
+    for (const [pitch, off] of [[1, 0], [1.017, 0.013], [0.503, 0.02], [1.49, 0.03]]) {
+        const voice = node('Oscillator', { type: 'sawtooth' }, ...mouths);
+        const from = now + 1.2 + off;
+        voice.frequency.setValueCurveAtTime(Array.from({ length: 90 }, (_, i) => { const t = i / 89; return pitch * (460 + 760 * Math.sin(Math.min(1, t * 5) * Math.PI / 2) - 380 * t * t + 70 * Math.sin(t * 97 + off * 90) + 45 * Math.sin(t * 211)); }), from, 2.2);
+        voice.start(from);
+        voice.stop(from + 2.25);
+    }
+    node('BufferSource', { buffer: parts.white, loop: true }, node('Gain', { gain: 0.5 }, mouths[1])).start(now + 1.2, 0, 2.3);
+    for (const [t, value] of [[1.2, 0], [1.27, 0.34], [1.9, 0.22], [2.5, 0.2], [2.62, 0.4], [3.35, 0.44], [3.47, 0]]) scream.gain.linearRampToValueAtTime(value, now + t);
+
+    // The arms fly past your ears, and hold you
+    for (let i = 0; i < 9; i++) {
+        const t = now + 1.25 + i * 0.03;
+        puff(t, 0.3, 'bandpass', between(500, 1300), 1.2, 0.5, side(i % 2 ? 0.8 : -0.8));
+        puff(t + 0.3, 0.07, 'lowpass', 1500, 0.8, 0.6, side(i % 2 ? 0.6 : -0.6));
+        thump(t + 0.3, 0.12, between(120, 170), 46, 0.3, out);
+    }
+    // They pull: a hit, and then your body over the road
+    for (const [t, long, loud] of [[1.62, 0.18, 0.7], [2.05, 0.3, 0.9], [2.62, 0.85, 1]]) {
+        thump(now + t, 0.35, 105, 30, 0.8 * loud, out);
+        for (let i = 0; i < long / 0.05; i++) puff(now + t + i * 0.05, 0.09, 'bandpass', between(500, 1100), 0.8, 0.34 * loud, out);
+    }
+    for (let i = 0; i < 6; i++) { const t = now + 0.35 + i * (0.62 - i * 0.045); thump(t, 0.12, 62, 38, 0.5, out); thump(t + 0.16, 0.1, 54, 34, 0.36, out); } // your heart
+    // Her face tears open
+    for (let i = 0; i < 14; i++) puff(now + 2.5 + i * 0.03 + between(0, 0.015), 0.04, 'bandpass', between(900, 3400), 3, 0.5, side(between(-0.3, 0.3)));
+    // And shuts
+    thump(now + 3.46, 0.6, 130, 24, 0.75, out);
+    for (let i = 0; i < 7; i++) puff(now + 3.44 + i * 0.012, 0.06, i % 2 ? 'highpass' : 'lowpass', i % 2 ? 2600 : 700, 0.8, 0.7, out);
+    setTimeout(() => out.disconnect(), 5500);
+}
+
+/* She throws you out again. The seconds are the ones of thrown in grab.js: you fly at 0.45, hit the road at 1.02, 1.62, 2.1 and 2.5, a hand comes at 2.7 and
+   closes on nothing at 3.45 and 3.78, you kick yourself free at 4.02, and stand at 5.5. */
+export function thrown() {
+    if (!ready()) return;
+    const now = audio.currentTime + 0.02;
+    const out = node('Gain', { gain: 0.6 }, parts.effects);
+    const side = (pan) => node('StereoPanner', { pan }, out);
+    // She growls into your ear, and lets go
+    const growl = node('Gain', { gain: 0 }, node('BiquadFilter', { type: 'lowpass', frequency: 900, Q: 3 }, out));
+    for (const pitch of [58, 61.5, 87]) {
+        const voice = node('Oscillator', { type: 'sawtooth', frequency: pitch }, growl);
+        voice.frequency.linearRampToValueAtTime(pitch * 1.9, now + 0.6);
+        voice.start(now);
+        voice.stop(now + 0.75);
+    }
+    for (const [t, value] of [[0.05, 0.3], [0.42, 0.42], [0.7, 0]]) growl.gain.linearRampToValueAtTime(value, now + t);
+    puff(now + 0.42, 0.65, 'bandpass', 620, 0.8, 0.9, out); // the air around you
+    puff(now + 0.5, 0.4, 'bandpass', 1500, 1, 0.4, out);
+    // Your body on the road, and what it takes with it
+    for (const [t, loud] of [[1.02, 1], [1.62, 0.75], [2.1, 0.55], [2.5, 0.6]]) {
+        thump(now + t, 0.3, 120, 34, 0.9 * loud, out);
+        puff(now + t, 0.12, 'lowpass', 1300, 0.7, 0.8 * loud, out);
+        for (let i = 0; i < 7; i++) puff(now + t + 0.04 + i * 0.045, 0.07, 'bandpass', between(600, 1700), 0.9, 0.3 * loud, side(between(-0.5, 0.5)));
+    }
+    // Your ears ring
+    const ring = node('Gain', { gain: 0 }, out);
+    const tone = node('Oscillator', { type: 'sine', frequency: 3950 }, ring);
+    tone.start(now + 2.5);
+    tone.stop(now + 5.2);
+    for (const [t, value] of [[2.5, 0], [2.54, 0.05], [3.2, 0.03], [5.1, 0]]) ring.gain.linearRampToValueAtTime(value, now + t);
+    // The hand: nails on the road, two grabs, and back into the dark
+    for (const t of [2.74, 2.84, 2.98, 3.08, 3.16, 3.3, 3.36, 3.66, 3.72]) for (let i = 0; i < 4; i++) puff(now + t + i * 0.018, 0.03, 'bandpass', between(1500, 2900), 4, 0.4, side(-0.1));
+    for (const t of [3.45, 3.78]) puff(now + t, 0.07, 'lowpass', 1500, 0.8, 0.7, out);
+    for (let i = 0; i < 13; i++) puff(now + 4.08 + i * 0.05, 0.08, 'bandpass', 1900 - i * 90, 3, 0.4 * (1 - i / 16), out);
+    // You push yourself away with hands and shoes
+    for (const t of [3.32, 3.44, 3.68, 3.8, 4.02, 4.14, 4.5, 4.72, 5.0]) { puff(now + t, 0.13, 'bandpass', between(480, 900), 0.8, 0.5, side(between(-0.4, 0.4))); thump(now + t, 0.08, 110, 60, 0.22, out); }
+    for (let i = 0; i < 8; i++) { const t = now + 2.6 + i * 0.44; thump(t, 0.12, 62, 38, 0.5, out); thump(t + 0.15, 0.1, 54, 34, 0.36, out); } // your heart
+    for (const [t, long] of [[4.3, 0.3], [4.75, 0.35], [5.25, 0.4], [5.8, 0.5]]) { puff(now + t, long, 'bandpass', 1250, 1.4, 0.2, out); puff(now + t + long * 0.8, long, 'bandpass', 720, 1.4, 0.16, out); } // out of breath
+    thump(now + 5.42, 0.5, 95, 30, 0.6, out); // the door is a door again
+    puff(now + 5.42, 0.2, 'lowpass', 700, 0.7, 0.4, out);
+    setTimeout(() => out.disconnect(), 8000);
 }
 
 /* You take a medicine from the shelf, or put it back: the box, and a tune like in an old game */

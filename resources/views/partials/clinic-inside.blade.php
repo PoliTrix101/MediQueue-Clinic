@@ -1,7 +1,8 @@
 {{-- Inside the clinic: a 360° view that opens when somebody presses the nurse on the login page, and that you can walk through (walk.js).
      Its storage room shows the medicines of the clinic (store.js, MedicineRoomController), and sound.js makes everything that you hear.
-     The scripts and their files load only then. The places, the people and what they say are in pov.js. The pictures come from Blender (design/login-scene/pov.py). --}}
+     The scripts and their files load only then. campus.blade.php has it too, for who is logged in: $home is their dashboard. The places, the people and what they say are in pov.js. The pictures come from Blender (design/login-scene/pov.py). --}}
 @php
+    $home ??= null;
     $script = fn (string $name) => asset("js/{$name}.js") . '?v=' . filemtime(public_path("js/{$name}.js"));
     $paper = 'The paper from the desk. Write or draw on it with the mouse, a pen or your finger.';
     // The notebooks on the shelf of the desk. things.js knows which one stands where.
@@ -20,17 +21,17 @@
         'notes' => [['Notes', null, []], [null, null, []], [null, null, []], [null, null, []]],
     ];
 @endphp
-<dialog class="pov" id="inside" aria-label="Inside the clinic" data-script="{{ $script('pov') }}" data-walk="{{ $script('walk') }}" data-things="{{ $script('things') }}" data-sign="{{ $script('sign') }}" data-shine="{{ $script('shine') }}" data-town="{{ $script('town') }}" data-store="{{ $script('store') }}" data-sound="{{ $script('sound') }}" data-pad="{{ $script('pad') }}" data-medicines="{{ route('clinic.medicines') }}" data-maze="{{ route('maze') }}" data-pictures="{{ asset('images/clinic') }}" data-version="{{ $version }}">
+<dialog class="pov" id="inside" aria-label="Inside the clinic" data-script="{{ $script('pov') }}" data-walk="{{ $script('walk') }}" data-things="{{ $script('things') }}" data-sign="{{ $script('sign') }}" data-shine="{{ $script('shine') }}" data-town="{{ $script('town') }}" data-grab="{{ $script('grab') }}" data-store="{{ $script('store') }}" data-sound="{{ $script('sound') }}" data-pad="{{ $script('pad') }}" data-medicines="{{ route('clinic.medicines') }}" data-maze="{{ route('maze') }}" @if($home) data-home="{{ $home }}" @endif data-pictures="{{ asset('images/clinic') }}" data-version="{{ $version }}">
     <div class="pov-world" tabindex="-1" role="group" aria-label="The clinic around you. Walk with the up and down arrow keys, and turn with left and right. Jump with the space bar, and hold C to crouch.">
         <canvas></canvas>
         <i class="pov-ring" aria-hidden="true"></i>
         {{-- Lies on the monitor at the desk, which shows the login page behind this dialog. It takes you into that page. --}}
-        <button type="button" class="pov-monitor"><span><x-icon name="user" /> Log in</span></button>
+        <button type="button" class="pov-monitor"><span><x-icon name="user" /> {{ $home ? 'Dashboard' : 'Log in' }}</span></button>
         <p class="pov-says" role="status"></p>
     </div>
 
     <div class="pov-top">
-        <button type="button" class="pov-leave"><x-icon name="back" /> Back to log in</button>
+        <button type="button" class="pov-leave"><x-icon name="back" /> {{ $home ? 'Dashboard' : 'Back to log in' }}</button>
         <button type="button" class="pov-quality" title="Picture quality. Choose Low when walking is not smooth."><span>Quality</span> <b>Medium</b></button>
         <button type="button" class="pov-sound" aria-label="Sound" title="Sound on or off" aria-pressed="true"><x-icon name="sound" /><x-icon name="sound-off" /></button>
         <button type="button" class="pov-sky" aria-label="Change the time of day" title="Change the time of day"><img src="{{ asset("images/clinic/orb-{$sky}.webp") }}?v={{ $version }}" alt="" width="256" height="256" loading="lazy"></button>

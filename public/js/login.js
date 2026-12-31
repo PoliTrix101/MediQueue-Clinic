@@ -147,6 +147,14 @@
         }
     });
 
+    /* Who turns around at the door of the horror game (maze.blade.php) gets thrown out of it, and lands on the road before the school. A black page covers this one until then. */
+    const thrown = document.getElementById('thrown-out');
+    if (location.hash === '#thrown-out') {
+        thrown.classList.add('is-on');
+        history.replaceState(null, '', location.pathname + location.search); // so that it does not happen again when the page loads again
+        (enter.hidden ? Promise.reject() : load().then(({ arrive }) => arrive(side, { thrown: true, changeSky: pickSky }))).catch(() => {}).finally(() => thrown.remove());
+    }
+
     /* Lights on and a waiting button while the server or Google answers */
     const form = document.querySelector('.auth-form form');
     const submit = form.querySelector('[type=submit]');

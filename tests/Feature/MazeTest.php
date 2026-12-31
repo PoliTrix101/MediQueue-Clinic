@@ -22,6 +22,22 @@ class MazeTest extends TestCase
             ->assertDontSee(route('maze.game'), false);
     }
 
+    public function test_the_dashboard_leads_to_the_gate_of_the_college_where_a_student_shows_the_way(): void
+    {
+        $this->get('/campus')->assertRedirect(route('login'));
+
+        foreach (['user' => 'user.dashboard', 'nurse' => 'nurse.dashboard'] as $role => $home) {
+            // pov.js starts at the gate because of data-home, and the links work while the campus still loads.
+            $this->actingAs(User::factory()->create(['role' => $role]))->get('/campus')->assertOk()
+                ->assertSeeInOrder(['class="auth"', 'class="auth-form login"', 'href="' . route('maze') . '"', 'href="' . route($home) . '"', 'id="inside"', 'data-maze="' . route('maze') . '"', 'data-home="' . route($home) . '"'], false)
+                ->assertDontSee('Back to log in')
+                ->assertDontSee('name="password"', false);
+        }
+
+        $this->get('/login')->assertDontSee('data-home', false);
+        $this->assertStringContainsString('Just go straight!', file_get_contents(public_path('js/pov.js')));
+    }
+
     public function test_a_guest_cannot_get_the_game_or_be_verified(): void
     {
         $this->get('/maze/play')->assertRedirect(route('login'));
@@ -109,5 +125,27 @@ class MazeTest extends TestCase
         $this->get('/login')->assertOk()
             ->assertSee('data-maze="'.route('maze').'"', false)
             ->assertSee('data-way="school"', false);
+    }
+
+    public function test_who_turns_around_is_thrown_out_before_the_school(): void
+    {
+        // login.js looks for this in the address, and the black page is there until the campus has loaded.
+        $this->get('/maze')->assertOk()->assertSee('href="'.route('login').'#thrown-out">Turn around and leave</a>', false);
+        $this->get('/login')->assertOk()->assertSee('id="thrown-out"', false);
+        $this->assertStringContainsString("location.hash === '#thrown-out'", file_get_contents(public_path('js/login.js')));
+    }
+
+    public function test_the_arms_of_the_nurse_wait_at_the_school_without_the_game(): void
+    {
+        // Guests get only what comes out of the door (design/login-scene/grab.mjs), and not the whole game.
+        $this->get('/login')->assertOk()->assertSee('data-grab="'.asset('js/grab.js'), false)->assertDontSee('house.pack', false);
+
+        $bin = file_get_contents(public_path('images/clinic/grab.bin'));
+        $long = unpack('V', $bin)[1];
+        $list = json_decode(substr($bin, 4, $long), true);
+        $this->assertSame(['colour', 'deep', 'parts', 'shapes'], array_keys($list['files']));
+        [$at, $length] = $list['files']['shapes'];
+        $this->assertSame(strlen($bin), 4 + $long + $at + $length);
+        $this->assertLessThan(1_500_000, strlen($bin), 'It has to load while somebody walks there.');
     }
 }

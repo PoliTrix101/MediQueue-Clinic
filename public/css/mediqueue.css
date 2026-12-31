@@ -1233,6 +1233,12 @@ body:has(> .is-in) .auth { box-shadow: 0 0 0 16px var(--surface); } /* so that n
 .pov.is-entering-school::after { opacity: 1; }
 
 .is-through .pov-world { pointer-events: none; }
+/* Black until the door of the school throws you out (login.js). If that never comes, the page is there again after 25 seconds. */
+.thrown { position: fixed; inset: 0; z-index: 4000; display: none; place-items: center; padding: 24px; background: #000; color: #8d8783; font: 1rem/1.5 "Courier New", monospace; text-align: center; animation: thrown-end 0s 25s forwards; }
+.thrown:is(:target, .is-on) { display: grid; }
+.thrown p { animation: thrown-waits 2.4s ease-in-out infinite alternate; }
+@keyframes thrown-waits { from { opacity: .25; } to { opacity: 1; } }
+@keyframes thrown-end { to { visibility: hidden; } }
 .pov.is-through canvas { transition: none; }
 .is-through :is(.pov-person, .pov-good, .pov-way, .pov-monitor, .pov-ring) { opacity: 0; }
 .pov.is-through :is(.pov-top, .pov-places, .pov-stick, .pov-acts) { opacity: 0; visibility: hidden; }
@@ -1242,7 +1248,7 @@ body:has(> .is-in) .auth { box-shadow: 0 0 0 16px var(--surface); } /* so that n
 .pov-ring.is-on { opacity: .9; }
 .pov-how { top: auto; bottom: 88px; left: 50%; translate: -50%; }
 .pov-how kbd { padding: 1px 7px; border-radius: 6px; background: rgb(255 255 255 / 18%); font: inherit; }
-.is-in.is-walking:not(.has-walked) .pov-how { opacity: 1; visibility: visible; }
+.is-in.is-walking:not(.has-walked, .is-through) .pov-how { opacity: 1; visibility: visible; }
 .pov.is-walking .pov-hint { opacity: 0; visibility: hidden; transition-delay: 0s; }
 .pov-stick { display: none; position: absolute; bottom: 92px; left: 22px; width: 116px; height: 116px; border-radius: 50%; background: rgb(10 22 66 / 46%); box-shadow: var(--rim); touch-action: none; user-select: none; -webkit-user-select: none; }
 .pov-stick i { position: absolute; inset: 31px; border-radius: 50%; background: rgb(255 255 255 / 88%); box-shadow: 0 4px 12px rgb(9 20 60 / 40%); }
