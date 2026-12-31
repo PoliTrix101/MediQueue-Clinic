@@ -1,5 +1,5 @@
 /* Makes the Android app of the horror game: node build.mjs
-   It only reads the clinic (resources/js/maze, resources/maze, public/css/maze.css, the page) and writes in maze-app/build. No Gradle and no downloads:
+   It only reads the clinic (resources/js/maze, resources/maze, public/css/maze.css, public/js/hall.js, the page) and writes in maze-app/build. No Gradle and no downloads:
    the tools come from Android Studio. key/ holds the signature. Keep it: without it a phone will not take a new version over the old one. */
 import { execFileSync } from 'node:child_process';
 import { randomBytes } from 'node:crypto';
@@ -68,6 +68,7 @@ const source = join(clinic, 'resources/js/maze');
 for (const file of readdirSync(source).filter((name) => name.endsWith('.js'))) writeFileSync(join(web, file), change(readFileSync(join(source, file), 'utf8').replaceAll('\r\n', '\n'), PATCHES[file.slice(0, -3)] ?? [], file));
 copyFileSync(join(clinic, 'resources/maze/house.pack'), join(web, 'house.pack'));
 copyFileSync(join(clinic, 'public/css/maze.css'), join(web, 'maze.css'));
+copyFileSync(join(clinic, 'public/js/hall.js'), join(web, 'hall.js'));
 for (const file of ['app.css', 'app.js']) copyFileSync(join(here, 'web', file), join(web, file));
 
 /* 2. The page */
@@ -75,6 +76,7 @@ const KEYS = { 'Left stick': 'Walk', 'Drag anywhere': 'Look around', Run: 'Press
 const page = change(run('php', join(here, 'page.php')).replaceAll('\r\n', '\n'), [
     [/<link rel="icon"[^>]*>\s*/, ''],
     [/<link rel="stylesheet"[^>]*>/, '<link rel="stylesheet" href="maze.css">\n    <link rel="stylesheet" href="app.css">'],
+    [/<script src="[^"]*hall\.js[^"]*">/, '<script src="hall.js">'],
     [/<title>[^<]*<\/title>/, '<title>The Nurse in the Maze</title>'],
     [/<body [^>]*>/, '<body class="is-checking is-touch" data-pack="house.pack">'],
     [/<a href="[^"]*">Leave<\/a>/, '<a href="/leave">Leave</a>'],

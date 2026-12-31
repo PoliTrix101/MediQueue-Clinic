@@ -38,6 +38,12 @@ Nobody plays without an account. Guests only get the login, and these scripts ar
 | `ui.js` | The card with your account, menus, bars and the map |
 | `turn.js` | The message of the real clinic: it is your turn, or it is time to go. The library uses it too |
 
+## Before the menu
+
+The corridor behind the login and behind the admission card is not part of the game: it is `public/js/hall.js`, because guests see it too. It looks like an old video tape. The lamps go out, and each time they come back she stands nearer (`WALK` and `ACT` at the top say how near and how often). The card is on the same tape: it goes dark with the lamps, it tears, and for a moment it says something else (`WRONG`). The rule about scares below is also for these words.
+
+A worker draws the corridor, because the page stands still for up to a second and a half while the game gets ready. The first visit takes about two seconds to prepare it, and until then there is only snow on the tape. It stops when the menu is there, so the game has the graphics chip for itself. Without WebGL 2 or workers people see the plain corridor from `maze.css`. With "less flashing" nothing tears and there is no snow, and the lamps get dark slowly.
+
 The number of books of a difficulty stands in `MODES` and in the menu in `resources/views/maze.blade.php`. Change both.
 
 ## The message of the clinic

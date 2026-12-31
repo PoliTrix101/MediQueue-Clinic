@@ -22,7 +22,17 @@
     <link rel="stylesheet" href="{{ asset('css/maze.css') }}?v={{ filemtime(public_path('css/maze.css')) }}">
 </head>
 <body class="{{ $user ? 'is-checking' : 'is-guest' }}" @if($user) data-verify="{{ route('maze.verify') }}" data-game="{{ route('maze.game') }}" data-pack="{{ route('maze.pack', ['v' => filemtime(resource_path('maze/house.pack'))]) }}" data-login="{{ route('maze') }}" @endif>
-<svg width="0" height="0" aria-hidden="true"><filter id="torn" x="-5%" y="-20%" width="110%" height="140%"><feTurbulence type="fractalNoise" baseFrequency=".035 .09" numOctaves="3" seed="4"/><feDisplacementMap in="SourceGraphic" scale="9" xChannelSelector="R" yChannelSelector="G"/></filter></svg>
+<svg width="0" height="0" aria-hidden="true"><filter id="torn" x="-5%" y="-20%" width="110%" height="140%"><feTurbulence type="fractalNoise" baseFrequency=".035 .09" numOctaves="3" seed="4"/><feDisplacementMap in="SourceGraphic" scale="9" xChannelSelector="R" yChannelSelector="G"/></filter>
+    {{-- Tears the card like a bad tape: every row goes its own way, and the colours come apart. hall.js turns it on for a moment. --}}
+    <filter id="tear" x="-25%" y="-5%" width="150%" height="110%" color-interpolation-filters="sRGB">
+        <feTurbulence type="fractalNoise" baseFrequency=".0001 .045" numOctaves="2" seed="1"/>
+        <feColorMatrix values="1.6 0 0 0 -.3  0 0 0 0 .5  0 0 0 0 .5  0 0 0 0 1" result="rows"/>
+        <feDisplacementMap in="SourceGraphic" in2="rows" scale="0" xChannelSelector="R" yChannelSelector="G" result="torn"/>
+        <feColorMatrix in="torn" values="1 0 0 0 0  0 0 0 0 0  0 0 0 0 0  0 0 0 1 0"/><feOffset dx="0" result="red"/>
+        <feColorMatrix in="torn" values="0 0 0 0 0  0 1 0 0 0  0 0 1 0 0  0 0 0 1 0"/><feOffset dx="0" result="blue"/>
+        <feBlend in="red" in2="blue" mode="screen"/>
+    </filter>
+</svg>
 
 <div class="hall" aria-hidden="true"><i></i><i></i><i></i><i></i><b></b></div>
 
@@ -83,7 +93,7 @@
 
     {{-- Slides in on the right: who you are, and whether the clinic knows you --}}
     <aside class="card" role="status" data-state="checking">
-        <p class="card-top">Patient admission</p>
+        <p class="card-top"><span>Patient admission</span></p>
         <span class="card-face" aria-hidden="true">{{ Str::upper(Str::substr($user->name, 0, 1)) }}</span>
         <dl>
             <div><dt>Name</dt><dd data-card="name">&nbsp;</dd></div>
@@ -93,6 +103,7 @@
         <p class="card-state"><i></i> <span>Checking your account…</span></p>
         <b class="card-stamp" aria-hidden="true">Verified</b>
     </aside>
+    <div class="vhs" aria-hidden="true"><i></i></div>
 
     <div class="hud with-bars" aria-hidden="true">
         <div class="hud-top"><p class="hud-books"><span>Books collected</span> <b>0 / 0</b></p><p class="hud-mode"></p></div>
@@ -219,5 +230,6 @@
         }
     </script>
 @endguest
+<script src="{{ asset('js/hall.js') }}?v={{ filemtime(public_path('js/hall.js')) }}"></script>
 </body>
 </html>
