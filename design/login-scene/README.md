@@ -25,7 +25,9 @@ One sky takes about 15 minutes for the login page, about 30 minutes for the insi
 | `frames.py` | Renders the moving people: the head and hand of the nurse, and the doctor's walk |
 | `sprites.py` | Renders the small things: moon, boat, plane and clouds |
 | `finish.py` | Adds the glow around lamps and saves the WebP files |
-| `inside.py` | What you only see from inside: the back of the desk, the queue on the screens, the school, the beach, the storage room |
+| `inside.py` | What you only see from inside: the back of the desk, the queue on the screens, the school with the horror game, the beach, the storage room |
+| `campus.py` | Lapu-Lapu City College across the path: the gate, the fence, Admin, EDUC, Hospitality Management, the oval, the gym, the roads and the cars |
+| `crest.py` | Cuts the crest for the gate out of the round logo, `public/images/llcc.webp` |
 | `pov.py` | Renders the 360° pictures, and the people in them who wave and blink |
 | `pov_finish.py`, `dome.py` | Join the 360° pictures with the sky, and save them with `pov.json` |
 | `simple.py`, `walk_scene.py`, `folk.py` | The same clinic with fewer and simpler shapes, for walking |
@@ -67,11 +69,23 @@ The clouds and the plane move while you walk. Blender puts them into the picture
 
 You jump with the space bar and crouch with C. `LEAP` and `DUCK` in `pov.js` say how high and how low. The map only knows where the walls are, and not how high they are, so you cannot jump onto furniture or crawl under it.
 
+## The college
+
+`campus.py` builds the college like the photo from the air. The clinic is at the bottom of that photo, so on the map x gets smaller to the right and y gets smaller to the top:
+
+- **The gate** is opposite the clinic. Its words are in `gate`, and the page hangs the crest on it (`crest.webp`). Run `crest.py` in Blender again when the logo changes.
+- **Admin** is to the left behind the gate, then comes a long white building, and at the end of the main road the school with the horror game (`school` in `inside.py`).
+- **EDUC** is behind the field with the cars, and the **oval** is behind EDUC. **Hospitality Management** is on the right, and the gym next to the school.
+
+`GATE`, `TOP`, `OVAL`, `ROADS`, `PAVED`, `FIELD` and `LAMPS` at the top of the file are the map. The browser gets the same numbers in `walk.bin`, and `campusGround` in `walk.js` draws the roads, the field and the lanes of the track from them. Grass grows only where none of these are. If you move the school, move `GATE` in `pov.js` and `FACE` and `BOARD` in `sign.js` too. If the college gets larger, three more places need its new size: the lawn in `walk.py` (`flat("Lawn"...)`), the part where you can walk in `walk_finish.py` (`X0`, `Y0`, `NX` and `NY`), and `LAWN` in `walk.js`. `SPRINT` in `pov.js` is how fast you run outside.
+
+Every building counts from its own front: a goes to the right of whoever stands before it, out comes to them, and z goes up.
+
 ## The sign for the horror game
 
 Who is already logged in does not see this page, so the student dashboard has its own card for the game (`game-card` in `resources/views/student/dashboard.blade.php`).
 
-The carnival sign over the path to the school, the arrow and the yellow board with the warning do not come from Blender. `public/js/sign.js` makes them, so you can change them without rendering. `WORDS` at the top of that file has all the words. If you change the warning, change it for screen readers too: it is on the button of the school door in `clinic-inside.blade.php`. A press on the sign takes you to the door of the school and into the game. The 360° pictures do not show the sign.
+The carnival sign at the end of the main road, before the school, the arrow and the yellow board with the warning do not come from Blender. `public/js/sign.js` makes them, so you can change them without rendering. `WORDS` at the top of that file has all the words. If you change the warning, change it for screen readers too: it is on the button of the school door in `clinic-inside.blade.php`. A press on the sign takes you to the door of the school and into the game. The 360° pictures do not show the sign.
 
 ## Things that you can use
 

@@ -152,6 +152,60 @@ const CLOUDS = [[-104, 13, 30, 1, 1], [-133, 24, 38, 0, -1], [-171, 13, 30, 1, -
     [-40, 11, 20, 1, -1], [-14, 13, 22, 0, 1], [14, 10, 18, 1, 1], [49, 12, 24, 0, -1], [-150, 45, 40, 1, 1], [110, 46, 44, 1, -1], [-62, 17, 7, 2, 1]];
 const SHAPES = [291 / 560, 250 / 480, 118 / 256]; // how high each picture is when it is 1 wide
 
+/* The roads, the field and the track of the college. The numbers come from campus.py. They are drawn on the lawn, so their edges stay sharp and round. */
+const campusGround = ({ roads, paved, field, oval: [cx, cy, long, outer, lanes, lane] }) => {
+    const f = (value) => Number(value).toFixed(3);
+    const list = (rows, from, to) => rows.map((row) => `vec${to - from}(${row.slice(from, to).map(f)})`);
+    return `
+        const vec4 ROADS[${roads.length}] = vec4[](${list(roads, 0, 4)});
+        const float HALVES[${roads.length}] = float[](${roads.map((row) => f(row[4]))});
+        const vec4 PAVED = vec4(${paved.map(f)}), FIELD = vec4(${field.map(f)});
+        float block(vec2 p, vec4 b, float r) { vec2 d = abs(p - (b.xy + b.zw) * .5) - (b.zw - b.xy) * .5 + r; return length(max(d, 0.)) + min(max(d.x, d.y), 0.) - r; }
+        vec3 campus(vec2 p, vec3 grass, float stain, float fine, inout float lawn, inout vec2 gloss) {
+            float d = 1e3, soft = fwidth(p.x) + fwidth(p.y) + .004; // d: how far it is to the next road
+            for (int i = 0; i < ${roads.length}; i++) {
+                vec2 a = p - ROADS[i].xy, b = ROADS[i].zw - ROADS[i].xy;
+                float one = length(a - b * clamp(dot(a, b) / dot(b, b), 0., 1.)) - HALVES[i], h = max(2.4 - abs(d - one), 0.);
+                d = min(d, one) - h * h / 9.6; // corners are round
+            }
+            d = min(d, block(p, PAVED, .3));
+            float rough = texture(grain, p * .31).r, slow = texture(grain, p * .013 + .2).g;
+
+            // The field: dry earth, with grass that comes back
+            float open = smoothstep(.5, -1.3, block(p, FIELD, 3.) + (rough - .5) * 2.4) * smoothstep(.62, .40, slow * .62 + rough * .38);
+            vec3 earth = mix(hex(0xa8946a), hex(0xd3c39b), .2 + .5 * fine + .4 * (stain - .5)), paint = mix(grass, earth, open);
+            lawn = 1. - open;
+
+            // Concrete in large slabs, with a lighter kerb
+            vec2 slab = abs(fract(p / 4.5) - .5) * 4.5;
+            float joint = smoothstep(2.225 - soft, 2.235, max(slab.x, slab.y)) * min(1., .05 / soft), on = smoothstep(soft, -soft, d) ;
+            vec3 stone = mix(hex(0xa9a598), hex(0xc9c5b8), .5 + .9 * (stain - .5) + .5 * (fine - .5)) * mix(1., .72, joint);
+            stone = mix(stone, hex(0xdedbd0), smoothstep(-.2 - soft, -.2 + soft, d) * step(.5, on));
+            paint = mix(paint, stone, on);
+            lawn *= 1. - smoothstep(.12, .0, d);
+            gloss = mix(gloss, vec2(.03, .7), on);
+
+            // The track with its lanes, and the bare ground inside
+            vec2 q = p - vec2(${f(cx)}, ${f(cy)});
+            float r = length(vec2(q.x, max(abs(q.y) - ${f(long)}, 0.))), in_ = ${f(outer - lanes * lane)}, t = r - in_;
+            if (r < ${f(outer)} + 1.) {
+                vec3 red = mix(hex(0xa84434), hex(0xc05a45), fine * .7 + stain * .3);
+                float each = abs(fract(t / ${f(lane)} + .5) - .5) * ${f(lane)}, line = smoothstep(.035 + soft, .035, each) * min(1., .1 / soft);
+                float start = smoothstep(.05 + soft, .05, abs(abs(q.y) - ${f(long)})) * step(0., q.x); // where the runners start
+                red = mix(red, hex(0xf3efe6), max(line, start * min(1., .1 / soft)));
+                paint = mix(paint, red, smoothstep(${f(outer)} + soft, ${f(outer)}, r));
+                float inner = smoothstep(soft, 0., t + .03);
+                vec3 gutter = hex(0x8f9290) * mix(1., .45, step(.5, fract((abs(q.y) < ${f(long)} ? q.y : atan(q.x, abs(q.y) - ${f(long)}) * in_) * 5.)) * smoothstep(.12, .04, soft));
+                paint = mix(paint, gutter, inner);
+                float bare = smoothstep(.33, .52, slow * .45 + rough * .55), ground_ = smoothstep(-.34, -.34 - soft, t);
+                paint = mix(paint, mix(grass, earth * 1.06, bare), ground_);
+                lawn = max(lawn, ground_ * (1. - bare));
+                gloss = mix(gloss, vec2(0, 1), ground_);
+            }
+            return paint;
+        }`;
+};
+
 const SHADERS = {
     /* The picture of the sky has clouds that stand still. This takes them out, once for every sky, and puts the sky there that is behind them.
        alpha is 0 where the land is, because the clouds that move go behind it. */
@@ -392,6 +446,7 @@ const SHADERS = {
             vec3 stone = mix(a, b, texelFetch(grain, ivec2(floor(cell)) & 255, 0).a);
             return mix(stone, joint, max(line.x, line.y)) * mix(vec3(1), mix(hex(0x8d97b5), vec3(1), smoothstep(.3, .7, stain)), .35);
         }
+        /*CAMPUS*/
         void main() {
             vec3 light = power(texture(map, on).rgb) * extra, paint = tint; vec2 gloss = shine; float lawn = 0.;
             float stain = texture(grain, at.xy * .043).r, fine = texture(grain, at.xy * .9).g;
@@ -406,7 +461,8 @@ const SHADERS = {
                 paint = mix(mix(hex(0x2f7a3c), hex(0x5a9a45), patch_), hex(0x8f9a4e), dry * .45);
                 float blades = texture(grain, at.xy * vec2(2.3, 1.1)).r * .6 + texture(grain, at.yx * vec2(5.1, 2.7)).g * .4;
                 lawn = 1.; gloss = vec2(0, 1);
-                if (plan < .5) paint *= mix(1., .45 + 1.1 * smoothstep(.25, .75, blades), .8) * mix(.5, 1., smoothstep(5., 17., distance(at, eye))); // between the blades near you it is darker
+                if (at.y < -7.) paint = campus(at.xy, paint, stain, fine, lawn, gloss);
+                if (plan < .5) paint *= mix(1., .45 + 1.1 * smoothstep(.25, .75, blades), .8 * lawn) * mix(1., mix(.5, 1., smoothstep(5., 17., distance(at, eye))), lawn); // between the blades near you it is darker
             }
             else if (kind == 4) {
                 float sandy = smoothstep(3., 3.5, at.y + (texture(grain, at.xy * .034).r - .5) * 2.6);
@@ -486,13 +542,14 @@ const SHADERS = {
 
 
 /* What hangs on the walls: a photo in its frame, and a round sign with the logo. They are pictures already, so they do not get the colours of the renders.
-   kind: 0 the shadow of the photo, 1 the shadow of the sign, 2 the sides of the frame, 3 the edge of the sign, 4 the photo, 5 the logo */
+   kind: 0 the shadow of the photo, 1 the shadow of the sign, 2 the sides of the frame, 3 the edge of the sign, 4 the photo, 5 the logo,
+   6 the crest on the gate and on EDUC, and 7 its shadow */
 const ROUND_SIGN = 0.98;
 const hanging = (framed) => [`#version 300 es
     layout(location = 0) in vec3 point; layout(location = 1) in vec2 spot; layout(location = 2) in vec2 look; uniform mat4 clip; out vec2 p; out float bright; flat out int kind;
     void main() { p = spot; kind = int(look.x + .5); bright = look.y; gl_Position = clip * vec4(point, 1); }`, `#version 300 es
     precision highp float; in vec2 p; in float bright; flat in int kind; out vec4 colour;
-    uniform sampler2D photo, logo; uniform vec3 shades[2]; uniform float halo;
+    uniform sampler2D photo, logo, crest; uniform vec3 shades[3]; uniform float halo;
     ${framed}
     void main() {
         vec2 wide = fwidth(p); float size = max(wide.x, wide.y) * .75 + 1e-5, r = length(p), R = float(${ROUND_SIGN});
@@ -504,6 +561,8 @@ const hanging = (framed) => [`#version 300 es
         else if (kind == 2) colour = vec4(vec3(.42, .235, .12) * bright * shades[0], 1);
         else if (kind == 3) colour = vec4(vec3(.05, .11, .27) * bright * shades[1], 1);
         else if (kind == 4) colour = framed(photo, p, size, shades[0]);
+        else if (kind == 6) { vec4 seen = texture(crest, vec2(p.x, -p.y) * .5 + .5); colour = vec4(seen.rgb * shades[2], 1) * seen.a; }
+        else if (kind == 7) colour = vec4(0, 0, 0, .5 * (1. - halo) * textureLod(crest, vec2(p.x, -p.y) * .5 + .5, 3.).a);
         else {
             vec4 seen = texture(logo, vec2(p.x, -p.y) / R * .494 + .5);
             float cover = 1. - smoothstep(R - size, R + size, r), edge = smoothstep(.955, .985, r / R);
@@ -511,7 +570,7 @@ const hanging = (framed) => [`#version 300 es
         }
     }`];
 
-function hangingShapes(wall) {
+function hangingShapes(wall, crests) {
     const [points, spots, looks] = [[], [], []];
     const corner = ([x, y, z], [px, py], kind, bright = 1) => { points.push(x, y, z); spots.push(px, py); looks.push(kind, bright); };
     const face = (a, b, c, d) => [a, b, c, a, c, d].forEach((one) => corner(...one));
@@ -529,6 +588,9 @@ function hangingShapes(wall) {
     }
     flat(a, a[1], w, h, 4);
     flat(b, b[1], r, r, 5);
+    for (const [x, y, z, size] of crests) for (const [kind, out, by] of [[7, 0, 0.05], [6, 0.05, 0]]) { // they look to the clinic, so their right side is where x gets smaller
+        face(...[[-1, -1], [1, -1], [1, 1], [-1, 1]].map(([px, py]) => [[x - (px + by) * size, y + out, z + (py - by) * size], [px, py], kind]));
+    }
     return { columns: [[new Float32Array(points), 3], [new Float32Array(spots), 2], [new Float32Array(looks), 2]], count: points.length / 3 };
 }
 
@@ -691,7 +753,7 @@ export async function load(gl, get, small, wall, framed, wind, paper, { cut, fre
             if (!gl.getProgramParameter(program, gl.LINK_STATUS)) throw new Error(`${name}: ${gl.getProgramInfoLog(program)} ${gl.getAttachedShaders(program).map((shader) => gl.getShaderInfoLog(shader)).join(' ')}`);
         }
     }
-    compile({ ...SHADERS, wall: hanging(framed) });
+    compile({ ...SHADERS, flat: SHADERS.flat.map((code) => code.replace('/*CAMPUS*/', () => campusGround(shapes.campus))), wall: hanging(framed) });
 
     function buffer(values, kind = gl.ARRAY_BUFFER) {
         const made = gl.createBuffer();
@@ -763,7 +825,7 @@ export async function load(gl, get, small, wall, framed, wind, paper, { cut, fre
     const screen = bundle([[new Float32Array([-1, -1, 3, -1, -1, 3]), 2]]);
     const square = bundle([[new Float32Array([-1, -1, 1, -1, -1, 1, 1, 1]), 2]]);
     const panes = bundle([[new Float32Array([[0, 0.07, 0.92], [0, 2.99, 0.92], [0, 2.99, 2.63], [0, 0.07, 0.92], [0, 2.99, 2.63], [0, 0.07, 2.63], [0.04, 3.03, 0.92], [3.48, 3.03, 0.92], [3.48, 3.03, 2.63], [0.04, 3.03, 0.92], [3.48, 3.03, 2.63], [0.04, 3.03, 2.63]].flat()), 3]]);
-    const hangs = hangingShapes(wall);
+    const hangs = hangingShapes(wall, shapes.campus.crests);
     hangs.vao = bundle(hangs.columns);
     const glows = bundle([[new Float32Array([-1, -1, 1, -1, -1, 1, 1, 1]), 2], [new Float32Array(lamps.flat()), 4]]);
     gl.bindVertexArray(glows);
@@ -1050,6 +1112,16 @@ export async function load(gl, get, small, wall, framed, wind, paper, { cut, fre
         return room(x, y) > body(x, y) * 0.6 ? [x, y] : start;
     }
 
+    /* Whether somebody walks on the concrete or the track of the college, and not on its lawn */
+    function paved(x, y) {
+        const { roads, paved: [x0, y0, x1, y1] } = shapes.campus;
+        if (x > x0 && x < x1 && y > y0 && y < y1) return true;
+        return roads.some(([ax, ay, bx, by, half]) => {
+            const part = Math.min(Math.max(((x - ax) * (bx - ax) + (y - ay) * (by - ay)) / ((bx - ax) ** 2 + (by - ay) ** 2), 0), 1);
+            return Math.hypot(x - ax - part * (bx - ax), y - ay - part * (by - ay)) < half;
+        });
+    }
+
     /* How high the ground is */
     function ground(x, y) {
         if (x > -0.07 && x < 12.55 && y > -0.05 && y < 3.12) return 0;
@@ -1331,7 +1403,7 @@ export async function load(gl, get, small, wall, framed, wind, paper, { cut, fre
     const FAR = 420;
     const MANY = [[0.54, 0.4, 0.27, 0.18], [0.62, 0.5, 0.36, 0.26], [1, 1, 0.7, 0.45]]; // how many of its leaves a hedge, a tree and a palm need: near you, and further and further away. A twig has many leaves, so not all of them.
     const samples = gl.getParameter(gl.SAMPLES) > 0; // whether the browser smooths edges
-    const LAWN = { area: [-50, -46, 100, 60], size: [1024, 768], square: 2.5, dense: small ? 340 : 600, near: small ? 3 : 4.2, far: small ? 11 : 18 };
+    const LAWN = { area: [-108, -165, 150, 180], size: small ? [1024, 1229] : [1706, 2048], square: 2.5, dense: small ? 340 : 600, near: small ? 3 : 4.2, far: small ? 11 : 18 };
 
     /* Draws the ground from above, once for every sky: the grass takes its colour and its light from there, and grows only where the lawn is open. */
     function survey(use, box) {
@@ -1579,14 +1651,15 @@ export async function load(gl, get, small, wall, framed, wind, paper, { cut, fre
             gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, 5);
         }
 
-        if (pictures.photo && pictures.logo) {
+        if (pictures.photo && pictures.logo && pictures.crest) {
             at = use('wall');
-            ['photo', 'logo'].forEach((name, i) => {
-                gl.activeTexture(gl.TEXTURE8 + i);
+            ['photo', 'logo', 'crest'].forEach((name, i) => {
+                const unit = i < 2 ? 8 + i : 15;
+                gl.activeTexture(gl.TEXTURE0 + unit);
                 gl.bindTexture(gl.TEXTURE_2D, pictures[name]);
-                gl.uniform1i(at[name], 8 + i);
+                gl.uniform1i(at[name], unit);
             });
-            gl.uniform3fv(at.shades, [...wall.photo.light[light.sky], ...wall.logo.light[light.sky]]);
+            gl.uniform3fv(at.shades, [...wall.photo.light[light.sky], ...wall.logo.light[light.sky], ...wall.crest.light[light.sky]]);
             gl.uniform1f(at.halo, wall.logo.halo[light.sky]);
             gl.enable(gl.BLEND);
             gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
@@ -1662,7 +1735,7 @@ export async function load(gl, get, small, wall, framed, wind, paper, { cut, fre
     }
 
     return {
-        prepare, draw, live, rustle, plane, things, walk, route, pointed, ground, room, people, door, stores, store: shapes.store, get sky() { return light?.sky; },
+        prepare, draw, live, rustle, plane, things, walk, route, pointed, ground, paved, room, people, door, stores, store: shapes.store, get sky() { return light?.sky; },
         tools: { compile, bundle, HEAD }, fill: (things) => { shelves = things; },
     };
 }

@@ -17,6 +17,7 @@ import numpy as np
 from mathutils import Matrix, Vector
 from mathutils.bvhtree import BVHTree
 from walk_scene import STAND, base, build, build_store, templates
+import campus
 import cast
 import inside
 import stage
@@ -25,7 +26,7 @@ from lib import link, rgb
 
 MIDDLE = np.array((4.5, 1.0, 1.0))
 NOTES = ("blush", "trim", "along", "seam", "across")  # values that people.py gives to points, for the colours of their materials
-SKIP = {"Path", "Walk", "Lawn", "Beach", "Ground", "Foam", "Grass", "Pane left", "Pane back", "Beam", "Eyeball old"}
+SKIP = {"Path", "Road", "Crest", "Lawn", "Beach", "Ground", "Foam", "Grass", "Pane left", "Pane back", "Beam", "Eyeball old"}
 WIDE = 2048  # of the light map
 
 
@@ -187,7 +188,7 @@ def shader_of(material):
 def shines(material):
     """Things that give light by themselves. The windows of the school do that only in the evening, but all skies share one shape."""
     shader = shader_of(material)
-    if material.name in ("School window", "School lit"):
+    if material.name in ("School window", "School lit", "Corridor lamp", "Gate lamp"):
         return True
     if shader is None:
         return any(n.type == "EMISSION" for n in material.node_tree.nodes)
@@ -203,7 +204,7 @@ def gloss(material):
     rough, coat = value("Roughness") or .5, value("Coat Weight")
     if value("Metallic") > .5:
         return .55, rough
-    if material.name == "School window":
+    if material.name in ("School window", "School lit"):
         return .03, .75  # what the page mirrors is seen from the clinic. So far away it would be much too big, like a huge orange backpack.
     return .08 * value("Specular IOR Level") + .04 * coat, rough * (1 - coat * .8) if coat else rough
 
@@ -269,7 +270,7 @@ def distance(points):
     return float(np.linalg.norm(np.maximum(np.abs(points - (4.5, 1, 1)) - (5, 2, 2), 0), axis=1).min())
 
 
-def simple_faces(shape, name, near, pile_for):
+def simple_faces(shape, name, near, pile_for, region=""):
     """Sorts the faces of one object: big flat ones to the light map, and the rest to the piles. Long ones are cut."""
     p, n = shape.points, shape.normals
     after = np.arange(len(shape.corners)) + 1
@@ -279,7 +280,7 @@ def simple_faces(shape, name, near, pile_for):
     centres = np.add.reduceat(p[shape.corners], shape.starts) / shape.sizes[:, None]
     facing = np.add.reduceat(n, shape.starts) / shape.sizes[:, None]
     far = distance(p)
-    limit, narrow, each = (.24, .05, .02) if far < 5 else (.6, .12, .04) if far < 14 else (1.6, .3, .085)
+    limit, narrow, each = (.24, .05, .02) if far < 5 else (.6, .12, .04) if far < 14 or region == "campus gate" else (1.6, .3, .085) if not region or region == "campus admin" else (2.6, .5, .16)
     x, y, z = centres.T
     drop = (facing[:, 2] < -.9) & (z < .03)  # what lies on the ground
     if STORE:
@@ -288,7 +289,7 @@ def simple_faces(shape, name, near, pile_for):
         drop |= (x > inside.END + .05) & (x < RIGHT - .1) & (y > .07) & (y < BACK - .02) & (z > -.02) & (z < CEILING + .015)  # the closed room
     drop |= (facing[:, 2] > .9) & (z > CEILING - .02) & (z < 2.9) & (y > -.4) & (y < 3.4)  # the top of the roof
     drop |= (name == "Wall") & (facing[:, 1] < -.9)  # behind the slats
-    drop |= (y < -31.3) & (facing[:, 1] < -.5)  # behind the school
+    drop |= (y < campus.TOP - .3) & (facing[:, 1] < -.5)  # behind the school
     drop |= (longest < 1e-4)
     big = (longest > limit) & ~drop
     loose = ~big & ~drop
@@ -354,7 +355,7 @@ piles = {}  # the standing shapes, by region and by whether the soft light in fr
 def pile_for(is_near, own=None):
     def choose(centre):
         x, y, _ = centre
-        region = own or "clinic" if -.4 < x < 12.6 and -.5 < y < 3.3 else "school" if y < -26 else "garden" if x < 0 and y > -.3 else f"front {int(x // 14)}"
+        region = own or "clinic" if own or -.4 < x < 12.6 and -.5 < y < 3.3 else "garden" if x < 0 and y > -.3 else f"front {int(x // 14)}"
         return piles.setdefault((region, is_near), Pile())
     return choose
 
@@ -365,7 +366,7 @@ for obj in list(scene.objects):
         continue
     shape = Shape(obj, dg)
     if len(shape.starts):
-        simple_faces(shape, name, obj.name in near_names, pile_for(obj.name in near_names, ("door" if name in inside.LEAF else "store") if STORE else None))
+        simple_faces(shape, name, obj.name in near_names, pile_for(obj.name in near_names, ("door" if name in inside.LEAF else "store") if STORE else obj.get("region")), obj.get("region", ""))
 for pile in piles.values():
     pile.finish()
 start.say("standing shapes", {" ".join(map(str, k)): (len(p.points), len(p.triangles)) for k, p in piles.items()}, "charts", len(charts.items))
@@ -460,9 +461,7 @@ def ground(x, y):
 LAWN, PATH = inside.LAWN, -.105
 for box in () if STORE else ((-90, -44, .5), (-44, -17, .12), (-17, 21, .025), (21, 46, .12), (46, 90, .5)):
     flat("Path", box[0], box[1], -7, -.02, PATH, box[2])
-if not STORE:
-    flat("Path", 3.9, 7.1, -29.8, -7, -.108, .04)
-for x0, x1, y0, y1, each in () if STORE else ((-26, 31, -31.2, -7, .075), (-90, -26, -31.2, -7, .3), (31, 90, -31.2, -7, .3), (-90, 90, -75, -31.2, .5), (18, 90, -.1, 12, .3)):
+for x0, x1, y0, y1, each in () if STORE else ((-32, 32, -20, -7, .075), (-108, -32, -20, -7, .15), (32, 42, -20, -7, .15), (-108, 42, -164, -20, .16), (-190, -108, -230, -7, .8), (42, 110, -230, -7, .8), (-108, 42, -230, -164, .8), (18, 90, -.1, 12, .3)):
     flat("Lawn", x0, x1, y0, y1, LAWN, each)
 beaches = []
 for x0, x1, step, each in () if STORE else ((-95, -32, 3, .4), (-32, 24, .4, .05), (24, 60, 3, .4)):
@@ -485,6 +484,8 @@ for x0, x1, step, each in () if STORE else ((-95, -32, 3, .4), (-32, 24, .4, .05
 for obj in bpy.data.objects:
     if base(obj) in ("Beach", "Ground", "Foam"):
         obj.hide_render = True
+    elif base(obj) in ("Lawn", "Road"):
+        obj.location.z -= .06  # below the points that catch the light, but it still colours the light on the walls
 charts.pack()
 start.say("light map", WIDE, charts.high, "from", len(charts.items), "faces, filled", round(sum(i["size"][0] * i["size"][1] for i in charts.items) / WIDE / charts.high, 2))
 
@@ -515,7 +516,7 @@ class Samples:
 
 catalogue = Samples()
 for (region, is_near), pile in piles.items():
-    pile.first = catalogue.pile(pile, is_near, .008 if region == "school" else .0015)
+    pile.first = catalogue.pile(pile, is_near, .008 if region.startswith("campus") else .0015)
 for who, person in crowd.items():
     person["first"] = catalogue.pile(person["pile"], True, .0012, np.array(person["home"].inverted()))
 for label, plant in plants.items():
@@ -639,7 +640,7 @@ shown = [part for part in cast_doctor if not part.hide_render]
 
 # What the page needs to know about the shapes. All skies must get the same.
 if not os.path.exists(os.path.join(start.OUT, WHAT + "_shapes.npz")) or "shapes" in start.ARGS:
-    arrays, facts = {}, {"map": [WIDE, charts.high], "samples": catalogue.count, "side": side, "air": air, "air_first": air_first, "materials": [], "piles": [], "people": {}, "plants": {}, "charts": [], "places": places}
+    arrays, facts = {}, {"map": [WIDE, charts.high], "samples": catalogue.count, "side": side, "air": air, "air_first": air_first, "materials": [], "piles": [], "people": {}, "plants": {}, "charts": [], "places": places, "campus": campus.layout()}
     facts["materials"] = facts_of
 
     def keep(name, pile):
@@ -696,7 +697,7 @@ if samples:
         target.pixels.foreach_get(out)
         return out.reshape(target.size[1], target.size[0], 4)
 
-    SHARES = {"Samples near": 1, "Samples rest": 1 if STORE else .4, "Map near": 1.6, "Map rest": .4 if STORE else .25}  # the light map gets its grain taken out later, but on the white desk and shelves you would still see clouds of it. Far away nobody sees it.
+    SHARES = {"Samples near": 1, "Samples rest": 1 if STORE else .4, "Map near": 1.6, "Map rest": .4}  # the light map gets its grain taken out later, but on the white desk and shelves you would still see clouds of it. Far away nobody sees it.
     for obj, target in objects:
         scene.cycles.samples = max(4, round(samples * SHARES[obj.name]))
         for part in shown:

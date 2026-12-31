@@ -17,14 +17,14 @@ const WORDS = {
 };
 
 const MIDDLE = 5.5; // over the middle of the path
-const FACE = -20.1; // where it stands: in the gap between two hedges
+const FACE = -152.5; // where it stands: at the end of the main road, before the school
 const WIDE = 7.6;
 const [LOW, SHOULDER, ARCH, CREST] = [3.1, 6.45, 2.7, 0.95]; // the lower edge, the upper one, and the arch on top of that: half as wide, and how high
 const TOP = SHOULDER + CREST;
 const THICK = 0.14; // half of it
 const POLES = 2.3; // how far they are from the middle
 const PLANK = { wide: 4.2, high: 0.44, z: 2.78 }; // hangs under the sign. z: its middle
-const BOARD = { at: [10.2, -19.5], turn: 16 * RAD, wide: 3, high: 2.2, z: 2.0 }; // the warning, on the lawn next to the path
+const BOARD = { at: [11.6, -151.6], turn: 16 * RAD, wide: 3, high: 2.2, z: 2.0 }; // the warning, on the lawn next to the path
 
 const SHEET = 2048; // the picture with all words, and where on it each board is: left, top, wide and high
 const AREAS = { sign: [0, 0, 2048, 1159], board: [0, 1168, 1100, 807], plank: [1112, 1168, 936, 98] };

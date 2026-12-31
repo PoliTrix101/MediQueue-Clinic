@@ -68,7 +68,7 @@ PLACES.walk = {
         waiting: [0.58, 2.12, 0.1, 1.42, 'Talk to the student on the chair', 'My phone shows my queue number and how many are ahead of me.'],
         doctor: [6.2, -1.75, 0, 1.82, 'Talk to the doctor', 'Drink enough water, and get enough sleep!'],
     },
-    ways: { paper: [5.86, 0.82, 1.17], chair: [1.17, 2.3, 0.62], store: [9.36, 2.1, 1.2], out: [9.5, 2.1, 1.2], school: [5.5, -29.6, 1.55], drawer: [0, 0, 0], book: [0, 0, 0], seat: [0, 0, 0] }, // the last three go where these things are
+    ways: { paper: [5.86, 0.82, 1.17], chair: [1.17, 2.3, 0.62], store: [9.36, 2.1, 1.2], out: [9.5, 2.1, 1.2], school: [5.5, -161.65, 1.55], drawer: [0, 0, 0], book: [0, 0, 0], seat: [0, 0, 0] }, // the last three go where these things are
 };
 const CLOCK = [3.83, 2.952, 2.335]; // on the wall behind the nurse. Its hands are drawn here, because they show the real time.
 
@@ -105,6 +105,7 @@ let at; // where each value of the shader goes
 const WALL = {
     photo: { file: 'photo.webp', names: { ALCOS: [150, 502], POLINAR: [424, 662], HIYAS: [564, 472], FAUSTORILLA: [609, 708], DIOLA: [727, 526], ABINGKE: [860, 452] }, middle: [4.06, 2.955, 1.5], light: { day: [0.97, 0.98, 1], dusk: [0.93, 0.87, 0.88], night: [0.88, 0.87, 0.9] } },
     logo: { file: '../llcc.webp', middle: [11.0, -0.085, 1.4], light: { day: [1, 1, 1], dusk: [0.95, 0.9, 0.92], night: [0.9, 0.9, 0.95] }, halo: { day: 0, dusk: 0.3, night: 0.5 } },
+    crest: { file: 'crest.webp', light: { day: [1, 1, 1], dusk: [0.9, 0.84, 0.86], night: [0.82, 0.8, 0.84] } }, // on the gate of the college and on EDUC, only while you walk. campus.py says where, and crest.py cuts it out of the logo.
 };
 
 /* The wind. The trees move with it (walk.js) and you hear it (sound.js), so both always fit together. It comes from the sea, and its gusts
@@ -838,7 +839,7 @@ function towards(event) {
 function jump() {
     if (you.flies || held || flight || !views.at(-1)?.live) return;
     Object.assign(you, { flies: true, rise: LEAP });
-    sound?.step(sound.groundAt(...you.spot));
+    sound?.step(sound.groundAt(...you.spot, clinic.paved));
 }
 
 /* The button for touch screens: you stay low until the next press. With the key you stay low as long as you hold it. */
@@ -856,7 +857,7 @@ function hop(ms) {
         if (you.flies && you.rise < 0 && you.air <= 0) {
             you.flies = false;
             if (calm) you.air = 0;
-            for (const later of [0, 0.03]) sound?.step(sound.groundAt(...you.spot), true, 0, 0, later); // both feet
+            for (const later of [0, 0.03]) sound?.step(sound.groundAt(...you.spot, clinic.paved), true, 0, 0, later); // both feet
         } else if (!you.flies && you.rise > 0 && you.air > -0.001) you.air = 0;
     }
     const low = keys.has('KeyC') || crouchButton.getAttribute('aria-pressed') === 'true';
@@ -864,6 +865,8 @@ function hop(ms) {
 }
 
 const nearer = (a, b) => Math.atan2(Math.sin(b - a), Math.cos(b - a)); // the shortest way from one direction to another
+
+const SPRINT = 8.5; // metres a second when you run outside. The college is large, and nobody wants to walk for minutes.
 
 function move(view, ms) {
     const held = (...names) => Number(names.some((name) => keys.has(name)));
@@ -875,10 +878,11 @@ function move(view, ms) {
 
     hop(ms);
     let wish = [0, 0];
+    const outside = you.spot[1] < -0.2;
     const strong = Math.hypot(side, ahead);
     if (strong > 0.08) {
         [way, goal, then] = [[], null, null];
-        [side, ahead] = [side, ahead].map((value) => value / Math.max(strong, 1) * (fast && you.low < 0.5 ? 3.8 : 2));
+        [side, ahead] = [side, ahead].map((value) => value / Math.max(strong, 1) * (fast && you.low < 0.5 ? (outside ? SPRINT : 4.4) : 2));
         wish = [ahead * s + side * c, ahead * c - side * s];
     } else if (way.length) {
         const [dx, dy] = [way[0][0] - you.spot[0], way[0][1] - you.spot[1]];
@@ -892,7 +896,8 @@ function move(view, ms) {
             }
         } else if (you.stuck > 900) [way, goal, then] = [[], null, null];
         else {
-            const pace = way.length > 1 ? 2.5 : Math.min(2.5, 0.5 + far * 2);
+            const most = outside && way.length + far > 6 ? 5 : 2.5; // a long way outside goes faster
+            const pace = way.length > 1 ? most : Math.min(most, 0.5 + far * 2);
             wish = [dx / far * pace, dy / far * pace];
             if (!fingers.size && far > 0.4) view.goal.turn += nearer(view.goal.turn, Math.atan2(dx, dy)) * (1 - Math.exp(-ms / 700));
         }
@@ -916,10 +921,10 @@ function move(view, ms) {
     const pace = Math.hypot(...you.speed);
     const running = pace > 2.8;
     if (pace < 0.15) you.step = 0.5; // the next step comes soon after you start again
-    if (!you.flies) you.step += gone / (running ? 1.3 : 0.78);
+    if (!you.flies) you.step += gone / (running ? Math.max(1.3, pace * 0.27) : 0.78);
     if (you.step >= 1) { // your foot is down, and your head as low as it gets
         you.step %= 1;
-        sound?.step(sound.groundAt(...you.spot), running, you.low * 1.6); // quieter when you are low
+        sound?.step(sound.groundAt(...you.spot, clinic.paved), running, you.low * 1.6); // quieter when you are low
     }
     const bob = calm ? 0 : (running ? -0.03 : -0.014) * Math.cos(you.step * 2 * Math.PI) * Math.min(1, pace / 2);
     useDoor(wish, ms);
@@ -947,7 +952,7 @@ function hearDoctor(view) {
         const [x, y] = [place[0] - view.eye[0], place[1] - view.eye[1]];
         const far = Math.hypot(x, y);
         const wall = clinic.stores(...view.eye) ? 3 : 0;
-        if (far < 9) sound.step(sound.groundAt(...place), false, far + wall, Math.sin(Math.atan2(x, y) - view.now.turn) * 0.7);
+        if (far < 9) sound.step(sound.groundAt(...place, clinic.paved), false, far + wall, Math.sin(Math.atan2(x, y) - view.now.turn) * 0.7);
     }
     stood = foot;
 }
@@ -980,8 +985,8 @@ function leaveStore() {
     walkTo([7.9, 2.05]);
 }
 
-/* The front door of the school, where the walk ends (school in inside.py). Behind it is the horror game, which has its own page and login. */
-const GATE = { y: -29.65, from: 3.9, to: 7.1, high: 2.6 };
+/* The front door of the school, where the walk ends (school in inside.py, TOP in campus.py). Behind it is the horror game, which has its own page and login. */
+const GATE = { y: -161.65, from: 3.9, to: 7.1, high: 2.6 };
 function onGate(event) {
     const { live, eye } = views.at(-1);
     if (!live || !doorNear('school', eye)) return false;

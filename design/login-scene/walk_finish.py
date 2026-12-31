@@ -12,6 +12,7 @@ import json
 import shutil
 import bpy
 import numpy as np
+import campus
 import inside
 from clinic import BACK, CEILING
 from dome import backdrop
@@ -357,7 +358,7 @@ start.say("flat faces", sum(c["seen"] for c in facts["charts"]), "of", len(facts
 
 # Where you can walk: how far every spot is from the next wall, in steps of 2 cm -------------------------------------------
 
-X0, Y0, CELL, NX, NY = -30.0, -31.0, .1, 560, 438
+X0, Y0, CELL, NX, NY = -106.0, -162.8, .1, 1480, 1756
 blocked = np.zeros((NY, NX), bool)
 
 
@@ -399,7 +400,7 @@ for who in ("nurse", "student", "waiting"):
 ys, xs = np.mgrid[0:NY, 0:NX]
 wx, wy = X0 + (xs + .5) * CELL, Y0 + (ys + .5) * CELL
 shore = 10.1 + .55 * np.sin(wx * .31 + .6) + .28 * np.sin(wx * .83) + .10 * np.sin(wx * 2.1)
-blocked |= (wy > shore + .45) | (wx > 12.4) & (wx < 12.6) & (wy > 0) & (wy < 3.1)
+blocked |= (wy > shore + .45) | (wx > 12.4) & (wx < 12.6) & (wy > 0) & (wy < 3.1) | (wx < -90) & (wy > -7.2)
 blocked[[0, -1]] = blocked[:, [0, -1]] = True
 near_x, near_y = np.where(blocked, xs, -9999), np.where(blocked, ys, -9999)
 for step in (256, 128, 64, 32, 16, 8, 4, 2, 1, 1):
@@ -412,8 +413,8 @@ far = np.hypot(near_x - xs, near_y - ys) * CELL
 pack.add("walls", np.clip(np.round(far / .02), 0, 255).astype(np.uint8).reshape(-1))
 start.say("walls", round(float((far > .28).mean()), 2), "free")
 
-lamps = [[x, y, 2.66, .30] for x in (.95, 2.05, 3.15, 4.25, 5.35, 6.45, 7.55, 8.65) for y in (.75, 2.05)] + [[x, y, 3.155, .9] for x, y in ((-10.0, -6.55), (-1.6, -6.55), (12.6, -6.55), (-20, -6.55), (-31, -6.55), (24, -6.55), (3.45, -14.5), (7.55, -21.5))]
-pack.save("walk", parts=parts, flats=flat_parts, plants=[{k: v for k, v in p.items() if k not in ("order", "first")} for p in plants], map=[WIDE, HIGH], grid=[X0, Y0, CELL, NX, NY], air=[facts["air"][0], len(facts["air"])], lamps=lamps,
+lamps = [[x, y, 2.66, .30] for x in (.95, 2.05, 3.15, 4.25, 5.35, 6.45, 7.55, 8.65) for y in (.75, 2.05)] + [[x, y, 3.155, .9] for x, y in campus.LAMPS]
+pack.save("walk", parts=parts, flats=flat_parts, plants=[{k: v for k, v in p.items() if k not in ("order", "first")} for p in plants], map=[WIDE, HIGH], grid=[X0, Y0, CELL, NX, NY], campus=facts["campus"], air=[facts["air"][0], len(facts["air"])], lamps=lamps,
           store=dict(places=store["places"], door=[END, DOOR, HALF], hinge=HINGE, room=inside.STORE, panels=inside.PANELS))
 
 
@@ -426,14 +427,59 @@ def shared(colour):
     return np.concatenate([np.round(np.minimum(colour / 2 ** power[:, None], 1) * 255), power[:, None] + 128], 1).astype(np.uint8)
 
 
+def around(values, reach):
+    """The sum of everything in a square around each pixel."""
+    for axis in (0, 1):
+        wide = np.pad(values, [(reach + 1, reach) if k == axis else (0, 0) for k in (0, 1)]).cumsum(axis)
+        values = np.take(wide, np.arange(2 * reach + 1, wide.shape[axis]), axis) - np.take(wide, np.arange(0, wide.shape[axis] - 2 * reach - 1), axis)
+    return values
+
+
+def covered(lit, on):
+    """The pixels of a wall that lie behind something, and the ring around them that is half behind it. lit has to be the light of the day,
+    for every sky: then a wall has some light everywhere, and at night a window that is on would shine on the wall behind it."""
+    mean = around(lit * on, 1) / np.maximum(around(on.astype(float), 1), 1)
+    seen = mean[on & (mean > .1 * np.percentile(mean[on], 90))]
+    if not len(seen):
+        return on & False
+    dark = on & (lit < .12 * np.median(seen))
+    core = dark & (around(dark.astype(float), 1) >= 5)  # one dark pixel is only grain, but one without any light is not
+    core = dark & (around(core.astype(float), 1) > 0) | on & (lit < .002 * np.median(seen))
+    return on & (around(core.astype(float), 1) > 0)
+
+
+def quiet(part, on, reach=3):
+    """Takes the grain out of a wall of the college, which has few pixels, and keeps the edges of the shadows. Grain jumps from every pixel
+    to the next one in both directions, and an edge only in one. Where there is more change than that, the wall stays as it is."""
+    n = np.maximum(around(on.astype(float), reach), 1)
+    mean = np.stack([around(part[..., k] * on, reach) for k in range(3)], 2) / n[..., None]
+    lit = part.sum(2) * on
+    change = np.maximum(around(lit ** 2, reach) / n - (around(lit, reach) / n) ** 2, 1e-12)
+    grain = []
+    for axis in (0, 1):
+        both = on & np.roll(on, 1, axis)
+        both[(0, slice(None)) if axis == 0 else (slice(None), 0)] = False
+        grain.append(around(np.where(both, lit - np.roll(lit, 1, axis), 0) ** 2, reach) / np.maximum(around(both.astype(float), reach), 1) / 2)
+    keep = np.clip(1 - 1.4 * np.minimum(*grain) / change, 0, 1)[..., None]
+    return np.where(on[..., None], mean + keep * (part - mean), part)
+
+
 def clean(picture):
     """Takes the grain out of the light map, strip by strip: for all of it at once Blender needs so much memory that it may leave the grain in."""
-    strip, more = 480, 32
-    done = []
-    for first in range(0, len(picture), strip):
-        low = max(0, first - more)
-        done.append(clean_strip(picture[low:first + strip + more])[first - low:first - low + strip])
-    return np.concatenate(done)
+    more = 32
+    rough = lambda part: float(np.abs(np.diff(part[..., 1], 2, 1)).mean())
+
+    def strips(begin, end, strip):
+        done = []
+        for first in range(begin, end, strip):
+            low, last = max(0, first - more), min(first + strip, end)
+            part = clean_strip(picture[low:last + more])[first - low:last - low]
+            if strip > 60 and rough(part) > .5 * rough(picture[first:last]) > .01:  # there was too little memory for this one
+                start.say("again in smaller strips", first, last)
+                part = strips(first, last, strip // 2)
+            done.append(part)
+        return np.concatenate(done)
+    return strips(0, len(picture), 480)
 
 
 def clean_strip(picture):
@@ -504,13 +550,16 @@ def calm(name, colour):
         amount = np.where(colour.sum(1) < mean.sum(1) * .4, 1, np.where(patterned, 0, share))[:, None]
         colour = colour * (1 - amount) + mean * amount
     for one in np.unique(material):  # the dark windows of the school get the light of its walls, because their corners are inside the frame. Lit ones keep their own.
-        if kinds[one]["name"] == "School window":
-            white = np.array([m["name"] == "School white" for m in kinds])[material]
-            wall = np.median((colour[white] / kinds[material[white][0]]["colour"]), 0)
+        if kinds[one]["name"] in ("School window", "School lit"):
+            white = np.array([m["name"] in ("School white", "Campus white") for m in kinds])[material]
+            if not white.any():
+                continue
+            wall = np.median(colour[white] / np.array([m["colour"] for m in kinds])[material[white]], 0)
             colour[(material == one) & (colour.sum(1) < .8)] = wall * kinds[one]["colour"]
     return colour * plain
 
 
+by_day = lights["day" if "day" in lights else skies[0]]["map"]  # shows what lies behind something
 K = 32
 # People get a little more light than the room, and less of its orange, so that their skin keeps its colour
 FACES = {"day": (1.15, 1.20, 1.26), "dusk": (1.25, 1.38, 1.55), "night": (1.22, 1.33, 1.48)}
@@ -542,6 +591,18 @@ for sky in skies:
         if not chart["seen"]:
             continue
         part, on = cut(picture, chart).copy(), chart["on"].copy()
+        if chart["corner"][1] < -14 and not chart["kind"]:  # behind the windows of the college there is no light, and it would show around them as a dark edge
+            hidden = covered(cut(by_day, chart).sum(2), on)
+            if (on & ~hidden).any():
+                on &= ~hidden
+                part = quiet(part, on)
+                for reach in (2, 4, 8, 16, 32):  # the middle light of what is around it, so that no grain gets smeared
+                    n = around(on.astype(float), reach)
+                    new = hidden & (n > 2)
+                    part[new] = np.stack([around(part[..., k] * on, reach) for k in range(3)], 2)[new] / n[new][:, None]
+                    on, hidden = on | new, hidden & ~new
+                    if not hidden.any():
+                        break
         while not on.all():  # pixels beside the face get the light of the next one on it
             total, n = np.zeros_like(part), np.zeros(on.shape)
             for dy, dx in ((0, 1), (0, -1), (1, 0), (-1, 0)):
@@ -564,7 +625,7 @@ for sky in skies:
             (w, h), (x, y) = chart["size"], chart["at"]
             w, h = (h, w) if chart["turned"] else (w, h)
             part = picture[y:y + h, x:x + w]
-            if min(w, h) < (9 if chart["corner"][1] < -26 else 6):  # too narrow for that, and at the school a little more is. Here every pixel gets the middle light of what is around it on the long side.
+            if min(w, h) < (9 if chart["corner"][1] < -14 else 6):  # too narrow for that, and at the school a little more is. Here every pixel gets the middle light of what is around it on the long side.
                 part = noisy[y:y + h, x:x + w]
                 axis = 0 if h > w else 1
                 line = np.sort(part, 1 - axis).mean(1 - axis) if min(w, h) < 3 else np.median(part, 1 - axis)

@@ -491,47 +491,52 @@ def lawn():
     fine = n("TexNoise", {"Vector": where, "Scale": 26.0, "Detail": 6.0, "Roughness": .7})
     colour = n.mix(fine.outputs[0], n.ramp(patches.outputs[0], [(.35, "#2f8a4a"), (.65, "#5fb158")]), rgb("#1c5a35"))
     n("OutputMaterial", {"Surface": n("BsdfPrincipled", {"Base Color": colour, "Roughness": .9, "Normal": n("Bump", {"Height": fine.outputs[0], "Strength": .8, "Distance": .05})})})
-    mesh("Lawn", [(-90, -75, LAWN), (90, -75, LAWN), (90, -6.9, LAWN), (-90, -6.9, LAWN)], [(0, 1, 2, 3)], material, smooth=False)
+    mesh("Lawn", [(-190, -230, LAWN), (110, -230, LAWN), (110, -6.9, LAWN), (-190, -6.9, LAWN)], [(0, 1, 2, 3)], material, smooth=False)
     for x0, x1 in ((18, 90), (90, 91)):  # behind and next to the clinic
         mesh("Lawn", [(x0, -.1, LAWN), (x1, -.1, LAWN), (x1, 12, LAWN), (x0, 12, LAWN)], [(0, 1, 2, 3)], material, smooth=False)
 
 
 def campus(lights, night):
+    """The path along the clinic with its plants, and the college behind it (campus.py)."""
+    import campus as college
     path = bpy.data.materials["Path"]
     for x0, x1 in ((-90, -14), (18, 90)):  # the path goes on to both sides
         box("Path", (x0, -7, -.30), (x1, -.02, -.105), path, 0)
-    box("Walk", (3.9, -29.8, -.30), (7.1, -7, -.108), path, 0)
-    for x0, x1, y0, y1 in ((-90, 3.895, -7.10, -6.98), (7.105, 90, -7.10, -6.98), (3.78, 3.9, -29.8, -7.105), (7.1, 7.22, -29.8, -7.105)):
+    for x0, x1, y0, y1 in ((-90, -85.6, -7.10, -6.98), (-78.4, -1.4, -7.10, -6.98), (12.4, 90, -7.10, -6.98)):
         box("Edge stone", (x0, y0, -.30), (x1, y1, -.03), frame(), .010)
     lawn()
     row = made(hedge)
     for i in range(-14, 12):
         x = i * 3.0 + 1.55
-        if not 2.6 < x < 8.4:
+        if not -3.2 < x < 14.2:
             again(row, (x, -7.62, LAWN), 0 if i % 2 else 180, 1)
-    for i in range(6):
-        for x in (3.18, 7.82):
-            again(row, (x, -9.6 - i * 3.0, LAWN), 90, .62)
+    for x in (-4.0, -7.1, -10.2, 13.6, 16.7, 19.8):  # at the foot of the fence, next to the gate
+        again(row, (x, -14.75, LAWN), 0 if x > 0 else 180, .85)
+    for y in (-24.5, -28.0, -44.0, -47.5):  # in front of Admin
+        again(row, (15.2, y, LAWN), 90, .8)
     for obj in row:
         obj.location.x += 400  # the first one was only the pattern
 
     round_, wide = made(tree, 3, "#57b562", "#1d6b3c"), made(tree, 9, "#7cbf55", "#2c7a3a", .17)
-    for i, (x, y, size) in enumerate(((-3.6, -12.5, 1.0), (-11.5, -10.6, 1.15), (-19, -15, 1.3), (13.2, -11.8, 1.10), (21, -10.8, 1.2), (30, -15, 1.4), (-28, -11, 1.25), (-8, -20, .95), (15.5, -20.5, 1.0), (-38, -14, 1.5), (40, -10.5, 1.4), (-50, -10, 1.5), (54, -13, 1.6))):
+    for i, (x, y, size) in enumerate((
+            (-13.5, -11.5, 1.1), (-24, -11.0, 1.2), (-37, -11.6, 1.3), (-50, -11.0, 1.3), (22.5, -11.4, 1.15), (31, -12, 1.4), (38.5, -10.5, 1.3), (-65, -11.3, 1.2), (-4.6, -22, 1.25), (-66, -22.5, 1.35),
+            (13.4, -57, 1.1), (13.6, -70, .95), (-6, -61, 1.05), (-64, -63, 1.2), (-2.5, -84, .85), (-2.4, -104, .8), (-2.5, -124, .9), (-2.4, -143, .8), (13.4, -124, 1.15), (13.8, -139, 1.25), (-84, -56, 1.1), (-81.5, -116, 1.2),
+            (-12, -159.4, .95), (-28.5, -160, 1.1), (-63, -160, 1.4))):
         again((round_, wide)[i % 2], (x, y, LAWN), i * 77, size)
     for obj in round_ + wide:
         obj.location.x += 400
 
     trunk = made(clinic.palm, 0, (0, 0, 0), (.35, -.10, 3.3))
-    for i, (x, y, size) in enumerate(((-7.2, 1.5, 1.15), (-13.5, 2.3, 1.3), (-21, 1.4, 1.35), (-30, 2.2, 1.5), (-41, 1.6, 1.6), (-54, 2.4, 1.7), (1.6, -8.9, 1.15), (9.4, -8.9, 1.25), (16.5, 2.4, 1.3), (-6.4, 7.4, 1.35), (1.4, 8.3, 1.25), (6.2, 8.6, 1.4))):
+    for i, (x, y, size) in enumerate(((-7.2, 1.5, 1.15), (-13.5, 2.3, 1.3), (-21, 1.4, 1.35), (-30, 2.2, 1.5), (-41, 1.6, 1.6), (-54, 2.4, 1.7), (-93, -23, 1.5), (-97, -36, 1.6), (-92, -46, 1.4), (16.5, 2.4, 1.3), (-6.4, 7.4, 1.35), (1.4, 8.3, 1.25), (6.2, 8.6, 1.4))):
         again(trunk, (x, y, LAWN if y < 5 else -.45), i * 131, size)
     for obj in trunk:
         obj.location.x += 400
 
-    for x, y in ((-10.0, -6.55), (-1.6, -6.55), (12.6, -6.55), (-20, -6.55), (-31, -6.55), (24, -6.55), (3.45, -14.5), (7.55, -21.5)):
+    for x, y in college.LAMPS:
         lamp_post((x, y, -.105), lights)
     for x in (-5.6, 1.2, 10.2):
         bench((x, -6.35, -.105), 180)
-    school(lights, night)
+    college.build(lights, night)
 
 
 # The beach ---------------------------------------------------------------------------

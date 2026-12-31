@@ -214,9 +214,9 @@ function thump(when, long, from, to, gain, out, type = 'sine') {
 }
 
 /* What you walk on */
-export function groundAt(x, y) {
+export function groundAt(x, y, paved) {
     if (x > -0.07 && x < 12.55 && y > -0.05 && y < 3.12) return 'tiles';
-    if (y < 0) return y > -7 || (x > 3.9 && x < 7.1) ? 'path' : 'grass';
+    if (y < 0) return y > -7 || paved?.(x, y) ? 'path' : 'grass';
     return y > 3.3 ? 'sand' : 'grass';
 }
 
